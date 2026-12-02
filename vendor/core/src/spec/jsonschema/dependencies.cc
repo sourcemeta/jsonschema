@@ -2,7 +2,7 @@
 
 #include "helpers.h"
 
-#include <algorithm>     // std::ranges::all_of
+#include <algorithm>     // std::ranges::all_of, std::ranges::any_of
 #include <cassert>       // assert
 #include <cstdint>       // std::uint64_t
 #include <deque>         // std::deque
@@ -96,6 +96,43 @@ auto account(Walk &walk, const JSON::StringView identifier) -> void {
   }
 }
 
+// An official schema is never read, but the identifier it declares at its top
+// still answers for it, whichever spelling a reference used to get here. What
+// a document declares is a URI reference that, per JSON Schema 2020-12
+// Section 8.2.1, "MUST resolve to an absolute-URI", and what it resolves
+// against for a fetched document is the URI the walk asked for, per RFC 3986
+// Section 5.1.3: "if a URI was used to retrieve the representation, that URI
+// shall be considered the base URI"
+auto declared_identifier(const Walk &walk, const JSON &document,
+                         const SchemaBaseDialect base_dialect,
+                         const std::string_view requested) -> JSON::String {
+  const auto identifier{identify(document, base_dialect)};
+  // A keyword the dialect in force does not define names no resource, whatever
+  // the base dialect happens to call it, so what one holds answers for
+  // nothing. This is what framing reads of such a document and what
+  // sourcemeta::core::schema_reidentify refuses to write into one. Reading the
+  // identifier first keeps the lookup off the path that declares nothing
+  if (identifier.empty() ||
+      !dialect_defines_identifier(
+          walk.walker,
+          vocabularies_with_embedded(document, walk.resolver, base_dialect,
+                                     dialect(document, walk.default_dialect)),
+          base_dialect)) {
+    return {};
+  }
+
+  // Reading an official schema is the one thing the walk does not do, so an
+  // identifier it could make nothing of leaves the answer standing under the
+  // spelling that reached it rather than raising where nothing raises today
+  if (!URI::is_uri_reference(identifier)) {
+    return {};
+  }
+
+  URI declared{JSON::String{identifier}};
+  declared.resolve_from(URI{JSON::String{requested}}).canonicalize();
+  return declared.recompose();
+}
+
 // Every frame that the walk constructs spends from the same allowance, as how
 // many of them it ends up needing is a function of what the resolver hands
 // back rather than of the schema the caller passed in. A frame that ran past
@@ -161,17 +198,20 @@ auto dialect_in_force(const JSON &document, const SchemaResolver &resolver,
 // caller said the document came from and nothing at all for one the walk read,
 // as framing takes the whole of those
 auto examine(Walk &walk, const SchemaFrame &frame,
-             const std::string_view origin, const std::string_view base)
-    -> void {
+             const std::string_view origin, const std::string_view base,
+             const SchemaFrame::Paths *entry_paths = nullptr,
+             const std::string_view caller_name = {},
+             const JSON *entry_document = nullptr) -> void {
   // Every URI that a document the walk holds answers to is one the caller
   // never has to fetch of its own, whether the document declares it at the top
   // or carries it within itself
   frame.for_each_resource_uri(
       [&walk](const auto &uri) -> void { account(walk, uri); });
 
-  frame.for_each_unresolved_reference([&walk, &frame, origin,
-                                       base](const auto &pointer,
-                                             const auto &reference) -> void {
+  frame.for_each_unresolved_reference([&walk, &frame, origin, base, entry_paths,
+                                       caller_name, entry_document](
+                                          const auto &pointer,
+                                          const auto &reference) -> void {
     // We don't want to report official schemas, as we can expect
     // virtually all implementations to understand them out of the box
     if (is_skippable_metaschema_reference(pointer, reference.destination)) {
@@ -190,6 +230,49 @@ auto examine(Walk &walk, const SchemaFrame &frame,
     if (frame.traverse(reference.base).has_value()) {
       throw SchemaReferenceError("Could not resolve schema reference",
                                  reference.destination, to_pointer(pointer));
+    }
+
+    // A fragment through the entry's retrieval base is only exempt where it
+    // names a part of the entry document that the caller's paths left out.
+    // One whose pointer falls within a selected path would be framed had the
+    // document held what it names, so it lands nowhere within the document
+    // making it
+    if (entry_paths != nullptr && reference.base == base) {
+      const auto landing{
+          fragment_to_pointer(URI{JSON::String{reference.destination}})};
+      if (landing.has_value()) {
+        const auto landing_weak{to_weak_pointer(landing.value())};
+        if (std::ranges::any_of(*entry_paths,
+                                [&landing_weak](const auto &path) -> bool {
+                                  return falls_within(landing_weak, path);
+                                })) {
+          throw SchemaReferenceError("Could not resolve schema reference",
+                                     reference.destination,
+                                     to_pointer(pointer));
+        }
+      }
+    }
+
+    // The name the caller gave the entry document names the document making
+    // this reference, so a fragment through it lands where the raw document
+    // holds what it names and nowhere otherwise, however little of the
+    // document the framing registered beside its top. Without a fragment the
+    // name names the whole of the document, which is right here
+    if (!caller_name.empty() && reference.base == caller_name) {
+      assert(entry_document != nullptr);
+      const URI destination{JSON::String{reference.destination}};
+      if (!destination.fragment().has_value()) {
+        return;
+      }
+
+      const auto landing{fragment_to_pointer(destination)};
+      if (!landing.has_value() ||
+          try_get(*entry_document, landing.value()) == nullptr) {
+        throw SchemaReferenceError("Could not resolve schema reference",
+                                   reference.destination, to_pointer(pointer));
+      }
+
+      return;
     }
 
     // Whatever the walk accounts for travels with the document it came from,
@@ -252,6 +335,30 @@ auto examine(Walk &walk, const SchemaFrame &frame,
                                  reference.base, to_pointer(pointer));
     }
 
+    // The identifier an official answer declares answers for it too, so a
+    // reference through a second spelling of one the walk already accounted
+    // for reaches nothing the caller has to fetch of its own, in whichever
+    // order the two spellings came. The caller was asked about this spelling
+    // right above, and that one answer settles the report, so only an
+    // identifier the document declares beyond it can bring an earlier report
+    // into play
+    const auto official{!standalone && schema_is_official(reference.base)};
+    JSON::String declared;
+    if (official) {
+      declared = declared_identifier(walk, remote.value(), dialect.value(),
+                                     reference.base);
+      if (!declared.empty() && declared != reference.base &&
+          is_accounted(walk, declared, reference.fragment)) {
+        walk.callback({.origin = origin,
+                       .pointer = pointer,
+                       .destination = reference.base,
+                       .fragment = reference.fragment,
+                       .document = nullptr});
+        account(walk, reference.base);
+        return;
+      }
+    }
+
     walk.callback({.origin = origin,
                    .pointer = pointer,
                    .destination = reference.base,
@@ -261,7 +368,11 @@ auto examine(Walk &walk, const SchemaFrame &frame,
 
     // Official schemas can only reference other official schemas, so reading
     // them can never surface further dependencies
-    if (standalone || schema_is_official(reference.base)) {
+    if (standalone || official) {
+      if (!declared.empty()) {
+        account(walk, declared);
+      }
+
       return;
     }
 
@@ -328,7 +439,41 @@ auto schema_dependencies(const JSON &schema, const SchemaWalker &walker,
         account(walk, base);
       }
 
-      examine(walk, *frame, frame->root(), base);
+      // The name the caller gave the entry document stands however little of
+      // the document framing registered: JSON Schema 2020-12 Section 9.1.2
+      // has implementations "associate arbitrary URIs with an arbitrary
+      // schema", and that association is the caller's rather than a keyword
+      // of the document's. A Draft 7 entry that is a reference object
+      // registers no resource at all, as "All other properties in a "$ref"
+      // object MUST be ignored" (JSON Schema Draft 7 Section 8.3), yet it
+      // still answers to the name the caller associated with it. The name
+      // belongs to the top of the document, so a walk whose paths leave the
+      // top out never holds the document under it
+      const auto frames_the_top{
+          std::ranges::any_of(options.paths, [](const auto &path) -> bool {
+            return path.empty();
+          })};
+      JSON::String caller_name;
+      if (frames_the_top && !options.default_id.empty()) {
+        URI caller_identifier{JSON::String{options.default_id}};
+        if (!options.default_base.empty()) {
+          caller_identifier.resolve_from(
+              URI{JSON::String{options.default_base}});
+        }
+
+        caller_identifier.canonicalize();
+        caller_name = caller_identifier.recompose();
+        // Where framing holds the document under that name as a resource of
+        // its own, examining the frame accounts for it below
+        const auto held{frame->traverse(caller_name)};
+        if (!held.has_value() ||
+            held.value().get().type != SchemaFrame::LocationType::Resource) {
+          account(walk, caller_name);
+        }
+      }
+
+      examine(walk, *frame, frame->root(), base, &options.paths, caller_name,
+              &schema);
     }
 
     // Reading a document can only ever add to what the walk accounts for, so
@@ -340,9 +485,14 @@ auto schema_dependencies(const JSON &schema, const SchemaWalker &walker,
     while (!walk.pending.empty()) {
       const auto fetched{std::move(walk.pending.front())};
       walk.pending.pop_front();
-      const auto frame{frame_within(walk, fetched.document.value(),
-                                    fetched.identifier, WHOLE_DOCUMENT,
-                                    fetched.identifier)};
+      // The URI the walk asked for is where the document was retrieved from,
+      // RFC 3986 Section 5.1.3 context rather than a name anyone declared for
+      // it, so it travels as the retrieval base alone. Handing it over as a
+      // caller identifier as well would declare the document known by it, and
+      // identifiers below its top would then answer to spellings resolved
+      // against it, which is what the retrieval base deliberately does not do
+      const auto frame{frame_within(walk, fetched.document.value(), {},
+                                    WHOLE_DOCUMENT, fetched.identifier)};
       examine(walk, *frame, fetched.identifier, {});
     }
 

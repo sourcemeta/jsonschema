@@ -2,6 +2,7 @@
 #define SOURCEMETA_BLAZE_ALTERSCHEMA_SCHEMA_HELPERS_H
 
 #include <sourcemeta/core/json.h>
+#include <sourcemeta/core/jsonschema.h>
 
 #include <string_view> // std::string_view
 #include <utility>     // std::to_underlying
@@ -13,6 +14,14 @@ namespace sourcemeta::blaze {
 inline auto is_empty_schema(const sourcemeta::core::JSON &schema) -> bool {
   return (schema.is_boolean() && schema.to_boolean()) ||
          (schema.is_object() && schema.empty());
+}
+
+// A schema that the frame was handed a path to sits at a non-empty pointer,
+// so the schema that the document consists of is the one at the empty pointer
+inline auto
+is_standalone_schema(const sourcemeta::core::SchemaFrame::Location &location)
+    -> bool {
+  return location.pointer.empty();
 }
 
 inline auto parse_schema_type_string(const sourcemeta::core::JSON::String &type,

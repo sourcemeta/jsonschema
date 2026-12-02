@@ -8,6 +8,7 @@
 
 #include <cassert>     // assert
 #include <cstddef>     // std::size_t
+#include <map>         // std::map
 #include <set>         // std::set
 #include <string_view> // std::string_view
 #include <utility>     // std::move, std::pair
@@ -61,7 +62,7 @@ inline auto find_adjacent_dependencies(
     const sourcemeta::core::SchemaFrame::Location &root,
     const sourcemeta::core::SchemaFrame::Location &entry, const bool is_static,
     std::set<std::pair<sourcemeta::core::WeakPointer, bool>> &visited,
-    SchemaUnevaluatedEntry &result) -> void {
+    Context::UnevaluatedEntry &result) -> void {
   // A schema may reference itself, directly or through a chain of in-place
   // applicators. Following such a cycle forever exhausts the stack, so we cut
   // it as soon as we meet a location already on the path we came in through.
@@ -114,7 +115,7 @@ inline auto find_adjacent_dependencies(
           // rather than inferred from whether it grew the shared deduplicated
           // set, which misses every reference after the first to a common
           // target
-          SchemaUnevaluatedEntry nested;
+          Context::UnevaluatedEntry nested;
           find_adjacent_dependencies(
               current, schema, frame, walker, resolver, keywords, root,
               reference.second.value().get(), is_static, visited, nested);
@@ -232,11 +233,11 @@ inline auto find_adjacent_dependencies(
 }
 
 inline auto register_under_all_bases(
-    SchemaUnevaluatedEntries &result,
+    std::map<sourcemeta::core::JSON::String, Context::UnevaluatedEntry> &result,
     const sourcemeta::core::SchemaFrame &frame,
     const sourcemeta::core::SchemaFrame::Location &location,
     const sourcemeta::core::JSON::String &keyword,
-    const SchemaUnevaluatedEntry &value) -> void {
+    const Context::UnevaluatedEntry &value) -> void {
   result.emplace(frame.uri(location, make_weak_pointer(keyword)), value);
   frame.for_each_location(
       [&](const sourcemeta::core::SchemaReferenceType, const std::string_view,
@@ -269,8 +270,8 @@ inline auto unevaluated(const sourcemeta::core::JSON &schema,
                         const sourcemeta::core::SchemaFrame &frame,
                         const sourcemeta::core::SchemaWalker &walker,
                         const sourcemeta::core::SchemaResolver &resolver)
-    -> SchemaUnevaluatedEntries {
-  SchemaUnevaluatedEntries result;
+    -> std::map<sourcemeta::core::JSON::String, Context::UnevaluatedEntry> {
+  std::map<sourcemeta::core::JSON::String, Context::UnevaluatedEntry> result;
 
   frame.for_each_subschema(
       [&](const sourcemeta::core::SchemaFrame::Location &location) -> void {
@@ -304,7 +305,7 @@ inline auto unevaluated(const sourcemeta::core::JSON &schema,
                   sourcemeta::core::SchemaVocabularies::Known::
                       JSON_SCHEMA_2019_09_APPLICATOR)) {
             std::set<std::pair<sourcemeta::core::WeakPointer, bool>> visited;
-            SchemaUnevaluatedEntry unevaluated;
+            Context::UnevaluatedEntry unevaluated;
             find_adjacent_dependencies(
                 "unevaluatedProperties", schema, frame, walker, resolver,
                 {"properties", "patternProperties", "additionalProperties",
@@ -317,7 +318,7 @@ inline auto unevaluated(const sourcemeta::core::JSON &schema,
 
         if (has_unevaluated_items) {
           std::set<std::pair<sourcemeta::core::WeakPointer, bool>> visited;
-          SchemaUnevaluatedEntry unevaluated;
+          Context::UnevaluatedEntry unevaluated;
           if (subschema_vocabularies.contains(
                   sourcemeta::core::SchemaVocabularies::Known::
                       JSON_SCHEMA_2020_12_UNEVALUATED) &&

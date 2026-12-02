@@ -18,6 +18,13 @@ function(sourcemeta_clang_tidy_attempt_install)
   set(CLANG_TIDY_BINARY_CHECKSUM_Darwin_x86_64 "bc/4e/de59bc2bda314fa0622b967d0542e16c78e156038827422740fc9749a3b0")
   set(CLANG_TIDY_BINARY_CHECKSUM_Linux_aarch64 "27/8d/f21976010dfd1746d5eac80bccaa364f56df61ab968c6d9279513e21f945")
   set(CLANG_TIDY_BINARY_CHECKSUM_Linux_x86_64 "43/69/3be98747ee4e8aedcfc4525a8e0c1576118bcd4de9a560d84a2a398158ce")
+  # What the download is compared against once it arrives
+  set(CLANG_TIDY_BINARY_SHA256_Windows_AMD64 "3c135de4bde262938d9b66d578b42bebfa253503d5f8736a8338bfd316895b6a")
+  set(CLANG_TIDY_BINARY_SHA256_MSYS_x86_64 "3c135de4bde262938d9b66d578b42bebfa253503d5f8736a8338bfd316895b6a")
+  set(CLANG_TIDY_BINARY_SHA256_Darwin_arm64 "bfa4279c8f3c790c3f4d7b8ba250fd08d8b42442cb01eb7b3655d3921ad4f047")
+  set(CLANG_TIDY_BINARY_SHA256_Darwin_x86_64 "37094b7f8606b6d9eeff4d9b4ff5423791e891ffdffb57c60218da4231dea0d1")
+  set(CLANG_TIDY_BINARY_SHA256_Linux_aarch64 "ccefb0832dbac7ee3cf17677f429d1b868c49542879a020991139ecd980e0727")
+  set(CLANG_TIDY_BINARY_SHA256_Linux_x86_64 "cff22f68ae7a3d8bf1b99ed77b9b81f8027f093c3e7b02f1d31dab76e0761433")
   set(CLANG_TIDY_BINARY_NAME_Windows_AMD64 "clang-tidy.exe")
   set(CLANG_TIDY_BINARY_NAME_MSYS_x86_64 "clang-tidy.exe")
   set(CLANG_TIDY_BINARY_NAME_Darwin_arm64 "clang-tidy")
@@ -30,59 +37,37 @@ function(sourcemeta_clang_tidy_attempt_install)
   string(REPLACE "." "_" CLANG_TIDY_BINARY_ARCH "${CMAKE_SYSTEM_PROCESSOR}")
   set(CLANG_TIDY_BINARY_URL_VAR "CLANG_TIDY_BINARY_${CLANG_TIDY_BINARY_SYSTEM}_${CLANG_TIDY_BINARY_ARCH}")
   set(CLANG_TIDY_BINARY_CHECKSUM_VAR "CLANG_TIDY_BINARY_CHECKSUM_${CLANG_TIDY_BINARY_SYSTEM}_${CLANG_TIDY_BINARY_ARCH}")
+  set(CLANG_TIDY_BINARY_SHA256_VAR "CLANG_TIDY_BINARY_SHA256_${CLANG_TIDY_BINARY_SYSTEM}_${CLANG_TIDY_BINARY_ARCH}")
   set(CLANG_TIDY_BINARY_NAME_VAR "CLANG_TIDY_BINARY_NAME_${CLANG_TIDY_BINARY_SYSTEM}_${CLANG_TIDY_BINARY_ARCH}")
   if(NOT DEFINED ${CLANG_TIDY_BINARY_URL_VAR} OR "${${CLANG_TIDY_BINARY_URL_VAR}}" STREQUAL "")
     message(WARNING "Skipping `clang-tidy` download. No known pre-build binary URL")
     return()
   elseif(NOT DEFINED ${CLANG_TIDY_BINARY_CHECKSUM_VAR} OR "${${CLANG_TIDY_BINARY_CHECKSUM_VAR}}" STREQUAL "")
     message(FATAL_ERROR "No known `clang-tidy` pre-build binary checksum")
+  elseif(NOT DEFINED ${CLANG_TIDY_BINARY_SHA256_VAR} OR "${${CLANG_TIDY_BINARY_SHA256_VAR}}" STREQUAL "")
+    message(FATAL_ERROR "No known `clang-tidy` pre-build binary digest")
   elseif(NOT DEFINED ${CLANG_TIDY_BINARY_NAME_VAR} OR "${${CLANG_TIDY_BINARY_NAME_VAR}}" STREQUAL "")
     message(FATAL_ERROR "No known `clang-tidy` pre-build binary name")
   endif()
   set(CLANG_TIDY_BINARY_URL "https://files.pythonhosted.org/packages/${${CLANG_TIDY_BINARY_CHECKSUM_VAR}}/${${CLANG_TIDY_BINARY_URL_VAR}}")
 
-  # Download and extract the pre-built binary ZIP if needed
-  set(CLANG_TIDY_BINARY_NAME "${${CLANG_TIDY_BINARY_NAME_VAR}}")
-  set(CLANG_TIDY_BINARY_OUTPUT "${SOURCEMETA_TARGET_CLANG_TIDY_ATTEMPT_INSTALL_OUTPUT_DIRECTORY}/${CLANG_TIDY_BINARY_NAME}")
+  # The resource directory that ships in the wheel is installed alongside the
+  # binary, replicating the upstream layout so that the tool discovers its own
+  # matching built-in headers. Otherwise it falls back to the system compiler
+  # resource directory, which breaks whenever that compiler is newer than the
+  # tool's own front-end
   get_filename_component(CLANG_TIDY_BINARY_ROOT
       "${SOURCEMETA_TARGET_CLANG_TIDY_ATTEMPT_INSTALL_OUTPUT_DIRECTORY}" DIRECTORY)
-  set(CLANG_TIDY_BINARY_RESOURCE_DIRECTORY "${CLANG_TIDY_BINARY_ROOT}/lib/clang")
-  if(EXISTS "${CLANG_TIDY_BINARY_OUTPUT}" AND IS_DIRECTORY "${CLANG_TIDY_BINARY_RESOURCE_DIRECTORY}")
-    message(STATUS "Found existing `clang-tidy` pre-built binary at ${CLANG_TIDY_BINARY_OUTPUT}")
-    return()
-  endif()
-  set(CLANG_TIDY_BINARY_DOWNLOAD_DIR "${CMAKE_CURRENT_BINARY_DIR}/clang-tidy")
-  file(REMOVE_RECURSE "${CLANG_TIDY_BINARY_DOWNLOAD_DIR}")
-  file(MAKE_DIRECTORY "${CLANG_TIDY_BINARY_DOWNLOAD_DIR}")
-  set(CLANG_TIDY_BINARY_WHEEL "${CLANG_TIDY_BINARY_DOWNLOAD_DIR}/clang-tidy.whl")
-  message(STATUS "Downloading `clang-tidy` pre-built binary from ${CLANG_TIDY_BINARY_URL}")
-  file(DOWNLOAD "${CLANG_TIDY_BINARY_URL}" "${CLANG_TIDY_BINARY_WHEEL}"
-    STATUS CLANG_TIDY_BINARY_DOWNLOAD_STATUS SHOW_PROGRESS TLS_VERIFY ON
-    LOG CLANG_TIDY_BINARY_DOWNLOAD_LOG)
-  list(GET CLANG_TIDY_BINARY_DOWNLOAD_STATUS 0 _code)
-  if(NOT _code EQUAL 0)
-    message(WARNING "Failed to download the `clang-tidy` pre-built binary")
-    message(WARNING "${CLANG_TIDY_BINARY_DOWNLOAD_LOG}")
-    file(REMOVE_RECURSE "${CLANG_TIDY_BINARY_DOWNLOAD_DIR}")
-    return()
-  endif()
-  set(CLANG_TIDY_BINARY_EXTRACT_DIR "${CLANG_TIDY_BINARY_DOWNLOAD_DIR}/extracted")
-  file(MAKE_DIRECTORY "${CLANG_TIDY_BINARY_EXTRACT_DIR}")
-  file(ARCHIVE_EXTRACT INPUT "${CLANG_TIDY_BINARY_WHEEL}" DESTINATION "${CLANG_TIDY_BINARY_EXTRACT_DIR}")
 
-  # Install the binary alongside the resource directory that ships in the
-  # wheel, replicating the upstream `bin` and `lib` layout so that clang-tidy
-  # discovers its own matching built-in headers. Otherwise it falls back to the
-  # system compiler resource directory, which breaks whenever that compiler is
-  # newer than the clang-tidy front-end
-  file(MAKE_DIRECTORY "${SOURCEMETA_TARGET_CLANG_TIDY_ATTEMPT_INSTALL_OUTPUT_DIRECTORY}")
-  file(COPY "${CLANG_TIDY_BINARY_EXTRACT_DIR}/clang_tidy/data/bin/${CLANG_TIDY_BINARY_NAME}"
-       DESTINATION "${SOURCEMETA_TARGET_CLANG_TIDY_ATTEMPT_INSTALL_OUTPUT_DIRECTORY}")
-  file(CHMOD "${CLANG_TIDY_BINARY_OUTPUT}" PERMISSIONS
-       OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
-  file(COPY "${CLANG_TIDY_BINARY_EXTRACT_DIR}/clang_tidy/data/lib"
-       DESTINATION "${CLANG_TIDY_BINARY_ROOT}")
-  message(STATUS "Installed `clang-tidy` pre-built binary to ${CLANG_TIDY_BINARY_OUTPUT}")
+  sourcemeta_external_binary(
+    NAME "clang-tidy"
+    URL "${CLANG_TIDY_BINARY_URL}"
+    SHA256 "${${CLANG_TIDY_BINARY_SHA256_VAR}}"
+    OUTPUT_DIRECTORY "${SOURCEMETA_TARGET_CLANG_TIDY_ATTEMPT_INSTALL_OUTPUT_DIRECTORY}"
+    BINARY "${${CLANG_TIDY_BINARY_NAME_VAR}}"
+    ARCHIVE_BINARY "clang_tidy/data/bin/${${CLANG_TIDY_BINARY_NAME_VAR}}"
+    ARCHIVE_DIRECTORIES "clang_tidy/data/lib"
+    DIRECTORY_DESTINATION "${CLANG_TIDY_BINARY_ROOT}")
 endfunction()
 
 function(sourcemeta_clang_tidy_attempt_enable)

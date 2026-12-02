@@ -2,7 +2,8 @@ sourcemeta_library(NAMESPACE sourcemeta PROJECT core NAME crypto
   PRIVATE_HEADERS sha256.h hmac_sha256.h hmac_sha384.h hmac_sha512.h sha384.h
     sha512.h sha1.h
     fnv128.h
-    uuid.h crc32.h base64.h secure.h verify.h sign.h aes_gcm.h aes_cbc_hmac.h
+    uuid.h crc32.h base64.h secure.h verify.h sign.h random.h aes_gcm.h
+    aes_cbc_hmac.h
     aes_kw.h rsa_oaep.h ecdh.h hkdf.h error.h
   SOURCES crypto_sha256.cc crypto_hmac_sha256.cc crypto_hmac_sha384.cc
     crypto_hmac_sha512.cc
@@ -11,7 +12,8 @@ sourcemeta_library(NAMESPACE sourcemeta PROJECT core NAME crypto
     crypto_uuid.cc crypto_fnv128.cc crypto_crc32.cc crypto_base64.cc
     crypto_random.cc crypto_sign_rsa.cc crypto_aes_gcm.cc crypto_aes_cbc_hmac.cc
     crypto_aes_kw.cc crypto_ecdh.cc crypto_hkdf.cc
-    crypto_sha2_64.h crypto_sha256_other.h crypto_random.h crypto_helpers.h
+    crypto_sha2_64.h crypto_sha256_other.h crypto_fill_random.h
+    crypto_helpers.h
     crypto_der.h crypto_aes.h crypto_kdf.h crypto_hkdf_loop.h)
 
 target_link_libraries(sourcemeta_core_crypto
@@ -20,6 +22,9 @@ target_link_libraries(sourcemeta_core_crypto
   PRIVATE sourcemeta::core::text sourcemeta::core::numeric)
 
 if(SOURCEMETA_CORE_CRYPTO_BACKEND STREQUAL "apple")
+  target_compile_definitions(sourcemeta_core_crypto
+    PUBLIC SOURCEMETA_CORE_CRYPTO_BACKEND_APPLE)
+
   enable_language(OBJCXX)
 
   # Ed25519 is verified through CryptoKit (Swift), reached from Objective-C++.
@@ -147,6 +152,9 @@ if(SOURCEMETA_CORE_CRYPTO_BACKEND STREQUAL "apple")
     "-Wl,-L${CRYPTOKIT_RUNTIME_LIB}"
     "-Wl,-rpath,/usr/lib/swift")
 elseif(SOURCEMETA_CORE_CRYPTO_BACKEND STREQUAL "windows")
+  target_compile_definitions(sourcemeta_core_crypto
+    PUBLIC SOURCEMETA_CORE_CRYPTO_BACKEND_WINDOWS)
+
   target_sources(sourcemeta_core_crypto PRIVATE
     crypto_sha1_windows.cc crypto_sha256_windows.cc
     crypto_hmac_sha256_windows.cc crypto_hmac_sha384_windows.cc
@@ -170,6 +178,9 @@ elseif(SOURCEMETA_CORE_CRYPTO_BACKEND STREQUAL "windows")
 
   target_link_libraries(sourcemeta_core_crypto PRIVATE bcrypt)
 elseif(SOURCEMETA_CORE_CRYPTO_BACKEND STREQUAL "openssl")
+  target_compile_definitions(sourcemeta_core_crypto
+    PUBLIC SOURCEMETA_CORE_CRYPTO_BACKEND_OPENSSL)
+
   target_sources(sourcemeta_core_crypto PRIVATE
     crypto_sha1_openssl.cc crypto_sha256_openssl.cc
     crypto_hmac_sha256_openssl.cc crypto_hmac_sha384_openssl.cc
@@ -185,6 +196,9 @@ elseif(SOURCEMETA_CORE_CRYPTO_BACKEND STREQUAL "openssl")
 else()
   message(WARNING "Building the reference cryptography backend instead of a "
     "system provided production one")
+  target_compile_definitions(sourcemeta_core_crypto
+    PUBLIC SOURCEMETA_CORE_CRYPTO_BACKEND_REFERENCE)
+
   target_sources(sourcemeta_core_crypto PRIVATE
     crypto_sha1_other.cc crypto_sha256_other.cc crypto_hmac_sha256_other.cc
     crypto_hmac_sha384_other.cc crypto_hmac_sha512_other.cc

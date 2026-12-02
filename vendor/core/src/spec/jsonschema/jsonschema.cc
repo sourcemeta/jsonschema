@@ -362,6 +362,10 @@ static auto base_dialect_of_spelling(const std::string_view dialect)
   return sourcemeta::core::to_base_dialect(settled.value() + "#");
 }
 
+static auto resolve_settled(const sourcemeta::core::SchemaResolver &resolver,
+                            const std::string_view identifier)
+    -> sourcemeta::core::SchemaResolverResult;
+
 // Walk the chain that one candidate starts, preferring at every link the
 // meta-schema the document embeds over the one the resolver knows about. The
 // candidate stands only if the chain terminates at an official base dialect
@@ -437,6 +441,10 @@ static auto embedded_metaschema_chain_accepts(
     }
 
     auto remote{resolver(dialect_uri)};
+    if (!remote.has_value()) {
+      remote = resolve_settled(resolver, dialect_uri);
+    }
+
     if (!remote.has_value()) {
       return false;
     }

@@ -36,23 +36,6 @@
 namespace sourcemeta::blaze {
 
 /// @ingroup compiler
-struct SchemaUnevaluatedEntry {
-  /// The absolute pointers of the static keyword dependencies
-  std::set<sourcemeta::core::WeakPointer> static_dependencies;
-  /// The absolute pointers of the dynamic keyword dependencies, along with the
-  /// references that lead to them
-  std::set<sourcemeta::core::WeakPointer> dynamic_dependencies;
-  /// Whether the entry cannot be fully resolved, which means
-  /// there might be unknown dynamic dependencies
-  bool unresolved{false};
-};
-
-/// @ingroup compiler
-/// The flattened set of unevaluated cases in the schema by absolute URI
-using SchemaUnevaluatedEntries =
-    std::map<sourcemeta::core::JSON::String, SchemaUnevaluatedEntry>;
-
-/// @ingroup compiler
 /// The schema compiler context is the current subschema information you have at
 /// your disposal to implement a keyword
 struct SchemaContext {
@@ -199,6 +182,18 @@ struct Tweaks {
 /// disposal to implement a keyword that will never change throughout
 /// the compilation process
 struct Context {
+  /// An unevaluated case in the schema and the dependencies it reaches
+  struct UnevaluatedEntry {
+    /// The absolute pointers of the static keyword dependencies
+    std::set<sourcemeta::core::WeakPointer> static_dependencies;
+    /// The absolute pointers of the dynamic keyword dependencies, along with
+    /// the references that lead to them
+    std::set<sourcemeta::core::WeakPointer> dynamic_dependencies;
+    /// Whether the entry cannot be fully resolved, which means
+    /// there might be unknown dynamic dependencies
+    bool unresolved{false};
+  };
+
   // NOLINTBEGIN(cppcoreguidelines-avoid-const-or-ref-data-members)
   /// The root schema resource
   const sourcemeta::core::JSON &root;
@@ -225,8 +220,8 @@ struct Context {
   const std::vector<std::size_t> resource_bindings;
   /// Whether evaluating the schema may collect at least one annotation
   const bool collects_annotations;
-  /// The list of unevaluated entries and their dependencies
-  const SchemaUnevaluatedEntries unevaluated;
+  /// The flattened set of unevaluated cases in the schema by absolute URI
+  const std::map<sourcemeta::core::JSON::String, UnevaluatedEntry> unevaluated;
   /// Whether the schema declares `unevaluatedItems` anywhere at all
   // TODO: This should go away if we start properly compiling
   // `unevaluatedItems` like we compile `unevaluatedProperties`, as the

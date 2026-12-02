@@ -43,44 +43,17 @@ function(sourcemeta_ccache_attempt_install)
   set(CCACHE_BINARY_URL
     "https://github.com/ccache/ccache/releases/download/v${CCACHE_BINARY_VERSION}/${CCACHE_BINARY_ARCHIVE}")
 
-  # Download and extract the pre-built binary archive if needed
-  set(CCACHE_BINARY_NAME "${${CCACHE_BINARY_NAME_VAR}}")
-  set(CCACHE_BINARY_OUTPUT "${SOURCEMETA_CCACHE_ATTEMPT_INSTALL_OUTPUT_DIRECTORY}/${CCACHE_BINARY_NAME}")
-  if(EXISTS "${CCACHE_BINARY_OUTPUT}")
-    message(STATUS "Found existing `ccache` pre-built binary at ${CCACHE_BINARY_OUTPUT}")
-    return()
-  endif()
-  set(CCACHE_BINARY_DOWNLOAD_DIR "${CMAKE_CURRENT_BINARY_DIR}/ccache")
-  file(REMOVE_RECURSE "${CCACHE_BINARY_DOWNLOAD_DIR}")
-  file(MAKE_DIRECTORY "${CCACHE_BINARY_DOWNLOAD_DIR}")
-  set(CCACHE_BINARY_DOWNLOAD "${CCACHE_BINARY_DOWNLOAD_DIR}/${CCACHE_BINARY_ARCHIVE}")
-  message(STATUS "Downloading `ccache` pre-built binary from ${CCACHE_BINARY_URL}")
-  file(DOWNLOAD "${CCACHE_BINARY_URL}" "${CCACHE_BINARY_DOWNLOAD}"
-    EXPECTED_HASH "SHA256=${${CCACHE_BINARY_CHECKSUM_VAR}}"
-    STATUS CCACHE_BINARY_DOWNLOAD_STATUS SHOW_PROGRESS TLS_VERIFY ON
-    LOG CCACHE_BINARY_DOWNLOAD_LOG)
-  list(GET CCACHE_BINARY_DOWNLOAD_STATUS 0 _code)
-  if(NOT _code EQUAL 0)
-    message(WARNING "Failed to download the `ccache` pre-built binary")
-    message(WARNING "${CCACHE_BINARY_DOWNLOAD_LOG}")
-    file(REMOVE_RECURSE "${CCACHE_BINARY_DOWNLOAD_DIR}")
-    return()
-  endif()
-  set(CCACHE_BINARY_EXTRACT_DIR "${CCACHE_BINARY_DOWNLOAD_DIR}/extracted")
-  file(MAKE_DIRECTORY "${CCACHE_BINARY_EXTRACT_DIR}")
-  file(ARCHIVE_EXTRACT INPUT "${CCACHE_BINARY_DOWNLOAD}" DESTINATION "${CCACHE_BINARY_EXTRACT_DIR}")
-
   # Every release archive holds the binary inside a single directory named
   # after the archive itself, alongside documentation that we have no use for
   string(REGEX REPLACE "\\.(tar\\.gz|zip)$" "" CCACHE_BINARY_ARCHIVE_ROOT "${CCACHE_BINARY_ARCHIVE}")
 
-  file(MAKE_DIRECTORY "${SOURCEMETA_CCACHE_ATTEMPT_INSTALL_OUTPUT_DIRECTORY}")
-  file(COPY "${CCACHE_BINARY_EXTRACT_DIR}/${CCACHE_BINARY_ARCHIVE_ROOT}/${CCACHE_BINARY_NAME}"
-       DESTINATION "${SOURCEMETA_CCACHE_ATTEMPT_INSTALL_OUTPUT_DIRECTORY}")
-  file(CHMOD "${CCACHE_BINARY_OUTPUT}" PERMISSIONS
-       OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
-  file(REMOVE_RECURSE "${CCACHE_BINARY_DOWNLOAD_DIR}")
-  message(STATUS "Installed `ccache` pre-built binary to ${CCACHE_BINARY_OUTPUT}")
+  sourcemeta_external_binary(
+    NAME "ccache"
+    URL "${CCACHE_BINARY_URL}"
+    SHA256 "${${CCACHE_BINARY_CHECKSUM_VAR}}"
+    OUTPUT_DIRECTORY "${SOURCEMETA_CCACHE_ATTEMPT_INSTALL_OUTPUT_DIRECTORY}"
+    BINARY "${${CCACHE_BINARY_NAME_VAR}}"
+    ARCHIVE_BINARY "${CCACHE_BINARY_ARCHIVE_ROOT}/${${CCACHE_BINARY_NAME_VAR}}")
 endfunction()
 
 function(sourcemeta_ccache_attempt_enable)
@@ -95,24 +68,11 @@ function(sourcemeta_ccache_attempt_enable)
   endif()
 
   sourcemeta_ccache_attempt_install(OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
+
+  # Only the binary installed above counts, so that every machine caches with
+  # the same version rather than with whatever happens to sit on the path
   find_program(CCACHE_BIN NAMES ccache NO_DEFAULT_PATH
-    PATHS "${PROJECT_BINARY_DIR}/bin")
-  if(NOT CCACHE_BIN)
-    find_program(CCACHE_BIN NAMES ccache)
-  endif()
-  if(NOT CCACHE_BIN)
-    message(STATUS "Could not locate `ccache`. Compiling without a compiler cache")
-    add_custom_target(ccache_stats
-      VERBATIM
-      COMMAND "${CMAKE_COMMAND}" -E echo "Could not locate the compiler cache"
-      COMMAND "${CMAKE_COMMAND}" -E false)
-    add_custom_target(ccache_stats_zero
-      VERBATIM
-      COMMAND "${CMAKE_COMMAND}" -E echo "Could not locate the compiler cache"
-      COMMAND "${CMAKE_COMMAND}" -E false)
-    set_target_properties(ccache_stats ccache_stats_zero PROPERTIES FOLDER "Compiler cache")
-    return()
-  endif()
+    PATHS "${PROJECT_BINARY_DIR}/bin" REQUIRED)
 
   message(STATUS "Using `ccache` from ${CCACHE_BIN}")
 
