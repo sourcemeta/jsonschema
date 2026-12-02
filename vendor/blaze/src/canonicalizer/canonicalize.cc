@@ -487,8 +487,8 @@ struct Profile {
   /// Keywords whose arrays say nothing new by naming the same entry twice
   std::set<sourcemeta::core::JSON::String> unique_branches;
   /// Keywords whose array says exactly what its only entry says when it has
-  /// one, so that merging entries cannot leave a choice between one thing. A
-  /// negation is not among them, as ruling one thing out is not what that
+  /// one, whether the document arrived that way or merging entries left it so.
+  /// A negation is not among them, as ruling one thing out is not what that
   /// thing says
   std::set<sourcemeta::core::JSON::String> collapsible_branches;
   /// Whether requiredness is a marker beside the subschema it applies to, as
@@ -533,9 +533,10 @@ auto draft4_profile() -> const Profile & {
       .branches = {"items", "allOf", "anyOf", "oneOf"},
       // `oneOf` counts how many branches match, so naming the same entry
       // twice is not the same as naming it once: two identical branches
-      // never match, one always can
+      // never match, one always can. A choice that holds one branch still
+      // asks for no more than that branch, so it collapses all the same
       .unique_branches = {"allOf", "anyOf"},
-      .collapsible_branches = {"allOf", "anyOf"},
+      .collapsible_branches = {"allOf", "anyOf", "oneOf"},
       .property_marker = false,
       .boolean_nodes = false,
       .tautology = sourcemeta::core::JSON::make_object()};
@@ -553,7 +554,7 @@ auto draft6_profile() -> const Profile & {
                   "propertyNames"},
       .branches = {"items", "allOf", "anyOf", "oneOf"},
       .unique_branches = {"allOf", "anyOf"},
-      .collapsible_branches = {"allOf", "anyOf"},
+      .collapsible_branches = {"allOf", "anyOf", "oneOf"},
       .property_marker = false,
       .boolean_nodes = true,
       .tautology = sourcemeta::core::JSON{true}};
@@ -572,7 +573,7 @@ auto draft7_profile() -> const Profile & {
                   "propertyNames", "if", "then", "else"},
       .branches = {"items", "allOf", "anyOf", "oneOf"},
       .unique_branches = {"allOf", "anyOf"},
-      .collapsible_branches = {"allOf", "anyOf"},
+      .collapsible_branches = {"allOf", "anyOf", "oneOf"},
       .property_marker = false,
       .boolean_nodes = true,
       .tautology = sourcemeta::core::JSON{true}};
@@ -739,17 +740,18 @@ auto survey_nodes_and_links(
     const sourcemeta::core::JSON &schema,
     const sourcemeta::core::SchemaWalker &walker,
     const sourcemeta::core::SchemaResolver &resolver,
-    const std::string_view default_dialect, const std::string_view default_id,
-    const Profile *&profile, std::vector<core::Pointer> &nodes,
+    const std::string_view default_dialect, const Profile *&profile,
+    std::vector<core::Pointer> &nodes,
     std::vector<core::Pointer> &container_edges,
     std::vector<std::pair<core::Pointer, core::Pointer>> &links) -> bool {
-  const core::SchemaFrame frame{core::SchemaFrame::Mode::References,
-                                schema,
-                                walker,
-                                resolver,
-                                default_dialect,
-                                default_id,
-                                core::SchemaFrame::IdentifierMode::Fallback};
+  // A name the caller offers alongside the document stands for the one the
+  // document declares, and by now there is none left to stand for: what the
+  // references name was settled while the identifiers were still there.
+  // Offering it again would name this document from the outside, and a
+  // reference that reaches for that name from within would come back here
+  // rather than go where it went before
+  const core::SchemaFrame frame{core::SchemaFrame::Mode::References, schema,
+                                walker, resolver, default_dialect};
 
   // Every subschema has to land on the same spelling of the form, and on
   // one the form covers at all. Draft 3 and its hyper-schema share a
@@ -757,17 +759,26 @@ auto survey_nodes_and_links(
   // vocabulary adds, none of which takes part in whether an instance is
   // valid
   bool unsupported{false};
-  frame.for_each_subschema(
-      [&profile,
-       &unsupported](const core::SchemaFrame::Location &location) -> void {
-        const auto *current{
-            profile_for(location.base_dialect, location.dialect)};
-        if (current == nullptr || (profile != nullptr && profile != current)) {
-          unsupported = true;
-        } else {
-          profile = current;
-        }
-      });
+  frame.for_each_subschema([&profile, &unsupported, &schema](
+                               const core::SchemaFrame::Location &location)
+                               -> void {
+    const auto *current{profile_for(location.base_dialect, location.dialect)};
+    if (current == nullptr || (profile != nullptr && profile != current)) {
+      unsupported = true;
+    } else {
+      profile = current;
+    }
+
+    // A subschema cannot be moved out of a scope that still sets a base
+    // URI, and an identifier still standing means the pass before this
+    // one declined to erase any of them: it also declined to settle what
+    // the references name, which it alone is told the name for
+    const auto &body{core::get(schema, location.pointer)};
+    if (body.is_object() &&
+        body.defines(core::schema_identifier_keyword(location.base_dialect))) {
+      unsupported = true;
+    }
+  });
 
   if (unsupported || profile == nullptr || names_itself(frame, schema)) {
     return false;
@@ -848,8 +859,7 @@ auto survey_nodes_and_links(
 auto lift_subschemas(sourcemeta::core::JSON &schema,
                      const sourcemeta::core::SchemaWalker &walker,
                      const sourcemeta::core::SchemaResolver &resolver,
-                     const std::string_view default_dialect,
-                     const std::string_view default_id) -> void {
+                     const std::string_view default_dialect) -> void {
   if (!schema.is_object()) {
     return;
   }
@@ -864,8 +874,7 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
   std::vector<std::pair<core::Pointer, std::size_t>> reference_targets;
 
   if (!survey_nodes_and_links(schema, walker, resolver, default_dialect,
-                              default_id, profile, nodes, container_edges,
-                              links)) {
+                              profile, nodes, container_edges, links)) {
     return;
   }
 
@@ -930,7 +939,7 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
       core::set(schema, pointer, profile->tautology);
     }
 
-    lift_subschemas(schema, walker, resolver, default_dialect, default_id);
+    lift_subschemas(schema, walker, resolver, default_dialect);
     return;
   }
 
@@ -1293,9 +1302,10 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
 
     // Merging entries can leave a disjunction or a conjunction listing the same
     // entry twice, which says nothing new, and dropping the repeat can leave
-    // one entry where the keyword meant to offer a choice. The rules already
-    // do both, but they run before any of this
-    const auto unique{[profile](sourcemeta::core::JSON &body) -> void {
+    // one entry where the keyword meant to offer a choice. A document can also
+    // arrive with such a choice already. The rules answer for all of it, but
+    // they run before any of this
+    const auto settle_branches{[profile](sourcemeta::core::JSON &body) -> void {
       if (!body.is_object()) {
         return;
       }
@@ -1321,15 +1331,24 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
           }
         }
 
-        const auto collapses{result.size() == 1 && body.size() == 1 &&
-                             profile->collapsible_branches.contains(keyword)};
         body.assign(keyword, std::move(result));
+      }
 
-        if (collapses) {
-          auto only{body.at(keyword).at(0)};
-          body.into(std::move(only));
-          return;
+      // A keyword that offers a choice of one entry asks for no more than that
+      // entry, whether a repeat was dropped above or the document arrived with
+      // a single branch that nothing could merge away. The entry it names
+      // takes its place only where it stands alone, as a reference overrides
+      // whatever sits beside it
+      for (const auto &keyword : profile->collapsible_branches) {
+        const auto *entries{body.try_at(keyword)};
+        if (entries == nullptr || !entries->is_array() ||
+            entries->size() != 1 || body.size() != 1) {
+          continue;
         }
+
+        auto only{entries->at(0)};
+        body.into(std::move(only));
+        return;
       }
     }};
 
@@ -1341,7 +1360,7 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
     auto merged{sourcemeta::core::JSON::make_object()};
     for (std::size_t index = 0; index < walked.size(); index++) {
       auto body{relabel(bodies.at(representative.at(walked.at(index))))};
-      unique(body);
+      settle_branches(body);
       merged.assign(std::to_string(index), std::move(body));
     }
 
@@ -1684,7 +1703,7 @@ auto canonicalize(sourcemeta::core::JSON &schema,
 
   // Lifting comes last: it depends on the identifiers being gone, since a
   // subschema cannot be moved out of a scope that still sets a base URI
-  lift_subschemas(schema, walker, resolver, default_dialect, default_id);
+  lift_subschemas(schema, walker, resolver, default_dialect);
 }
 
 } // namespace sourcemeta::blaze

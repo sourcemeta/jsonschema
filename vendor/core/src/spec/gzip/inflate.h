@@ -7,12 +7,24 @@
 #include <algorithm> // std::min
 #include <array>     // std::array
 #include <bit>       // std::endian, std::byteswap, std::countl_zero
+#include <cassert>   // assert
 #include <cstddef>   // std::size_t
 #include <cstdint>  // std::uint8_t, std::uint16_t, std::uint32_t, std::uint64_t
 #include <cstring>  // std::memcpy, std::memset, std::memchr
 #include <optional> // std::optional, std::nullopt
 #include <string_view> // std::string_view
 #include <utility>     // std::cmp_greater
+
+// Clang settles that no other state arrives and keeps an arm for the one that
+// never does, so the last of them is written as the default there, while the
+// compilers reading a case label are the ones holding the switch to naming them
+// all. The directives stay out of the function because one standing after a
+// break inside it reads as a line that never ran
+#if defined(__clang__)
+#define SOURCEMETA_CORE_GZIP_DECODED_EVERY_MEMBER default:
+#else
+#define SOURCEMETA_CORE_GZIP_DECODED_EVERY_MEMBER case State::Done:
+#endif
 
 namespace sourcemeta::core {
 
@@ -452,8 +464,9 @@ inflate_build_table(const std::uint8_t *lengths, const std::size_t symbol_count,
 
   const std::size_t primary_size{std::size_t{1} << table_bits};
   if (remaining_codespace > 0) {
-    // RFC 1951 section 3.2.7 only sanctions an incomplete code that is empty
-    // or that holds a single codeword of one bit
+    // A code is let through short of the whole codespace only in the two
+    // shapes RFC 1951 section 3.2.7 describes, holding a single codeword of
+    // one bit or no codewords at all
     if (used_symbols > 1 || (used_symbols == 1 && counts[1] != 1)) {
       return StaticString{"Incomplete Huffman code"};
     }
@@ -688,7 +701,7 @@ public:
           }
 
           break;
-        case State::Done:
+          SOURCEMETA_CORE_GZIP_DECODED_EVERY_MEMBER
           return this->leave(buffers, InflateStatus::Done);
       }
     }
@@ -828,10 +841,13 @@ private:
         this->bit_buffer_ |= static_cast<std::uint64_t>(*buffers.input_next)
                              << this->bits_available_;
         buffers.input_next += 1;
-      } else if (buffers.input_final) {
-        this->overread_ += 1;
       } else {
-        return;
+        // Reaching the end means the input is final, as the block header is
+        // only read with a whole header's worth of it left and the loops over
+        // the symbols only run with more than this fills, so a caller that
+        // runs it dry is one that did not look first
+        assert(buffers.input_final);
+        this->overread_ += 1;
       }
 
       this->bits_available_ += 8;
@@ -852,11 +868,11 @@ private:
   // Discards the bits up to the next byte boundary and hands the whole bytes
   // still in the bit buffer back to the input
   auto align_to_byte(InflateBuffers &buffers) -> void {
+    // The bytes handed back to the input below are counted off the bits held
+    // here, so those bits all have to be real input rather than the padding
+    // that stands in past the end of a final one
+    this->check_not_overread();
     const auto whole_bytes{this->bits_available_ / 8};
-    if (whole_bytes < this->overread_) {
-      unexpected_end();
-    }
-
     buffers.input_next -= whole_bytes - this->overread_;
     this->bit_buffer_ = 0;
     this->bits_available_ = 0;
@@ -900,12 +916,12 @@ private:
         throw GZIPError{"Invalid gzip magic bytes"};
       }
 
+      // A single byte is all there is only where the input is final, as the
+      // magic above sits at the front of the stream and a caller that reads
+      // less of it than it asked for has reached the end of it
       if (available < 2) {
-        if (buffers.input_final) {
-          unexpected_end();
-        }
-
-        return false;
+        assert(buffers.input_final);
+        unexpected_end();
       }
 
       if (buffers.input_next[1] != 0x8b) {
@@ -1688,5 +1704,7 @@ private:
 };
 
 } // namespace sourcemeta::core
+
+#undef SOURCEMETA_CORE_GZIP_DECODED_EVERY_MEMBER
 
 #endif

@@ -21,4 +21,6 @@ target_link_libraries(sourcemeta_core_jsonschema PUBLIC
 target_link_libraries(sourcemeta_core_jsonschema PUBLIC
   sourcemeta::core::memory)
 target_link_libraries(sourcemeta_core_jsonschema PRIVATE
+  sourcemeta::core::text)
+target_link_libraries(sourcemeta_core_jsonschema PRIVATE
   sourcemeta::core::uri)

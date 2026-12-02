@@ -4,10 +4,10 @@
 #include "helpers.h"
 #include "iterator.h"
 
-#include <algorithm> // std::ranges::all_of, std::ranges::contains, std::ranges::sort
-#include <cassert>       // assert
-#include <cstdint>       // std::uint64_t
-#include <deque>         // std::deque
+#include <algorithm> // std::ranges::all_of, std::ranges::any_of, std::ranges::contains, std::ranges::sort
+#include <cassert>   // assert
+#include <cstdint>   // std::uint64_t
+#include <deque>     // std::deque
 #include <functional>    // std::hash, std::less, std::reference_wrapper
 #include <map>           // std::map
 #include <memory>        // std::make_unique, std::unique_ptr
@@ -977,17 +977,47 @@ auto resolve_metaschema_ref(const InternalEntry &entry,
   set_base_and_fragment(entry_iterator->second);
 }
 
+// A pointer parsed out of a fragment spells a token of digits alone as an
+// index wherever it lands, while the walk files what it found under the name
+// its container holds, so spelling each token the way its container does is
+// what lets the place be looked up by the pointer that names it. Whether it
+// names anything at all is settled by the same descent
+// See https://www.rfc-editor.org/rfc/rfc6901#section-4
+auto name_as_the_document_does(const sourcemeta::core::JSON &document,
+                               sourcemeta::core::Pointer &pointer) -> bool {
+  const auto *current{&document};
+  for (auto &token : pointer) {
+    const auto *next{sourcemeta::core::try_get(*current, token)};
+    if (next == nullptr) {
+      return false;
+    }
+
+    if (token.is_index() && current->is_object()) {
+      sourcemeta::core::DigitsBuffer buffer;
+      token = sourcemeta::core::Pointer::Token{sourcemeta::core::JSON::String{
+          sourcemeta::core::digits_view(token.to_index(), buffer)}};
+    }
+
+    current = next;
+  }
+
+  return true;
+}
+
 // A reference may target a place that the walker never descends into, like
 // a keyword value or a container that a top-level `$ref` overrides, so
 // materialise a location for each of those
-template <typename Locations, typename References, typename BaseMapType,
-          typename DialectMapType, typename SubschemaMapType>
+template <typename Locations, typename References, typename Owned,
+          typename BaseMapType, typename DialectMapType,
+          typename SubschemaMapType>
 auto materialise_reference_locations(
     const sourcemeta::core::JSON &root, const BaseMapType &base_uris,
     const DialectMapType &base_dialects, const SubschemaMapType &subschemas,
     const std::uint64_t max_locations, Locations &locations,
     const References &references,
-    std::deque<sourcemeta::core::Pointer> &reference_pointers) -> void {
+    std::deque<sourcemeta::core::Pointer> &reference_pointers,
+    const sourcemeta::core::SchemaFrame::Paths &paths,
+    const sourcemeta::core::JSON::String &default_base, Owned &owned) -> void {
   using sourcemeta::core::SchemaFrame;
   using sourcemeta::core::SchemaReferenceType;
   for (const auto &reference : references) {
@@ -1004,7 +1034,17 @@ auto materialise_reference_locations(
     const auto base_entry{locations.find(
         {SchemaReferenceType::Static,
          sourcemeta::core::JSON::String{reference.second.base}})};
-    if (base_entry == locations.cend()) {
+    // A reference through the base the document was retrieved from stands
+    // even where the caller's paths leave the document's top out and that
+    // base holds no location of its own: RFC 3986 Section 5.1.3 has that base
+    // name the representation whole, so the fragment resolves against its
+    // root, though only a target within a selected path is one this frame
+    // holds. An anonymous document retrieved from no base at all reads the
+    // same way, as its fragment-only references carry an empty base, which is
+    // the base it was retrieved from
+    const auto through_retrieval{base_entry == locations.cend() &&
+                                 reference.second.base == default_base};
+    if (base_entry == locations.cend() && !through_retrieval) {
       continue;
     }
 
@@ -1017,9 +1057,19 @@ auto materialise_reference_locations(
       continue;
     }
 
-    auto absolute{sourcemeta::core::to_pointer(base_entry->second.pointer)
-                      .concat(relative.value())};
-    if (sourcemeta::core::try_get(root, absolute) == nullptr) {
+    auto absolute{through_retrieval
+                      ? relative.value()
+                      : sourcemeta::core::to_pointer(base_entry->second.pointer)
+                            .concat(relative.value())};
+    if (through_retrieval &&
+        !std::ranges::any_of(paths, [&absolute](const auto &path) -> bool {
+          return sourcemeta::core::falls_within(
+              sourcemeta::core::to_weak_pointer(absolute), path);
+        })) {
+      continue;
+    }
+
+    if (!name_as_the_document_does(root, absolute)) {
       continue;
     }
 
@@ -1029,28 +1079,32 @@ auto materialise_reference_locations(
     const auto combined{
         find_dialect_and_all_bases(base_dialects, base_uris, pointer_weak)};
 
-    std::size_t nearest_base_depth{base_entry->second.pointer.size()};
-    std::string_view nearest_base_view{base_entry->first.second};
+    std::size_t nearest_base_depth{
+        through_retrieval ? 0 : base_entry->second.pointer.size()};
+    // The base the document was retrieved from is the one base that no
+    // location of the frame has any reason to own, so a target that inherits
+    // it points at the copy the frame keeps
+    std::string_view nearest_base_view{
+        through_retrieval ? std::string_view{default_base}
+                          : std::string_view{base_entry->first.second}};
     for (const auto &candidate : combined.every_base) {
       if (candidate.first.empty()) {
         continue;
       }
 
       nearest_base_depth = candidate.second.size();
-      // Every base a subschema reads against was registered as a resource
-      // of this frame on the way down
-      const auto candidate_entry{
-          locations.find({SchemaReferenceType::Static,
-                          sourcemeta::core::JSON::String{candidate.first}})};
-      assert(candidate_entry != locations.cend());
-      nearest_base_view = candidate_entry->first.second;
+      nearest_base_view =
+          owned_base_view(locations, owned, default_base, candidate.first);
 
       break;
     }
 
     // The document states a dialect at its root, which sits above wherever
     // this destination landed, so the search above always comes back with
-    // one
+    // one. A destination reached through the base the document was retrieved
+    // from lands within a selected path, which is a subschema the walk
+    // reported under the spelling its container holds, so the search passes
+    // through that one
     assert(combined.dialect_match.has_value());
     const auto &parent{combined.dialect_match->second};
     // The place above is a schema that the traversal reported, so it is one
@@ -1294,6 +1348,17 @@ auto register_subschema_entries(
 
         const auto &base_strings{stated.has_value() ? stated->first.get()
                                                     : own_base};
+        // The base a document was retrieved from lives at the top of it alone,
+        // where RFC 3986 Section 5.1.3 files it: "if a URI was used to
+        // retrieve the representation, that URI shall be considered the base
+        // URI". A base stated at a deeper resource is never that fallback but
+        // an identifier that resolved against a declared or caller-given name,
+        // and per JSON Schema 2020-12 Section 9.1.2, "A schema MAY (and likely
+        // will) have multiple URIs", so such a name stays one of the
+        // resource's own even where its text coincides with the URI the
+        // document was retrieved from
+        const auto stated_at_the_top{!stated.has_value() ||
+                                     stated->second.empty()};
         for (const auto &base_string : base_strings) {
           // Otherwise we end up pushing the top-level resource twice. The
           // name the caller gave is compared as it was resolved rather than
@@ -1315,9 +1380,13 @@ auto register_subschema_entries(
           // resource that nothing resolves to. Where the document goes by
           // no other base, that earlier registration is this one rather
           // than a second copy of it, and skipping would leave the document
-          // as no resource at all. The name the caller gave is not one of
-          // those other bases, as the check above skips it in its own right
-          if (base_string == default_base &&
+          // as no resource at all. Where that base is the name the caller
+          // gave, it keeps its registrations all the same: the caller declared
+          // the document known by it, per JSON Schema 2020-12 Section 9.1.2,
+          // and that declaration does not lapse because the document was also
+          // retrieved from it
+          if (stated_at_the_top && base_string == default_base &&
+              base_string != default_id_canonical &&
               std::ranges::any_of(base_strings,
                                   [&default_base, &default_id_canonical](
                                       const auto &candidate) -> bool {
@@ -2167,7 +2236,8 @@ SchemaFrame::SchemaFrame(const Mode mode, const sourcemeta::core::JSON &root,
   if (this->mode_ < SchemaFrame::Mode::Pointers) {
     materialise_reference_locations(
         root, base_uris, base_dialects, subschemas, max_locations,
-        this->locations_, this->references_, this->reference_pointers_);
+        this->locations_, this->references_, this->reference_pointers_, paths,
+        this->cache_->default_base, this->cache_->bases);
   }
 
   // A schema is standalone if all references can be resolved within itself,

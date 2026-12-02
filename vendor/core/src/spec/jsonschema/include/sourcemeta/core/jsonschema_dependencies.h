@@ -148,6 +148,12 @@ struct SchemaDependenciesOptions {
 /// answers for is no dependency at all, which the options above hand over
 /// separately. Official schemas are reported when a reference names them and
 /// left out when a dialect declaration does, and neither is traversed into.
+///
+/// Analysis asks the resolver for a given URI at most once and keeps the
+/// answer for the rest of the run, an answer handed over by reference
+/// included, so what such an answer refers to has to stay as it was handed
+/// over until analysis returns.
+///
 /// For example:
 ///
 /// ```cpp

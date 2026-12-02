@@ -557,9 +557,6 @@ auto handle_oneof(const sourcemeta::core::JSON &schema,
         schema, location.pointer, "oneOf", "Expected a non-empty array value");
   }
 
-  // Canonicalisation merges a single branch into its parent
-  assert(one_of.size() >= 2);
-
   std::vector<CodegenIRType> branches;
   for (std::size_t index = 0; index < one_of.size(); ++index) {
     auto branch_pointer{sourcemeta::core::to_pointer(location.pointer)};
@@ -573,6 +570,17 @@ auto handle_oneof(const sourcemeta::core::JSON &schema,
     branches.push_back(
         {.pointer = std::move(branch_pointer),
          .symbol = symbol(frame, branch_location.value().get())});
+  }
+
+  // A `oneOf` of one branch asks for exactly what that branch asks for, so it
+  // leads to that branch rather than standing for a union of one. Such a
+  // `oneOf` survives canonicalisation where what the branch names is reached
+  // from elsewhere too, and in any dialect the graph form does not cover
+  if (branches.size() == 1) {
+    return CodegenIRReference{
+        {.pointer = sourcemeta::core::to_pointer(location.pointer),
+         .symbol = symbol(frame, location)},
+        std::move(branches.front())};
   }
 
   return CodegenIRUnion{

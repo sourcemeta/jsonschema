@@ -727,8 +727,11 @@ private:
       const std::size_t distance{
           static_cast<std::uint32_t>(static_cast<std::uint32_t>(position) -
                                      static_cast<std::uint32_t>(candidate))};
-      if (distance <= previous_distance || distance > DEFLATE_WINDOW_SIZE ||
-          distance > position) {
+      // A candidate always names a position already passed, so the distance to
+      // it never reaches behind the input. One that somehow did would wrap the
+      // subtraction above into a distance of nearly the whole address space,
+      // which the window bound turns away before the match is read
+      if (distance <= previous_distance || distance > DEFLATE_WINDOW_SIZE) {
         break;
       }
 
@@ -845,7 +848,10 @@ private:
     }
 
     if (previous_available) {
-      if (previous_length >= 4 && position - 1 + previous_length <= size) {
+      // The search that found this match was bounded by what was left of the
+      // input at the position it ran from, so the match it held back already
+      // ends within the input
+      if (previous_length >= 4) {
         const std::size_t start{position - 1};
         this->record_match(previous_length, previous_distance);
         position = start + previous_length;
@@ -986,8 +992,11 @@ private:
       literal_length_count -= 1;
     }
 
+    // A code of fewer than two symbols is completed with a pair of them, so
+    // the second distance length is set whatever the block held and the count
+    // never trims past it
     std::size_t distance_count{30};
-    while (distance_count > 1 &&
+    while (distance_count > 2 &&
            this->distance_lengths_[distance_count - 1] == 0) {
       distance_count -= 1;
     }
@@ -1012,12 +1021,15 @@ private:
     this->code_builder_.lengths(code_length_frequencies.data(),
                                 INFLATE_CODE_LENGTH_SYMBOLS, 7,
                                 code_length_lengths.data());
-    std::size_t code_length_count{INFLATE_CODE_LENGTH_SYMBOLS};
-    while (
-        code_length_count > 4 &&
-        code_length_lengths[INFLATE_CODE_LENGTH_ORDER[code_length_count - 1]] ==
-            0) {
-      code_length_count -= 1;
+    // The header always writes the first four of the order and then as many
+    // more as reach the last length that is set, which is read off by walking
+    // the order rather than back from its end, so the count cannot run past
+    // the front of it
+    std::size_t code_length_count{4};
+    for (std::size_t index = 4; index < INFLATE_CODE_LENGTH_SYMBOLS; ++index) {
+      if (code_length_lengths[INFLATE_CODE_LENGTH_ORDER[index]] != 0) {
+        code_length_count = index + 1;
+      }
     }
 
     std::uint64_t dynamic_bits{17 + (3 * code_length_count) + extra_bits};
