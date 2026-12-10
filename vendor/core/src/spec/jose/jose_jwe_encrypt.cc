@@ -1,6 +1,5 @@
-#include <sourcemeta/core/jose_encrypt.h>
-
 #include <sourcemeta/core/crypto.h>
+#include <sourcemeta/core/jose_encrypt.h>
 #include <sourcemeta/core/json.h>
 
 #include "jose_jwe_internal.h"
@@ -10,7 +9,7 @@
 #include <optional>    // std::optional, std::nullopt
 #include <sstream>     // std::ostringstream
 #include <string>      // std::string
-#include <string_view> // std::string_view
+#include <string_view> // std::string_view, std::string_view_literals
 #include <utility>     // std::move
 
 namespace {
@@ -38,7 +37,7 @@ auto compact(const sourcemeta::core::JSON &document) -> std::string {
 namespace sourcemeta::core {
 
 auto jwe_encrypt(const JSON &header, const std::string_view plaintext,
-                 const JWK &key, const RandomGenerator &generator)
+                 const JWK &key, const RandomSource &source)
     -> std::optional<std::string> {
   if (!header.is_object() || !header.unique_keys()) {
     return std::nullopt;
@@ -100,12 +99,12 @@ auto jwe_encrypt(const JSON &header, const std::string_view plaintext,
       const auto oaep_hash{algorithm.value() == JWEAlgorithm::RSA_OAEP
                                ? RSAOAEPHash::SHA1
                                : RSAOAEPHash::SHA256};
-      content_key = random_bytes(content_key_bytes, generator);
+      content_key = random_bytes(content_key_bytes, source);
       // A content key is at most sixty four octets while the smallest modulus
       // this module accepts is two hundred and fifty six, so the padding
       // always has the room RFC 8017 Section 7.1.1 asks of it
       encrypted_key =
-          rsa_oaep_encrypt(*key.public_key(), oaep_hash, content_key, generator)
+          rsa_oaep_encrypt(*key.public_key(), oaep_hash, content_key, source)
               .value();
       break;
     }
@@ -119,7 +118,7 @@ auto jwe_encrypt(const JSON &header, const std::string_view plaintext,
         return std::nullopt;
       }
 
-      content_key = random_bytes(content_key_bytes, generator);
+      content_key = random_bytes(content_key_bytes, source);
       // The key-encryption key was held to an AES width just above and a
       // content key is a whole number of semiblocks of at least two, which is
       // everything RFC 3394 Section 2 asks of the pair
@@ -150,7 +149,7 @@ auto jwe_encrypt(const JSON &header, const std::string_view plaintext,
       const auto recipient{ec_public_components(*key.public_key()).value()};
 
       // A fresh ephemeral key on the recipient curve (RFC 7518 Section 4.6.1)
-      const auto ephemeral{generate_ec_private_key(recipient.curve, generator)};
+      const auto ephemeral{generate_ec_private_key(recipient.curve, source)};
       if (!ephemeral.has_value()) {
         return std::nullopt;
       }
@@ -190,7 +189,7 @@ auto jwe_encrypt(const JSON &header, const std::string_view plaintext,
             kdf_concat(shared, jwe_algorithm_name(algorithm.value()), party_u,
                        party_v, key_wrap_bytes.value())
                 .value()};
-        content_key = random_bytes(content_key_bytes, generator);
+        content_key = random_bytes(content_key_bytes, source);
         encrypted_key = aes_key_wrap(key_encryption_key, content_key).value();
       }
 
@@ -216,7 +215,7 @@ auto jwe_encrypt(const JSON &header, const std::string_view plaintext,
   const auto encoded_header{base64url_encode(compact(*emitted_header))};
 
   const auto initialization_vector{
-      random_bytes(jwe_encryption_iv_bytes(encryption.value()), generator)};
+      random_bytes(jwe_encryption_iv_bytes(encryption.value()), source)};
   const auto content{jwe_content_encrypt(encryption.value(), content_key,
                                          initialization_vector, encoded_header,
                                          plaintext)};

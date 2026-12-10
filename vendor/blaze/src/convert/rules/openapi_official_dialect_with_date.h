@@ -1,7 +1,8 @@
 class OpenAPIOfficialDialectWithDate final : public SchemaTransformRule {
 public:
   OpenAPIOfficialDialectWithDate()
-      : SchemaTransformRule{"openapi_official_dialect_with_date"} {};
+      : SchemaTransformRule{"openapi_official_dialect_with_date"} {
+  }
 
   [[nodiscard]] auto condition(const sourcemeta::core::JSON &schema,
                                const sourcemeta::core::JSON &,

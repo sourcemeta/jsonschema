@@ -20,9 +20,7 @@ inline auto is_in_place_applicator(const SchemaKeywordType type) -> bool {
 // it, down to the dialect the document names where the two sit together at the
 // top of a document. A hyper-schema of one of those drafts says the same of a
 // reference as the draft it extends, and says it in a vocabulary of its own,
-// so each one answers here for itself. Draft 2 and earlier say it only there,
-// as the reference keyword was theirs alone before Draft 3 brought it into the
-// schema vocabulary
+// so each one answers here for itself
 inline auto reference_overrides_siblings(const SchemaVocabularies &vocabularies)
     -> bool {
   return vocabularies.contains_any(
@@ -33,10 +31,7 @@ inline auto reference_overrides_siblings(const SchemaVocabularies &vocabularies)
        SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_4,
        SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_4_HYPER,
        SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
-       SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER,
-       SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_2_HYPER,
-       SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_1_HYPER,
-       SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_0_HYPER});
+       SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER});
 }
 
 // TODO: Move upstream, so that the compiler can share this predicate rather
@@ -44,8 +39,8 @@ inline auto reference_overrides_siblings(const SchemaVocabularies &vocabularies)
 // Draft 3 and Draft 4 read "integer" as a number written without a fractional
 // part, so `3.0` is not one there, and `type: "integer"` says something that
 // an `enum` of integral values cannot. Draft 6 onwards widened it to any
-// number whose fractional part is zero, and the dialects before Draft 3 read
-// it that way too. Kept in step with `integral_reals_are_integers` in the
+// number whose fractional part is zero. Kept in step with
+// `integral_reals_are_integers` in the
 // compiler, which decides the same question when evaluating, other than the
 // OpenAPI 3.0 Schema Object that the compiler's copy also names. No rule here
 // reaches that dialect, as every one of them asks for a JSON Schema
@@ -160,20 +155,14 @@ inline auto type_is_implied_by_enum(const sourcemeta::core::JSON &type,
 }
 
 // Whether a `type` value only consists of simple type names that can be
-// parsed into a complete set of instance types. Draft 0 to Draft 3 unions
+// parsed into a complete set of instance types. A Draft 3 union
 // may contain subschemas or `any`, in which case the parsed set is an
 // under-approximation that cannot be trusted. Later dialects do not give
 // such forms any meaning, so the parsed set stands
 inline auto is_known_type_form(const sourcemeta::core::JSON &type,
                                const SchemaVocabularies &vocabularies) -> bool {
   if (!vocabularies.contains_any(
-          {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_0,
-           SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_0_HYPER,
-           SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_1,
-           SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_1_HYPER,
-           SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_2,
-           SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_2_HYPER,
-           SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
+          {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
            SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER})) {
     return true;
   }
@@ -228,23 +217,6 @@ inline auto unsatisfiable_schema(const SchemaVocabularies &vocabularies)
     branches.push_back(sourcemeta::core::JSON::make_object());
     auto result{sourcemeta::core::JSON::make_object()};
     result.assign("disallow", std::move(branches));
-    return result;
-  }
-
-  // Draft 2 and earlier have no boolean schemas either, and their negation
-  // keyword takes type names rather than schemas, so the name to rule out is
-  // the wildcard that every instance answers to
-  if (vocabularies.contains_any(
-          {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_0,
-           SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_0_HYPER,
-           SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_1,
-           SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_1_HYPER,
-           SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_2,
-           SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_2_HYPER})) {
-    auto types{sourcemeta::core::JSON::make_array()};
-    types.push_back(sourcemeta::core::JSON{"any"});
-    auto result{sourcemeta::core::JSON::make_object()};
-    result.assign("disallow", std::move(types));
     return result;
   }
 

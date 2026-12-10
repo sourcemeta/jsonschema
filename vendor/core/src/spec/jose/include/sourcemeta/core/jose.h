@@ -5,7 +5,6 @@
 #include <sourcemeta/core/jose_export.h>
 #endif
 
-// NOLINTBEGIN(misc-include-cleaner)
 #include <sourcemeta/core/jose_algorithm.h>
 #include <sourcemeta/core/jose_compact.h>
 #include <sourcemeta/core/jose_decrypt.h>
@@ -19,7 +18,6 @@
 #include <sourcemeta/core/jose_jwt.h>
 #include <sourcemeta/core/jose_sign.h>
 #include <sourcemeta/core/jose_verify.h>
-// NOLINTEND(misc-include-cleaner)
 
 /// @defgroup jose JOSE
 /// @brief Standards-driven primitives for validating JSON Web Tokens.

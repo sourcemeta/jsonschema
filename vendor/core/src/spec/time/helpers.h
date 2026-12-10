@@ -7,7 +7,7 @@
 #include <algorithm>   // std::ranges::find
 #include <array>       // std::array
 #include <cassert>     // assert
-#include <chrono>      // std::chrono::system_clock, std::chrono::sys_days
+#include <chrono>      // std::chrono
 #include <cstddef>     // std::size_t
 #include <cstdint>     // std::int32_t, std::uint8_t, std::uint16_t
 #include <iterator>    // std::ranges::distance
@@ -131,39 +131,28 @@ inline auto append_space_padded_day(std::string &output, const std::uint8_t day)
 // calendar arithmetic rather than timegm, which on a 32-bit time_t cannot
 // represent pre-1970 or far-future dates and signals failure with a
 // (time_t)-1 that is indistinguishable from a real 1969-12-31T23:59:59Z. A date
-// whose seconds since the epoch fall outside what system_clock can represent
-// yields no result rather than silently wrapping during the cast to its finer
-// duration
+// the clock has no room for yields no result rather than silently wrapping
+// during the cast to its finer duration
 inline auto broken_down_time_to_time_point(const BrokenDownTime &parts)
     -> std::optional<std::chrono::system_clock::time_point> {
   const std::chrono::year_month_day date{
       std::chrono::year{parts.year},
       std::chrono::month{static_cast<unsigned>(parts.month)},
       std::chrono::day{static_cast<unsigned>(parts.day)}};
-  // Every term is widened to seconds before any of them are added. A day count
-  // and an hour count share a representation as narrow as the narrower of the
-  // two, which is 32 bits wide on some implementations, and a far future
-  // instant overflows it at minute precision before the bounds below are
-  // tested, turning into a past instant that those bounds then admit
-  const auto since_epoch{
-      std::chrono::seconds{std::chrono::sys_days{date}.time_since_epoch()} +
+  const auto time_of_day{
       std::chrono::seconds{std::chrono::hours{parts.hour}} +
       std::chrono::seconds{std::chrono::minutes{parts.minute}} +
       std::chrono::seconds{parts.second}};
-
-  using TimePoint = std::chrono::system_clock::time_point;
-  // The bounds round inwards so the value cast back to the finer duration stays
-  // within range
-  constexpr auto MINIMUM{std::chrono::ceil<std::chrono::seconds>(
-      TimePoint::min().time_since_epoch())};
-  constexpr auto MAXIMUM{std::chrono::floor<std::chrono::seconds>(
-      TimePoint::max().time_since_epoch())};
-  if (since_epoch < MINIMUM || since_epoch > MAXIMUM) {
+  if (!clock_holds(date, time_of_day)) {
     return std::nullopt;
   }
 
-  return TimePoint{
-      std::chrono::duration_cast<TimePoint::duration>(since_epoch)};
+  using TimePoint = std::chrono::system_clock::time_point;
+  // Every term is widened to seconds before any of them are added, for the
+  // reason the bound above is stated in seconds
+  return TimePoint{std::chrono::duration_cast<TimePoint::duration>(
+      std::chrono::seconds{std::chrono::sys_days{date}.time_since_epoch()} +
+      time_of_day)};
 }
 
 // Break a time point down into UTC calendar fields through calendar arithmetic

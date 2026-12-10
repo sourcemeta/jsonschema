@@ -2,12 +2,14 @@ class DisallowNarrowsType final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   DisallowNarrowsType()
       : SchemaTransformRule{
             "disallow_narrows_type",
             "When `disallow` excludes types that are also in the parent "
             "`type`, those types can be removed from `type` and the "
-            "corresponding `disallow` entries dropped"} {};
+            "corresponding `disallow` entries dropped"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

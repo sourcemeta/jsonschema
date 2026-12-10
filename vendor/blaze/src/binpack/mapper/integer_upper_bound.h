@@ -2,8 +2,10 @@ class IntegerUpperBound final : public sourcemeta::blaze::SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   IntegerUpperBound()
-      : sourcemeta::blaze::SchemaTransformRule{"integer_upper_bound", ""} {};
+      : sourcemeta::blaze::SchemaTransformRule{"integer_upper_bound", ""} {
+  }
 
   [[nodiscard]] auto condition(
       const sourcemeta::core::JSON &schema,

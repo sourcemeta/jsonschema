@@ -2,10 +2,12 @@ class ItemsArrayDefault final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   ItemsArrayDefault()
       : SchemaTransformRule{"items_array_default",
                             "Setting the `items` keyword to the empty array "
-                            "does not add any further constraint"} {};
+                            "does not add any further constraint"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

@@ -1,8 +1,10 @@
 class MinItemsGivenMinContains final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   MinItemsGivenMinContains()
-      : SchemaTransformRule{"min_items_given_min_contains"} {};
+      : SchemaTransformRule{"min_items_given_min_contains"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

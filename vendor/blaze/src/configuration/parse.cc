@@ -1,5 +1,4 @@
 #include <sourcemeta/blaze/configuration.h>
-
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/uri.h>

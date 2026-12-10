@@ -21,7 +21,8 @@ SOURCEMETA_CORE_ERROR_WARNINGS_PUSH
 class SOURCEMETA_CORE_OIDC_EXPORT OIDCMetadataParseError : public Error {
 public:
   OIDCMetadataParseError() noexcept
-      : Error{"The input is not a valid OpenID Provider metadata document"} {}
+      : Error{"The input is not a valid OpenID Provider metadata document"} {
+  }
 };
 
 /// @ingroup oidc
@@ -31,7 +32,8 @@ class SOURCEMETA_CORE_OIDC_EXPORT OIDCRegistrationParseError : public Error {
 public:
   OIDCRegistrationParseError() noexcept
       : Error{"The input is not a valid OpenID Connect client registration "
-              "document"} {}
+              "document"} {
+  }
 };
 
 SOURCEMETA_CORE_ERROR_WARNINGS_POP

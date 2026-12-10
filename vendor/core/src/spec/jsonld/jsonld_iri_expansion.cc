@@ -1,10 +1,10 @@
+#include <sourcemeta/core/uri.h>
+
 #include "jsonld_algorithms.h"
 #include "jsonld_keywords.h"
 
-#include <sourcemeta/core/uri.h>
-
 #include <cassert>  // assert
-#include <optional> // std::optional
+#include <optional> // std::optional, std::nullopt
 
 namespace sourcemeta::core {
 

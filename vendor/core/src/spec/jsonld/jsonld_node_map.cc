@@ -226,6 +226,21 @@ auto generate_node_map(BlankNodeState &state, JSON &node_map,
   }
 
   if (working.defines(KEYWORD_GRAPH, KEYWORD_GRAPH_HASH)) {
+    // The graph is registered before recursing into it, so that a graph
+    // whose entry holds no node still has one of its own in the node map.
+    // No step creates it: the one that reads it only "reference[s] the map
+    // which is the value of the active graph entry", and recursing into an
+    // empty array reaches nothing that would (JSON-LD 1.1 API Section 7.2.2
+    // steps 2 and 6.10). Registering it is what the section describes
+    // overall, "an map entry for every graph in the document", a graph
+    // written with zero node objects being one of them (JSON-LD 1.1 Section
+    // 9.4), and flattening then keeps it, since it adds the graph entry to
+    // every named graph it finds there whether or not any node follows
+    // (Section 7.1.2 steps 4.3 and 4.4)
+    if (!node_map.defines(identifier.value())) {
+      node_map.assign_assume_new(JSON::String{identifier.value()},
+                                 JSON::make_object());
+    }
     generate_node_map(state, node_map,
                       working.at(KEYWORD_GRAPH, KEYWORD_GRAPH_HASH),
                       identifier.value(), nullptr, std::nullopt, nullptr);

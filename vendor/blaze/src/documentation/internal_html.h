@@ -127,7 +127,7 @@ auto linkable(const std::string_view address) -> bool;
 // What a length counts, by the kind it is on.
 // What a count of a kind of value counts, for one or for many.
 auto count_words(const std::string &name, const bool one = false)
-    -> std::string;
+    -> std::string_view;
 
 auto only_keys(const sourcemeta::core::JSON *value,
                const std::set<std::string> &allowed) -> bool;

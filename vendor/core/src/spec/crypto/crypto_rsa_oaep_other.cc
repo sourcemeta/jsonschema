@@ -80,7 +80,7 @@ auto exclusive_or(const std::string_view left, const std::string_view right)
 
 auto rsa_oaep_encrypt(const PublicKey &key, const RSAOAEPHash hash,
                       const std::string_view plaintext,
-                      const RandomGenerator &random_generator_fallback)
+                      const RandomSource &random_source_fallback)
     -> std::optional<std::string> {
   const auto *const internal{key.internal()};
   if (internal == nullptr || internal->kind != PublicKey::Type::RSA) {
@@ -104,7 +104,7 @@ auto rsa_oaep_encrypt(const PublicKey &key, const RSAOAEPHash hash,
 
   std::string seed(digest_length, '\x00');
   try {
-    random_generator_fallback(std::span<std::uint8_t>{
+    random_source_fallback.fill(std::span<std::uint8_t>{
         reinterpret_cast<std::uint8_t *>(seed.data()), digest_length});
   } catch (const std::exception &) {
     return std::nullopt;

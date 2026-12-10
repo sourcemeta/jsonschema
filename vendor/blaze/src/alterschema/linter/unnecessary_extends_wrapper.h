@@ -6,10 +6,12 @@ private:
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   UnnecessaryExtendsWrapper()
       : SchemaTransformRule{"unnecessary_extends_wrapper",
                             "Keywords inside `extends` that do not conflict "
-                            "with the parent schema can be elevated"} {};
+                            "with the parent schema can be elevated"} {
+  }
 
   [[nodiscard]] auto
   condition(const JSON &schema, const JSON &,

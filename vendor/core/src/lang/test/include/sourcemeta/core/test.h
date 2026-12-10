@@ -7,14 +7,22 @@
 
 #include <sourcemeta/core/numeric_util.h>
 
+#include <array>           // std::to_array
+#include <atomic>          // std::atomic, std::memory_order_relaxed
+#include <concepts>        // std::convertible_to
+#include <cstddef>         // std::size_t
 #include <functional>      // std::function
 #include <ostream>         // std::ostream
 #include <source_location> // std::source_location
 #include <sstream>         // std::ostringstream
 #include <string>          // std::string
 #include <string_view>     // std::string_view
-#include <type_traits> // std::is_integral_v, std::is_same_v, std::remove_cv_t, std::is_convertible_v, std::is_pointer_v, std::remove_cvref_t
-#include <utility> // std::cmp_equal, std::cmp_not_equal, std::cmp_less, std::cmp_greater, std::cmp_less_equal, std::cmp_greater_equal
+#include <type_traits>     // std::is_integral_v, std::is_same_v,
+                           // std::remove_cv_t, std::is_convertible_v,
+                           // std::is_pointer_v, std::remove_cvref_t
+#include <utility>         // std::cmp_equal, std::cmp_not_equal, std::cmp_less,
+                           // std::cmp_greater, std::cmp_less_equal,
+                           // std::cmp_greater_equal
 
 /// @defgroup test Test
 /// @brief A minimal unit testing framework
@@ -37,11 +45,11 @@ namespace sourcemeta::core {
 
 /// @ingroup test
 ///
-/// Thrown to abort the current test on the first failed expectation. It does
+/// Thrown to abort the current test on the first failed assertion. It does
 /// not derive from the standard exception hierarchy so that a broad catch block
 /// in a test does not accidentally swallow it.
 struct SOURCEMETA_CORE_TEST_EXPORT TestAbortError {
-  /// The message describing the failed expectation.
+  /// The message describing the failed assertion.
   std::string message;
 };
 
@@ -83,6 +91,42 @@ auto test_suite_from_path(std::string_view path) -> std::string;
 /// code.
 SOURCEMETA_CORE_TEST_EXPORT
 auto test_run(int argc, char **argv) -> int;
+
+/// @ingroup test
+///
+/// The requirements a type must meet to stand as one case of a table, where
+/// the name is what the case is reported and filtered by.
+template <typename Type>
+concept test_table_case = requires(const Type &instance) {
+  { instance.name } -> std::convertible_to<std::string_view>;
+};
+
+/// @ingroup test
+///
+/// Register every case of a table against a single recipe, so that a suite
+/// whose cases differ only in their data states the cases as data and the
+/// steps that exercise them once. Every case is reported under the given
+/// group, so that the tables of one suite name their cases independently.
+/// Returns a dummy value so it can be used to initialise a namespace-scope
+/// variable.
+///
+/// @see TEST_TABLE
+template <typename Cases, test_table_case Case>
+auto test_register_table(std::string_view suite, std::string_view group,
+                         std::string_view file, int line, const Cases &cases,
+                         void (*recipe)(const Case &)) -> int {
+  // Each case is copied into its closure rather than referred to, so that the
+  // table itself need not outlive registration
+  for (const auto &test_case : cases) {
+    std::string name{group};
+    name += '.';
+    name += std::string_view{test_case.name};
+    test_register(suite, name, file, line,
+                  [test_case, recipe] -> void { recipe(test_case); });
+  }
+
+  return 0;
+}
 
 template <typename Type>
 concept test_comparable_integer =
@@ -222,13 +266,25 @@ inline auto test_c_string_label(const char *const value) -> std::string_view {
 // reference members do not apply here.
 /// A pair of operands captured by reference for one comparison.
 template <typename Left, typename Right> struct TestOperands {
-  // NOLINTBEGIN(cppcoreguidelines-avoid-const-or-ref-data-members)
   /// The left-hand operand.
   const Left &left;
   /// The right-hand operand.
   const Right &right;
-  // NOLINTEND(cppcoreguidelines-avoid-const-or-ref-data-members)
 };
+
+// A tally rather than a flag, as every assertion pays for this and an
+// increment is the cheapest thing that can be observed from the outside. The
+// runner reads it either side of a test body to tell a test that checked
+// nothing from one that did, and nothing else is meant to look at it.
+//
+// Tests do check things on threads they spawn, so the increments have to be
+// atomic. They are unordered with respect to each other, as nothing reads the
+// tally while a body runs: joining the threads a test started is what makes
+// their counts visible to the read that follows the body. Only the counting is
+// safe there, as a failure throws, and an exception that escapes a spawned
+// thread ends the process rather than the test
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+SOURCEMETA_CORE_TEST_EXPORT extern std::atomic<std::size_t> test_assertions;
 
 // Collecting both operands through a single braced initializer keeps their
 // temporaries alive for the whole comparison and pins their evaluation to
@@ -239,6 +295,7 @@ auto test_expect_comparison(std::string_view file, int line,
                             std::string_view expression,
                             const TestOperands<Left, Right> &operands,
                             Comparator comparator) -> void {
+  test_assertions.fetch_add(1, std::memory_order_relaxed);
   if (!comparator(operands.left, operands.right)) {
     test_report_failure(
         file, line,
@@ -257,12 +314,12 @@ auto test_expect_comparison(std::string_view file, int line,
 // non-throwing
 // NOLINTBEGIN(cert-err58-cpp,bugprone-throwing-static-initialization)
 #define SOURCEMETA_CORE_TEST_REGISTER(name)                                    \
-  static auto sourcemeta_test_body_##name()->void;                             \
+  static auto sourcemeta_test_body_##name() -> void;                           \
   [[maybe_unused]] static const int sourcemeta_test_registration_##name =      \
       ::sourcemeta::core::test_register(                                       \
           ::sourcemeta::core::test_suite_from_path(__FILE__), #name, __FILE__, \
           __LINE__, &sourcemeta_test_body_##name);                             \
-  static auto sourcemeta_test_body_##name()->void
+  static auto sourcemeta_test_body_##name() -> void
 
 #define TEST(name) SOURCEMETA_CORE_TEST_REGISTER(name)
 
@@ -284,11 +341,37 @@ auto test_expect_comparison(std::string_view file, int line,
             sourcemeta_test_fixture_##fixture##_##name instance;               \
             instance.sourcemeta_test_body();                                   \
           });                                                                  \
-  auto sourcemeta_test_fixture_##fixture##_##name::sourcemeta_test_body()->void
+  auto sourcemeta_test_fixture_##fixture##_##name::sourcemeta_test_body()      \
+      -> void
 // NOLINTEND(bugprone-macro-parentheses)
 
 #define TEST_F(fixture, name)                                                  \
   SOURCEMETA_CORE_TEST_REGISTER_FIXTURE(fixture, name)
+
+// The cases are taken as the trailing arguments and built here, so that a
+// table is written at the one place that consumes it and cannot be assembled
+// out of line. The case type names the table: it keys the generated symbols,
+// so a file may hold as many tables as it has case types but states each of
+// them once, and it prefixes the cases, so the tables of a file name their
+// cases independently of each other. Individual tests may still stand
+// alongside a table, for the cases that a uniform recipe cannot express
+// NOLINTBEGIN(bugprone-macro-parentheses)
+#define SOURCEMETA_CORE_TEST_REGISTER_TABLE(type, ...)                         \
+  static auto sourcemeta_test_table_recipe_##type(const type &test_case)       \
+      -> void;                                                                 \
+  static constexpr auto sourcemeta_test_table_cases_##type{                    \
+      ::std::to_array<type>({__VA_ARGS__})};                                   \
+  [[maybe_unused]] static const int                                            \
+      sourcemeta_test_table_registration_##type =                              \
+          ::sourcemeta::core::test_register_table(                             \
+              ::sourcemeta::core::test_suite_from_path(__FILE__), #type,       \
+              __FILE__, __LINE__, sourcemeta_test_table_cases_##type,          \
+              &sourcemeta_test_table_recipe_##type);                           \
+  static auto sourcemeta_test_table_recipe_##type(const type &test_case) -> void
+// NOLINTEND(bugprone-macro-parentheses)
+
+#define TEST_TABLE(type, ...)                                                  \
+  SOURCEMETA_CORE_TEST_REGISTER_TABLE(type, __VA_ARGS__)
 // NOLINTEND(cert-err58-cpp,bugprone-throwing-static-initialization)
 
 #define SOURCEMETA_CORE_TEST_COMPARE(actual, expected, comparator, operation)  \
@@ -320,6 +403,8 @@ auto test_expect_comparison(std::string_view file, int line,
 // NOLINTBEGIN(cppcoreguidelines-avoid-do-while)
 #define SOURCEMETA_CORE_TEST_COMPARE_FLOATING(actual, expected, type)          \
   do {                                                                         \
+    ::sourcemeta::core::test_assertions.fetch_add(1,                           \
+                                                  std::memory_order_relaxed);  \
     const type sourcemeta_test_actual{static_cast<type>(actual)};              \
     const type sourcemeta_test_expected{static_cast<type>(expected)};          \
     if (!::sourcemeta::core::real_equal(sourcemeta_test_actual,                \
@@ -339,6 +424,8 @@ auto test_expect_comparison(std::string_view file, int line,
 
 #define EXPECT_STREQ(actual, expected)                                         \
   do {                                                                         \
+    ::sourcemeta::core::test_assertions.fetch_add(1,                           \
+                                                  std::memory_order_relaxed);  \
     const char *const sourcemeta_test_actual{(actual)};                        \
     const char *const sourcemeta_test_expected{(expected)};                    \
     if (!::sourcemeta::core::test_c_string_equal(sourcemeta_test_actual,       \
@@ -355,6 +442,8 @@ auto test_expect_comparison(std::string_view file, int line,
 
 #define EXPECT_TRUE(condition)                                                 \
   do {                                                                         \
+    ::sourcemeta::core::test_assertions.fetch_add(1,                           \
+                                                  std::memory_order_relaxed);  \
     if (!(condition)) {                                                        \
       ::sourcemeta::core::test_report_failure(__FILE__, __LINE__,              \
                                               "expected true: " #condition);   \
@@ -363,14 +452,52 @@ auto test_expect_comparison(std::string_view file, int line,
 
 #define EXPECT_FALSE(condition)                                                \
   do {                                                                         \
+    ::sourcemeta::core::test_assertions.fetch_add(1,                           \
+                                                  std::memory_order_relaxed);  \
     if ((condition)) {                                                         \
       ::sourcemeta::core::test_report_failure(__FILE__, __LINE__,              \
                                               "expected false: " #condition);  \
     }                                                                          \
   } while (false)
 
+// The message is named rather than left out, so that a test states the failure
+// it expects instead of accepting any failure of that type. An exception of
+// another type is left to escape, so that the runner describes it rather than
+// this reporting a mismatch it cannot word as well, which also keeps the abort
+// raised by a nested assertion from being read as the operand throwing
+#define EXPECT_THROW(expression, type, message)                                \
+  do {                                                                         \
+    ::sourcemeta::core::test_assertions.fetch_add(1,                           \
+                                                  std::memory_order_relaxed);  \
+    bool sourcemeta_test_threw{false};                                         \
+    try {                                                                      \
+      [&]() -> decltype(expression) { return (expression); }();                \
+    } catch (const type &sourcemeta_test_raised) {                             \
+      sourcemeta_test_threw = true;                                            \
+      const char *const sourcemeta_test_actual{sourcemeta_test_raised.what()}; \
+      const char *const sourcemeta_test_expected{(message)};                   \
+      if (!::sourcemeta::core::test_c_string_equal(                            \
+              sourcemeta_test_actual, sourcemeta_test_expected)) {             \
+        ::sourcemeta::core::test_report_failure(                               \
+            __FILE__, __LINE__,                                                \
+            ::sourcemeta::core::test_describe_mismatch(                        \
+                "the message of " #type " from: " #expression,                 \
+                ::sourcemeta::core::test_c_string_label(                       \
+                    sourcemeta_test_actual),                                   \
+                ::sourcemeta::core::test_c_string_label(                       \
+                    sourcemeta_test_expected)));                               \
+      }                                                                        \
+    }                                                                          \
+    if (!sourcemeta_test_threw) {                                              \
+      ::sourcemeta::core::test_report_failure(                                 \
+          __FILE__, __LINE__, "expected " #type " from: " #expression);        \
+    }                                                                          \
+  } while (false)
+
 // NOLINTEND(cppcoreguidelines-avoid-do-while)
 
+// This is not counted as an assertion on purpose. Reaching it always fails
+// the test, and a test that never reaches it never checked anything
 #define FAIL()                                                                 \
   ::sourcemeta::core::test_report_failure(__FILE__, __LINE__,                  \
                                           "explicit failure")

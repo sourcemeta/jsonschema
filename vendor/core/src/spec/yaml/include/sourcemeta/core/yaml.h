@@ -6,11 +6,8 @@
 #endif
 
 #include <sourcemeta/core/json.h>
-
-// NOLINTBEGIN(misc-include-cleaner)
 #include <sourcemeta/core/yaml_error.h>
 #include <sourcemeta/core/yaml_roundtrip.h>
-// NOLINTEND(misc-include-cleaner)
 
 #include <cstddef>    // std::size_t
 #include <filesystem> // std::filesystem

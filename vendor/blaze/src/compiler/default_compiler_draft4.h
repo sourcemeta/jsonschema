@@ -4,18 +4,18 @@
 #include <sourcemeta/blaze/compiler.h>
 #include <sourcemeta/blaze/evaluator.h>
 
+#include "compile_helpers.h"
+#include "default_compiler_draft3.h"
+
 #include <algorithm> // std::ranges::any_of, std::ranges::all_of, std::ranges::none_of
 #include <cassert> // assert
 #include <set>     // std::set
 #include <utility> // std::move, std::to_underlying
 
-#include "compile_helpers.h"
-#include "default_compiler_draft3.h"
-
 namespace sourcemeta::blaze {
 
-auto compiler_draft4_validation_required(const KeywordContext &context,
-                                         const Instructions &current)
+inline auto compiler_draft4_validation_required(const KeywordContext &context,
+                                                const Instructions &current)
     -> Instructions {
   // Every dialect that spells `required` as an array of property names asks
   // for unique entries. Draft 4 asks that it name at least one property too,
@@ -32,8 +32,9 @@ auto compiler_draft4_validation_required(const KeywordContext &context,
                                      json_array_to_string_set(context.value()));
 }
 
-auto compiler_draft4_applicator_allof(const KeywordContext &context,
-                                      const Instructions &) -> Instructions {
+inline auto compiler_draft4_applicator_allof(const KeywordContext &context,
+                                             const Instructions &)
+    -> Instructions {
   const auto allows_empty{
       in_place_applicators_may_be_empty(context.vocabularies())};
   if (!is_schema_array(context.value(), context.vocabularies(), allows_empty)) {
@@ -72,8 +73,9 @@ auto compiler_draft4_applicator_allof(const KeywordContext &context,
                std::move(children))};
 }
 
-auto compiler_draft4_applicator_anyof(const KeywordContext &context,
-                                      const Instructions &) -> Instructions {
+inline auto compiler_draft4_applicator_anyof(const KeywordContext &context,
+                                             const Instructions &)
+    -> Instructions {
   const auto allows_empty{
       in_place_applicators_may_be_empty(context.vocabularies())};
   if (!is_schema_array(context.value(), context.vocabularies(), allows_empty)) {
@@ -149,8 +151,9 @@ auto compiler_draft4_applicator_anyof(const KeywordContext &context,
                std::move(disjunctors))};
 }
 
-auto compiler_draft4_applicator_oneof(const KeywordContext &context,
-                                      const Instructions &) -> Instructions {
+inline auto compiler_draft4_applicator_oneof(const KeywordContext &context,
+                                             const Instructions &)
+    -> Instructions {
   const auto allows_empty{
       in_place_applicators_may_be_empty(context.vocabularies())};
   if (!is_schema_array(context.value(), context.vocabularies(), allows_empty)) {
@@ -185,8 +188,9 @@ auto compiler_draft4_applicator_oneof(const KeywordContext &context,
                std::move(disjunctors))};
 }
 
-auto compiler_draft4_applicator_not(const KeywordContext &context,
-                                    const Instructions &) -> Instructions {
+inline auto compiler_draft4_applicator_not(const KeywordContext &context,
+                                           const Instructions &)
+    -> Instructions {
   const auto subschemas{defines_nested_subschemas(context)};
 
   Instructions children{compile(context.relative(),
@@ -205,18 +209,18 @@ auto compiler_draft4_applicator_not(const KeywordContext &context,
                std::move(children))};
 }
 
-auto compiler_draft4_validation_maxproperties(const KeywordContext &context,
-                                              const Instructions &)
-    -> Instructions {
+inline auto
+compiler_draft4_validation_maxproperties(const KeywordContext &context,
+                                         const Instructions &) -> Instructions {
   return compile_size_upper_bound(
       context, {.type = sourcemeta::core::JSON::Type::Object,
                 .name = "object",
                 .instruction = InstructionIndex::AssertionObjectSizeLess});
 }
 
-auto compiler_draft4_validation_minproperties(const KeywordContext &context,
-                                              const Instructions &)
-    -> Instructions {
+inline auto
+compiler_draft4_validation_minproperties(const KeywordContext &context,
+                                         const Instructions &) -> Instructions {
   return compile_size_lower_bound(
       context, {.type = sourcemeta::core::JSON::Type::Object,
                 .name = "object",

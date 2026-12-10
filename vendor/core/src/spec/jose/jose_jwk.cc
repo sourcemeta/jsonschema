@@ -1,12 +1,11 @@
-#include <sourcemeta/core/jose_jwk.h>
-
 #include <sourcemeta/core/crypto.h>
+#include <sourcemeta/core/jose_jwk.h>
 
 #include "jose_key.h"
 #include "jose_switch.h"
 
 #include <optional>    // std::optional, std::nullopt
-#include <string_view> // std::string_view
+#include <string_view> // std::string_view, std::string_view_literals
 #include <utility>     // std::move
 
 namespace {
@@ -204,7 +203,8 @@ JWK::JWK(const JSON &value) {
 // The key material is base64url-decoded into fresh storage, so there is nothing
 // to move out of the source value. The rvalue overloads exist for call-site
 // symmetry and delegate to the lvalue path
-JWK::JWK(JSON &&value) : JWK{value} {}
+JWK::JWK(JSON &&value) : JWK{value} {
+}
 
 auto JWK::from(const JSON &value) -> std::optional<JWK> {
   JWK result;
@@ -215,7 +215,9 @@ auto JWK::from(const JSON &value) -> std::optional<JWK> {
   return std::nullopt;
 }
 
-auto JWK::from(JSON &&value) -> std::optional<JWK> { return from(value); }
+auto JWK::from(JSON &&value) -> std::optional<JWK> {
+  return from(value);
+}
 
 auto JWK::from_octets(const std::string_view secret) -> JWK {
   JWK result;

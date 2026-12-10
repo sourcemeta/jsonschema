@@ -3,18 +3,19 @@
 
 #include <sourcemeta/core/stacktrace.h>
 
-#include <array>  // std::array
-#include <atomic> // std::atomic
-#include <csignal> // sigaction, struct sigaction, SIG*, raise, sigaltstack, stack_t, SA_ONSTACK
-#include <cstddef>          // std::size_t
-#include <cstdint>          // std::uintptr_t
-#include <cstring>          // std::strlen
-#include <initializer_list> // std::initializer_list
-
 #include <dlfcn.h>        // dladdr, Dl_info
 #include <sys/ucontext.h> // ucontext_t
 #include <unistd.h>       // write, getpid, STDERR_FILENO
 #include <unwind.h>       // _Unwind_*, _URC_*
+
+#include <array>            // std::array
+#include <atomic>           // std::atomic
+#include <csignal>          // sigaction, struct sigaction, SIG*, raise,
+                            // sigaltstack, stack_t, SA_ONSTACK
+#include <cstddef>          // std::size_t
+#include <cstdint>          // std::uintptr_t
+#include <cstring>          // std::strlen
+#include <initializer_list> // std::initializer_list
 
 namespace {
 
@@ -183,12 +184,14 @@ auto extract_crash_pc(void *context) -> void * {
 constexpr const char *SEPARATOR{"========================================"
                                 "========================================\n"};
 
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::atomic<bool> crash_handler_installed{false};
 
 // A stack-overflow fault arrives on an already-exhausted stack, so the handler
 // must run on a separate region to be able to produce a trace. This is sized
 // generously to leave room for the backtrace machinery
 constexpr std::size_t ALTERNATE_STACK_SIZE{1 << 16};
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 alignas(16) std::array<unsigned char, ALTERNATE_STACK_SIZE> alternate_stack{};
 
 } // namespace
@@ -202,8 +205,8 @@ alignas(16) std::array<unsigned char, ALTERNATE_STACK_SIZE> alternate_stack{};
 // Outside any anonymous namespace so `dladdr` reliably resolves the symbol
 // name across platforms. `extern "C"` inside an unnamed namespace does NOT
 // grant external linkage per C++11
-// NOLINTNEXTLINE(misc-definitions-in-headers)
 extern "C" __attribute__((visibility("default"))) auto
+// NOLINTNEXTLINE(misc-definitions-in-headers)
 sourcemeta_core_stacktrace_crash_handler(int signal_number,
                                          [[maybe_unused]] siginfo_t *info,
                                          void *context) -> void {
@@ -245,6 +248,7 @@ sourcemeta_core_stacktrace_crash_handler(int signal_number,
   default_action.sa_handler = SIG_DFL;
   sigemptyset(&default_action.sa_mask);
   ::sigaction(signal_number, &default_action, nullptr);
+  // NOLINTNEXTLINE(cert-err33-c)
   ::raise(signal_number);
 }
 
@@ -265,9 +269,12 @@ __attribute__((visibility("default"))) auto stacktrace_on_crash() -> void {
 
   struct sigaction action{};
   action.sa_sigaction = &sourcemeta_core_stacktrace_crash_handler;
+  // These are unsigned on other platforms, and together they set the top bit,
+  // so the conversion has to be spelled out even where it looks redundant
+  // NOLINTNEXTLINE(readability-redundant-casting)
   int flags{static_cast<int>(SA_SIGINFO | SA_RESETHAND | SA_NODEFER)};
   if (alternate_stack_ready) {
-    flags |= static_cast<int>(SA_ONSTACK);
+    flags |= SA_ONSTACK;
   }
   action.sa_flags = flags;
   sigemptyset(&action.sa_mask);

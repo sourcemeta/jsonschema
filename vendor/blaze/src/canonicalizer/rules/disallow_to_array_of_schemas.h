@@ -1,8 +1,10 @@
 class DisallowToArrayOfSchemas final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   DisallowToArrayOfSchemas()
-      : SchemaTransformRule{"disallow_to_array_of_schemas"} {};
+      : SchemaTransformRule{"disallow_to_array_of_schemas"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,
@@ -14,10 +16,7 @@ public:
             const sourcemeta::core::SchemaResolver &) const -> bool override {
     ONLY_CONTINUE_IF(
         vocabularies.contains_any(
-            {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_0,
-             SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_1,
-             SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_2,
-             SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
+            {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
              SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER}) &&
         schema.is_object() && schema.defines("disallow"));
 

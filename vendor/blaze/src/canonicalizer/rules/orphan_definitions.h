@@ -1,7 +1,9 @@
 class OrphanDefinitions final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  OrphanDefinitions() : SchemaTransformRule{"orphan_definitions"} {};
+
+  OrphanDefinitions() : SchemaTransformRule{"orphan_definitions"} {
+  }
 
   [[nodiscard]] auto condition(
       const sourcemeta::core::JSON &schema, const sourcemeta::core::JSON &,

@@ -28,6 +28,7 @@ enum class MetapackEncoding : std::uint8_t {
 };
 
 #pragma pack(push, 1)
+
 /// @ingroup metapack
 /// The metadata that a file of this format begins with
 struct MetapackHeader {
@@ -49,6 +50,7 @@ struct MetapackHeader {
   /// How many bytes the media type that follows the header takes
   std::uint16_t media_type_length{0};
 };
+
 #pragma pack(pop)
 
 static_assert(alignof(MetapackHeader) == 1,

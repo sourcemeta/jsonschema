@@ -8,7 +8,8 @@
 class CarriedAnnotationBecomesKeyword final : public SchemaTransformRule {
 public:
   CarriedAnnotationBecomesKeyword()
-      : SchemaTransformRule{"carried_annotation_becomes_keyword"} {};
+      : SchemaTransformRule{"carried_annotation_becomes_keyword"} {
+  }
 
   [[nodiscard]] auto condition(const sourcemeta::core::JSON &schema,
                                const sourcemeta::core::JSON &,

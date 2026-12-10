@@ -2,11 +2,13 @@ class NonApplicableDisallowTypes final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   NonApplicableDisallowTypes()
       : SchemaTransformRule{
             "non_applicable_disallow_types",
             "`disallow` entries whose type cannot overlap with the parent "
-            "`type` can never match and can be dropped"} {};
+            "`type` can never match and can be dropped"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

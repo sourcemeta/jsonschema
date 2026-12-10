@@ -2,12 +2,14 @@ class UnsatisfiableMaxContains final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   UnsatisfiableMaxContains()
       : SchemaTransformRule{
             "unsatisfiable_max_contains",
             "Setting the `maxContains` keyword to a number greater than or "
             "equal to the array upper bound does not add any further "
-            "constraint"} {};
+            "constraint"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

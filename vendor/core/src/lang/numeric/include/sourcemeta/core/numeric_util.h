@@ -3,12 +3,13 @@
 
 #include <sourcemeta/core/numeric_decimal.h>
 
-#include <bit>      // std::bit_cast, std::bit_width, std::countr_zero
-#include <cassert>  // assert
-#include <cmath>    // std::modf, std::floor, std::isfinite
-#include <concepts> // std::floating_point, std::integral, std::same_as
-#include <cstdint>  // std::uint8_t, std::int64_t, std::uint64_t, std::uint32_t
-#include <limits>   // std::numeric_limits
+#include <bit>         // std::bit_cast, std::bit_width, std::countr_zero
+#include <cassert>     // assert
+#include <cmath>       // std::modf, std::floor, std::isfinite
+#include <concepts>    // std::floating_point, std::integral, std::same_as
+#include <cstdint>     // std::uint8_t, std::int64_t, std::uint64_t,
+                       // std::uint32_t
+#include <limits>      // std::numeric_limits
 #include <type_traits> // std::conditional_t
 #include <utility>     // std::cmp_greater_equal, std::cmp_less_equal
 
@@ -144,7 +145,7 @@ auto divide_ceil(const Dividend &dividend, const Divisor &divisor) {
       return decimal_dividend;
     }
     if (decimal_dividend >= Decimal{0}) {
-      const Decimal quotient{decimal_dividend.divide_integer(decimal_divisor)};
+      Decimal quotient{decimal_dividend.divide_integer(decimal_divisor)};
       if (decimal_dividend % decimal_divisor == Decimal{0}) {
         return quotient;
       }
@@ -233,7 +234,7 @@ auto count_multiples(const Minimum &minimum, const Maximum &maximum,
 // UINT_MAX macro from the C standard library
 template <unsigned int T>
 // NOLINTNEXTLINE(readability-identifier-naming)
-constexpr auto uint_max = []() -> std::uint64_t {
+constexpr auto uint_max = [] -> std::uint64_t {
   static_assert(T > 0 && T < 64, "uint_max<T> requires 0 < T < 64");
   return (std::uint64_t{1} << T) - 1;
 }();

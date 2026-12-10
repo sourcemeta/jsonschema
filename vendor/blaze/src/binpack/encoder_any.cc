@@ -1,10 +1,9 @@
 #include <sourcemeta/blaze/binpack_encoder.h>
-
 #include <sourcemeta/core/numeric.h>
 
 #include "unreachable.h"
 
-#include <algorithm> // std::find_if
+#include <algorithm> // std::ranges::find, std::ranges::find_if
 #include <cassert>   // assert
 #include <cstdint>   // std::uint8_t, std::int64_t, std::uint64_t
 #include <iterator>  // std::cbegin, std::cend, std::distance
@@ -48,7 +47,7 @@ auto BinPackEncoder::TOP_LEVEL_BYTE_CHOICE_INDEX(
   assert(sourcemeta::core::is_byte(options.choices.size()));
   const auto iterator{std::ranges::find_if(
       options.choices,
-      [&document](auto const &choice) -> bool { return choice == document; })};
+      [&document](const auto &choice) -> bool { return choice == document; })};
   assert(iterator != std::cend(options.choices));
   const auto cursor{std::distance(std::cbegin(options.choices), iterator)};
   assert(sourcemeta::core::is_within(

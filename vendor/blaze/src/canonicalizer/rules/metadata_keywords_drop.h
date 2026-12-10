@@ -1,7 +1,9 @@
 class MetadataKeywordsDrop final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  MetadataKeywordsDrop() : SchemaTransformRule{"metadata_keywords_drop"} {};
+
+  MetadataKeywordsDrop() : SchemaTransformRule{"metadata_keywords_drop"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

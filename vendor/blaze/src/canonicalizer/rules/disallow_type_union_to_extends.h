@@ -1,8 +1,10 @@
 class DisallowTypeUnionToExtends final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   DisallowTypeUnionToExtends()
-      : SchemaTransformRule{"disallow_type_union_to_extends"} {};
+      : SchemaTransformRule{"disallow_type_union_to_extends"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

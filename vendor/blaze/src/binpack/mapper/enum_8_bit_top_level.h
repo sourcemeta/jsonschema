@@ -2,8 +2,10 @@ class Enum8BitTopLevel final : public sourcemeta::blaze::SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   Enum8BitTopLevel()
-      : sourcemeta::blaze::SchemaTransformRule{"enum_8_bit_top_level", ""} {};
+      : sourcemeta::blaze::SchemaTransformRule{"enum_8_bit_top_level", ""} {
+  }
 
   [[nodiscard]] auto condition(
       const sourcemeta::core::JSON &schema,

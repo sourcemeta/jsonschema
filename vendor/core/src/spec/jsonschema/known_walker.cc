@@ -3,11 +3,10 @@
 #include <array>         // std::array, std::to_array
 #include <cstddef>       // std::size_t
 #include <cstdint>       // std::uint16_t
-#include <optional>      // std::optional
+#include <optional>      // std::optional, std::nullopt
 #include <span>          // std::span
 #include <string_view>   // std::string_view
 #include <unordered_map> // std::unordered_map
-#include <vector>        // std::vector
 
 namespace sourcemeta::core {
 

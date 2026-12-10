@@ -3,9 +3,11 @@ class IntegerBoundedMultiplierGreaterThan8Bit final
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   IntegerBoundedMultiplierGreaterThan8Bit()
       : sourcemeta::blaze::SchemaTransformRule{
-            "integer_bounded_multiplier_greater_than_8_bit", ""} {};
+            "integer_bounded_multiplier_greater_than_8_bit", ""} {
+  }
 
   [[nodiscard]] auto condition(
       const sourcemeta::core::JSON &schema,

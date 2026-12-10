@@ -10,14 +10,14 @@
 #include <cctype>       // std::isalpha, std::isdigit
 #include <charconv>     // std::from_chars
 #include <cstddef>      // std::size_t
-#include <cstdint>      // std::uint64_t
+#include <cstdint>      // std::uint64_t, std::uint8_t, std::uint32_t
 #include <limits>       // std::numeric_limits
-#include <optional>     // std::optional
+#include <optional>     // std::optional, std::nullopt
 #include <string>       // std::string
 #include <string_view>  // std::string_view
 #include <system_error> // std::errc
 #include <type_traits>  // std::conditional_t
-#include <utility>      // std::pair
+#include <utility>      // std::pair, std::move
 
 namespace {
 
@@ -616,17 +616,16 @@ auto do_parse(const std::string_view input,
   }
 
   if constexpr (CheckOnly) {
-    if (has_path && !has_scheme && !has_authority) {
-      if (input[path_start] != URI_SLASH) {
-        const auto path_view = input.substr(path_start, position - path_start);
-        const auto first_slash = path_view.find(URI_SLASH);
-        const auto colon_pos = path_view.find(URI_COLON);
-        if (colon_pos != std::string_view::npos &&
-            (first_slash == std::string_view::npos || colon_pos < first_slash))
-            [[unlikely]] {
-          throw sourcemeta::core::URIParseError{
-              static_cast<std::uint64_t>(path_start + colon_pos + 1)};
-        }
+    if ((has_path && !has_scheme && !has_authority) &&
+        (input[path_start] != URI_SLASH)) {
+      const auto path_view = input.substr(path_start, position - path_start);
+      const auto first_slash = path_view.find(URI_SLASH);
+      const auto colon_pos = path_view.find(URI_COLON);
+      if (colon_pos != std::string_view::npos &&
+          (first_slash == std::string_view::npos || colon_pos < first_slash))
+          [[unlikely]] {
+        throw sourcemeta::core::URIParseError{
+            static_cast<std::uint64_t>(path_start + colon_pos + 1)};
       }
     }
   }

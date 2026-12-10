@@ -2,7 +2,8 @@ class OpenAPIOfficialDialectWithEmptyFragment final
     : public SchemaTransformRule {
 public:
   OpenAPIOfficialDialectWithEmptyFragment()
-      : SchemaTransformRule{"openapi_official_dialect_with_empty_fragment"} {};
+      : SchemaTransformRule{"openapi_official_dialect_with_empty_fragment"} {
+  }
 
   [[nodiscard]] auto condition(const sourcemeta::core::JSON &schema,
                                const sourcemeta::core::JSON &,

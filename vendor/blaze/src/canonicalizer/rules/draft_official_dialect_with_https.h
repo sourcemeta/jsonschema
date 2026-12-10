@@ -1,8 +1,10 @@
 class DraftOfficialDialectWithHttps final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   DraftOfficialDialectWithHttps()
-      : SchemaTransformRule{"draft_official_dialect_with_https"} {};
+      : SchemaTransformRule{"draft_official_dialect_with_https"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,
@@ -21,10 +23,7 @@ public:
         location.base_dialect == SchemaBaseDialect::JSON_SCHEMA_DRAFT_4 ||
         location.base_dialect == SchemaBaseDialect::JSON_SCHEMA_DRAFT_4_HYPER ||
         location.base_dialect == SchemaBaseDialect::JSON_SCHEMA_DRAFT_3 ||
-        location.base_dialect == SchemaBaseDialect::JSON_SCHEMA_DRAFT_3_HYPER ||
-        location.base_dialect == SchemaBaseDialect::JSON_SCHEMA_DRAFT_2_HYPER ||
-        location.base_dialect == SchemaBaseDialect::JSON_SCHEMA_DRAFT_1_HYPER ||
-        location.base_dialect == SchemaBaseDialect::JSON_SCHEMA_DRAFT_0_HYPER);
+        location.base_dialect == SchemaBaseDialect::JSON_SCHEMA_DRAFT_3_HYPER);
     ONLY_CONTINUE_IF(schema.is_object());
     const auto *schema_keyword{schema.try_at("$schema")};
     ONLY_CONTINUE_IF(schema_keyword && schema_keyword->is_string());
@@ -46,19 +45,7 @@ public:
         dialect == "https://json-schema.org/draft-03/schema" ||
         dialect == "https://json-schema.org/draft-03/schema#" ||
         dialect == "https://json-schema.org/draft-03/hyper-schema" ||
-        dialect == "https://json-schema.org/draft-03/hyper-schema#" ||
-        dialect == "https://json-schema.org/draft-02/schema" ||
-        dialect == "https://json-schema.org/draft-02/schema#" ||
-        dialect == "https://json-schema.org/draft-02/hyper-schema" ||
-        dialect == "https://json-schema.org/draft-02/hyper-schema#" ||
-        dialect == "https://json-schema.org/draft-01/schema" ||
-        dialect == "https://json-schema.org/draft-01/schema#" ||
-        dialect == "https://json-schema.org/draft-01/hyper-schema" ||
-        dialect == "https://json-schema.org/draft-01/hyper-schema#" ||
-        dialect == "https://json-schema.org/draft-00/schema" ||
-        dialect == "https://json-schema.org/draft-00/schema#" ||
-        dialect == "https://json-schema.org/draft-00/hyper-schema" ||
-        dialect == "https://json-schema.org/draft-00/hyper-schema#");
+        dialect == "https://json-schema.org/draft-03/hyper-schema#");
     return true;
   }
 

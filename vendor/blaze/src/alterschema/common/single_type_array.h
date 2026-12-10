@@ -2,10 +2,12 @@ class SingleTypeArray final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::false_type;
+
   SingleTypeArray()
       : SchemaTransformRule{"single_type_array",
                             "Setting `type` to an array of a single type is "
-                            "the same as directly declaring such type"} {};
+                            "the same as directly declaring such type"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

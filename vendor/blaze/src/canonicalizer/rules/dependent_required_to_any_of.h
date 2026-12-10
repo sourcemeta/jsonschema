@@ -1,8 +1,10 @@
 class DependentRequiredToAnyOf final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   DependentRequiredToAnyOf()
-      : SchemaTransformRule{"dependent_required_to_any_of"} {};
+      : SchemaTransformRule{"dependent_required_to_any_of"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

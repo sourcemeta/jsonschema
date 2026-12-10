@@ -1,8 +1,10 @@
 class UnsatisfiableDropValidation final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   UnsatisfiableDropValidation()
-      : SchemaTransformRule{"unsatisfiable_drop_validation"} {};
+      : SchemaTransformRule{"unsatisfiable_drop_validation"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

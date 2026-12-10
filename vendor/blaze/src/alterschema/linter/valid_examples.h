@@ -2,11 +2,13 @@ class ValidExamples final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   ValidExamples(Compiler compiler = default_schema_compiler)
       : SchemaTransformRule{"valid_examples",
                             "Only include instances in the `examples` array "
                             "that validate against the schema"},
-        compiler_{std::move(compiler)} {};
+        compiler_{std::move(compiler)} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

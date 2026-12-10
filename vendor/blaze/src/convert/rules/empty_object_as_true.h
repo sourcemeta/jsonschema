@@ -1,6 +1,7 @@
 class EmptyObjectAsTrue final : public SchemaTransformRule {
 public:
-  EmptyObjectAsTrue() : SchemaTransformRule{"empty_object_as_true"} {};
+  EmptyObjectAsTrue() : SchemaTransformRule{"empty_object_as_true"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

@@ -1,7 +1,7 @@
+#include <sourcemeta/core/uri.h>
+
 #include "jsonld_algorithms.h"
 #include "jsonld_keywords.h"
-
-#include <sourcemeta/core/uri.h>
 
 #include <algorithm> // std::ranges::sort
 #include <cassert>   // assert
@@ -80,23 +80,17 @@ auto finalize_definition(ExpansionState &state, ActiveContext &active_context,
 
 // The mapping a term settles on must name a keyword, an IRI or a blank node,
 // and may not stand in for the keyword that carries a context (JSON-LD 1.1 API
-// Section 4.2.2 step 16.2.3). Both callers reach this past the step that
-// leaves a value shaped like a keyword alone, so the mapping always holds
-// something, and a vocabulary is itself an IRI and so puts a colon in whatever
-// it prefixes. Those two tests stand because the rule they spell out is the
-// one the algorithm names, not because either can settle the outcome
-auto check_iri_mapping([[maybe_unused]] const ActiveContext &active_context,
-                       const std::optional<JSON::String> &mapping,
+// Section 4.2.2 step 14.2.3). Both refusals are live: a term whose mapping
+// came from an earlier term rather than from a vocabulary can carry no colon
+// at all, and a name holding a slash stays relative where no vocabulary takes
+// it
+auto check_iri_mapping(const std::optional<JSON::String> &mapping,
                        const WeakPointer &term_pointer,
                        const std::initializer_list<JSON::StringView> children)
     -> void {
-  // A vocabulary is itself an IRI, so whatever it prefixes carries its colon,
-  // and a mapping that carries none was therefore made without one
-  assert(!mapping.has_value() || is_keyword(mapping.value()) ||
-         mapping.value().contains(':') ||
-         !active_context.vocabulary.has_value());
   if (!mapping.has_value() ||
-      (!is_keyword(mapping.value()) && !mapping.value().contains(':'))) {
+      (!is_keyword(mapping.value()) && !URI::is_iri(mapping.value()) &&
+       !mapping.value().starts_with("_:"))) {
     throw JSONLDError("Invalid IRI mapping", term_pointer, children);
   }
 
@@ -126,7 +120,7 @@ auto define_type_mapping(ExpansionState &state, ActiveContext &active_context,
   // The step asks three separate things of a type mapping, and they are
   // asked one at a time because the two keywords that arrived with 1.1
   // answer to both the second and the third (JSON-LD 1.1 API Section
-  // 4.2.2 step 12)
+  // 4.2.2 step 12.4)
   if (!type.has_value() || type.value().starts_with("_:")) {
     throw JSONLDError("Invalid type mapping", term_pointer, {KEYWORD_TYPE});
   }
@@ -134,7 +128,7 @@ auto define_type_mapping(ExpansionState &state, ActiveContext &active_context,
   const bool keyword_of_1_1{type.value() == KEYWORD_JSON ||
                             type.value() == KEYWORD_NONE};
   if (type.value() != KEYWORD_ID && type.value() != KEYWORD_VOCAB &&
-      !keyword_of_1_1 && !type.value().contains(':')) {
+      !keyword_of_1_1 && !URI::is_iri(type.value())) {
     throw JSONLDError("Invalid type mapping", term_pointer, {KEYWORD_TYPE});
   }
 
@@ -478,9 +472,12 @@ auto define_string_term(ExpansionState &state, ActiveContext &active_context,
     return false;
   }
   if (string_value == term) {
-    // A self-referential simple term resolves through the term itself.
+    // A self-referential simple term resolves through the term itself. The
+    // step reads "a colon (:) anywhere after the first character", so a term
+    // opening with a colon is no compact IRI and resolves through the
+    // vocabulary below instead (JSON-LD 1.1 API Section 4.2.2 step 15)
     const auto colon{term.find(':')};
-    if (colon != JSON::String::npos) {
+    if (colon != JSON::String::npos && colon != 0) {
       const auto prefix{term.substr(0, colon)};
       const auto suffix{term.substr(colon + 1)};
       // A term is only ever made while a map of them is being read, so the
@@ -505,15 +502,35 @@ auto define_string_term(ExpansionState &state, ActiveContext &active_context,
         definition.iri = term;
       }
     } else if (term.contains('/')) {
+      // "Term is a relative IRI reference" and the slash step aborts when
+      // "the resulting IRI mapping is not an IRI", a bar a blank node
+      // mapping does not clear (JSON-LD 1.1 API Section 4.2.2 step 16.2)
       definition.iri = expand_iri(state, active_context, term, false, true,
                                   nullptr, nullptr, EMPTY_WEAK_POINTER);
+      // A slash term is of no keyword form, the only shape expansion answers
+      // nothing for, so the mapping always holds something here
+      assert(definition.iri.has_value());
+      if (!URI::is_iri(definition.iri.value())) {
+        throw JSONLDError("Invalid IRI mapping", term_pointer);
+      }
     } else if (active_context.vocabulary.has_value()) {
       definition.iri = active_context.vocabulary.value() + term;
+    } else {
+      // The step aborts as soon as no mapping can be derived, before the
+      // entries of the definition are weighed (JSON-LD 1.1 API Section 4.2.2
+      // step 18), which is the order jsonld.js reports them in
+      throw JSONLDError("Invalid IRI mapping", term_pointer);
     }
   } else {
     definition.iri =
         expand_iri(state, active_context, string_value, false, true,
                    &local_context, &defined, context_pointer);
+    // A string definition stands for a map carrying that value under the
+    // identifier keyword (JSON-LD 1.1 API Section 4.2.2 step 8), so its
+    // mapping is held to the same account as the spelled-out form, and
+    // before the term shape is weighed, so that a forbidden keyword alias is
+    // named as such whichever form declared it (step 14.2.3)
+    check_iri_mapping(definition.iri, term_pointer, {});
     // Holding an IRI-like term to re-expanding onto its own IRI mapping
     // arrived with 1.1 and is asked for whatever mode is in force (JSON-LD
     // 1.1 API Section 4.2.2), while 1.0 knew no such step (JSON-LD 1.0 API
@@ -522,18 +539,22 @@ auto define_string_term(ExpansionState &state, ActiveContext &active_context,
     // suite cases declaring that version rest on. The mapping always holds
     // something by now, for the reason given where it is checked
     if (!state.processing_1_0 && definition.iri.has_value()) {
-      const auto colon_position{term.find(':')};
+      // "Anywhere but as the first or last character" admits a colon standing
+      // past an opening one, so the search starts behind the first character
+      // and only a lone closing colon stays out. The step then settles the
+      // term before re-expanding it, so a prefix the term leans on is made
+      // from the local context whatever order the entries arrived in, while
+      // the settled entry keeps the term itself from being made again
+      // mid-way (JSON-LD 1.1 API Section 4.2.2 steps 14.2.4, 14.2.4.1 and
+      // 14.2.4.2)
+      const auto colon_position{term.find(':', 1)};
       const bool iri_like_colon{colon_position != JSON::String::npos &&
-                                colon_position != 0 &&
                                 colon_position + 1 != term.size()};
       if (iri_like_colon || term.contains('/')) {
-        auto probe{active_context};
-        const auto expanded_term{expand_iri(state, probe, term, false, true,
-                                            nullptr, nullptr,
-                                            EMPTY_WEAK_POINTER)};
-        // A term is only weighed here for carrying a colon or a slash,
-        // neither of which a name of keyword form may hold, and that shape
-        // is the only one expanding to nothing
+        defined[term] = true;
+        const auto expanded_term{expand_iri(state, active_context, term, false,
+                                            true, &local_context, &defined,
+                                            context_pointer)};
         // A name of keyword form carries nothing but letters after its
         // sign, so a term weighed here for its colon or its slash is of no
         // such form, and that form is the only one expansion answers
@@ -544,11 +565,6 @@ auto define_string_term(ExpansionState &state, ActiveContext &active_context,
         }
       }
     }
-
-    // A string definition stands for a map carrying that value under @id
-    // (JSON-LD 1.1 API Section 4.2.2 step 10), so its mapping is held to the
-    // same account as the spelled-out form
-    check_iri_mapping(active_context, definition.iri, term_pointer, {});
   }
 
   return true;
@@ -592,8 +608,11 @@ auto define_iri_mapping(ExpansionState &state, ActiveContext &active_context,
     // A value shaped like a keyword is the only one expansion answers
     // nothing for, and the step above has already left such a value alone,
     // so what stands to be settled here is whether the expansion names an
-    // absolute IRI
-    if (!definition.iri.has_value() || !definition.iri.value().contains(':')) {
+    // IRI or a blank node, which is all this step admits (JSON-LD 1.1 API
+    // Section 4.2.2 step 13.4)
+    if (!definition.iri.has_value() ||
+        (!URI::is_iri(definition.iri.value()) &&
+         !definition.iri.value().starts_with("_:"))) {
       throw JSONLDError("Invalid IRI mapping", term_pointer, {KEYWORD_REVERSE});
     }
   } else if (has_id && !identifier->is_null() &&
@@ -609,7 +628,7 @@ auto define_iri_mapping(ExpansionState &state, ActiveContext &active_context,
     definition.iri = expand_iri(state, active_context, id_value, false, true,
                                 &local_context, &defined, context_pointer);
     const auto &mapping{definition.iri};
-    check_iri_mapping(active_context, mapping, term_pointer, {KEYWORD_ID});
+    check_iri_mapping(mapping, term_pointer, {KEYWORD_ID});
     // A term shaped like an IRI, carrying a colon other than at its edges
     // or carrying a slash, must re-expand onto its own IRI mapping. The
     // step arrived with 1.1 and the earlier mode withholds it, for the
@@ -618,19 +637,24 @@ auto define_iri_mapping(ExpansionState &state, ActiveContext &active_context,
     // keyword alone
     assert(mapping.has_value());
     if (!state.processing_1_0) {
-      const auto colon_position{term.find(':')};
+      // "Anywhere but as the first or last character" admits a colon standing
+      // past an opening one, so the search starts behind the first character
+      // and only a lone closing colon stays out. The step then settles the
+      // term before re-expanding it, so a prefix the term leans on is made
+      // from the local context whatever order the entries arrived in, while
+      // the settled entry keeps the term itself from being made again
+      // mid-way (JSON-LD 1.1 API Section 4.2.2 steps 14.2.4, 14.2.4.1 and
+      // 14.2.4.2)
+      const auto colon_position{term.find(':', 1)};
       const bool iri_like_colon{colon_position != JSON::String::npos &&
-                                colon_position != 0 &&
                                 colon_position + 1 != term.size()};
       if (iri_like_colon || term.contains('/')) {
-        auto probe{active_context};
-        const auto expanded_term{expand_iri(state, probe, term, false, true,
-                                            nullptr, nullptr,
-                                            EMPTY_WEAK_POINTER)};
+        defined[term] = true;
+        const auto expanded_term{expand_iri(state, active_context, term, false,
+                                            true, &local_context, &defined,
+                                            context_pointer)};
         // As above, a name carrying a colon or a slash is of no keyword
         // form, so it never expands to nothing
-        // As above, a name carrying a colon or a slash is of no keyword
-        // form
         assert(expanded_term.has_value());
         if (expanded_term != mapping) {
           throw JSONLDError("Invalid IRI mapping", term_pointer, {KEYWORD_ID});
@@ -639,8 +663,12 @@ auto define_iri_mapping(ExpansionState &state, ActiveContext &active_context,
     }
   } else if (explicit_null_id) {
     // No identifier is derived for a term that gave up its own
-  } else if (term.contains(':') && !term.starts_with(':') &&
-             !term.ends_with(':')) {
+  } else if (term.contains(':') && !term.starts_with(':')) {
+    // The step reads "a colon (:) anywhere after the first character", which
+    // a colon closing the term satisfies, so such a term derives its mapping
+    // here with an empty suffix instead of falling through to the
+    // missing-mapping rejection closing this chain (JSON-LD 1.1 API Section
+    // 4.2.2 step 15)
     const auto colon{term.find(':')};
     const auto prefix{term.substr(0, colon)};
     const auto suffix{term.substr(colon + 1)};
@@ -663,10 +691,24 @@ auto define_iri_mapping(ExpansionState &state, ActiveContext &active_context,
       definition.iri = term;
     }
   } else if (term.contains('/')) {
+    // As above, the slash step aborts when "the resulting IRI mapping is not
+    // an IRI", a bar a blank node mapping does not clear (JSON-LD 1.1 API
+    // Section 4.2.2 step 16.2)
     definition.iri = expand_iri(state, active_context, term, false, true,
                                 nullptr, nullptr, EMPTY_WEAK_POINTER);
+    // As above, a slash term is of no keyword form, so the mapping always
+    // holds something here
+    assert(definition.iri.has_value());
+    if (!URI::is_iri(definition.iri.value())) {
+      throw JSONLDError("Invalid IRI mapping", term_pointer);
+    }
   } else if (active_context.vocabulary.has_value()) {
     definition.iri = active_context.vocabulary.value() + term;
+  } else {
+    // As above, the step aborts as soon as no mapping can be derived, before
+    // the entries of the definition are weighed (JSON-LD 1.1 API Section
+    // 4.2.2 step 18)
+    throw JSONLDError("Invalid IRI mapping", term_pointer);
   }
 
   return true;
@@ -731,10 +773,10 @@ auto create_term_definition(ExpansionState &state,
 
   TermDefinition definition;
   definition.is_protected = state.context_protected;
-  bool simple_term{false};
+  bool distinct_simple_term{false};
 
   if (value.is_string()) {
-    simple_term = true;
+    distinct_simple_term = value.to_string() != term;
     if (!define_string_term(state, active_context, local_context, term, defined,
                             context_pointer, term_pointer, value, definition)) {
       return;
@@ -852,16 +894,22 @@ auto create_term_definition(ExpansionState &state,
     throw JSONLDError("Invalid term definition", term_pointer);
   }
 
-  if (simple_term && !term.contains(':') && !term.contains('/') &&
+  // The inference sits inside the step a term reaches only when its own
+  // value differs from it, so a term standing on its own spelling infers no
+  // such flag (JSON-LD 1.1 API Section 4.2.2 steps 14 and 14.2.5)
+  if (distinct_simple_term && !term.contains(':') && !term.contains('/') &&
       definition.iri.has_value() &&
       (ends_with_gen_delim(definition.iri.value()) ||
        definition.iri.value().starts_with("_:"))) {
     definition.prefix = true;
   }
 
-  if (!definition.reverse && !explicit_null_id && !definition.iri.has_value()) {
-    throw JSONLDError("Invalid IRI mapping", term_pointer);
-  }
+  // A term that derives no mapping aborted inside its derivation chain above,
+  // where the step reports it before the entries of the definition are
+  // weighed (JSON-LD 1.1 API Section 4.2.2 step 18), so only a reverse term,
+  // a term whose identifier is explicitly null, or a term holding a mapping
+  // arrives here
+  assert(definition.reverse || explicit_null_id || definition.iri.has_value());
 
   finalize_definition(state, active_context, defined, term, term_pointer,
                       previous, std::move(definition));

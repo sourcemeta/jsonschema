@@ -1,19 +1,17 @@
 #include <sourcemeta/blaze/convert.h>
-#include <sourcemeta/core/jsonschema.h>
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
+#include <sourcemeta/core/jsonschema.h>
 #include <sourcemeta/core/uri.h>
 
-#include <algorithm> // std::ranges::any_of, std::ranges::find
-#include <array>     // std::array
-#include <cassert>
-#include <concepts> // std::derived_from
-#include <cstddef>  // std::size_t
-#include <cstdint>  // std::uint64_t
-#include <functional> // std::cref, std::function, std::hash, std::reference_wrapper
-#include <map>        // std::map
-#include <memory>     // std::make_unique, std::unique_ptr
+#include <algorithm>     // std::ranges::any_of, std::ranges::find
+#include <array>         // std::array
+#include <cassert>       // assert
+#include <concepts>      // std::derived_from
+#include <cstddef>       // std::size_t
+#include <functional>    // std::cref, std::function, std::reference_wrapper
+#include <map>           // std::map
+#include <memory>        // std::make_unique, std::unique_ptr
 #include <optional>      // std::optional, std::nullopt
 #include <set>           // std::set
 #include <string>        // std::string

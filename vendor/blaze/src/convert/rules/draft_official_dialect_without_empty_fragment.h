@@ -2,7 +2,8 @@ class DraftOfficialDialectWithoutEmptyFragment final
     : public SchemaTransformRule {
 public:
   DraftOfficialDialectWithoutEmptyFragment()
-      : SchemaTransformRule{"draft_official_dialect_without_empty_fragment"} {};
+      : SchemaTransformRule{"draft_official_dialect_without_empty_fragment"} {
+  }
 
   [[nodiscard]] auto condition(const sourcemeta::core::JSON &schema,
                                const sourcemeta::core::JSON &,
@@ -36,7 +37,7 @@ public:
   auto transform(sourcemeta::core::JSON &schema, const Site &) const
       -> void override {
     auto dialect{std::move(schema.at("$schema")).to_string()};
-    dialect += "#";
+    dialect += '#';
     schema.at("$schema").into(sourcemeta::core::JSON{dialect});
   }
 };

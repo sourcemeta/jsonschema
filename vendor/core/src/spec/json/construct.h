@@ -3,7 +3,6 @@
 
 #include <sourcemeta/core/json_error.h>
 #include <sourcemeta/core/json_value.h>
-
 #include <sourcemeta/core/numeric.h>
 #include <sourcemeta/core/text.h>
 #include <sourcemeta/core/unicode.h>
@@ -273,76 +272,78 @@ inline auto construct_json(const char *buffer,
    * Construct an array
    */
 
-do_construct_array: {
-  const auto &array_entry{tape[tape_index]};
-  assert(array_entry.type == TapeType::ArrayStart);
-  const auto child_count{array_entry.count};
-  tape_index++;
-
-  if (levels.empty()) {
-    levels.push_back(Container::Array);
-    output = Result::make_array();
-    frames.emplace_back(output);
-  } else if (levels.back() == Container::Array) {
-    levels.push_back(Container::Array);
-    frames.back().get().push_back(Result::make_array());
-    frames.emplace_back(frames.back().get().back());
-  } else {
-    // The enumeration names one other container, which the test above has
-    // already settled
-    assert(levels.back() == Container::Object);
-    levels.push_back(Container::Array);
-    auto &inserted{frames.back().get().assign_assume_new(
-        std::move(key), Result::make_array(), key_hash)};
-    if (callback) {
-      callback(JSON::ParsePhase::Pre, JSON::Type::Array, key_line, key_column,
-               JSON::ParseContext::Property, 0,
-               frames.back().get().as_object().back_key());
-    }
-    frames.emplace_back(inserted);
-  }
-
-  frames.back().get().as_array().reserve(child_count);
-
-  if (child_count == 0) {
-    assert(tape[tape_index].type == TapeType::ArrayEnd);
-    const auto &end_entry{tape[tape_index]};
+do_construct_array:
+  {
+    const auto &array_entry{tape[tape_index]};
+    assert(array_entry.type == TapeType::ArrayStart);
+    const auto child_count{array_entry.count};
     tape_index++;
-    CALLBACK_POST(JSON::Type::Array, end_entry.line, end_entry.column);
-    goto do_construct_container_end;
+
+    if (levels.empty()) {
+      levels.push_back(Container::Array);
+      output = Result::make_array();
+      frames.emplace_back(output);
+    } else if (levels.back() == Container::Array) {
+      levels.push_back(Container::Array);
+      frames.back().get().push_back(Result::make_array());
+      frames.emplace_back(frames.back().get().back());
+    } else {
+      // The enumeration names one other container, which the test above has
+      // already settled
+      assert(levels.back() == Container::Object);
+      levels.push_back(Container::Array);
+      auto &inserted{frames.back().get().assign_assume_new(
+          std::move(key), Result::make_array(), key_hash)};
+      if (callback) {
+        callback(JSON::ParsePhase::Pre, JSON::Type::Array, key_line, key_column,
+                 JSON::ParseContext::Property, 0,
+                 frames.back().get().as_object().back_key());
+      }
+      frames.emplace_back(inserted);
+    }
+
+    frames.back().get().as_array().reserve(child_count);
+
+    if (child_count == 0) {
+      assert(tape[tape_index].type == TapeType::ArrayEnd);
+      const auto &end_entry{tape[tape_index]};
+      tape_index++;
+      CALLBACK_POST(JSON::Type::Array, end_entry.line, end_entry.column);
+      goto do_construct_container_end;
+    }
+
+    goto do_construct_array_item;
   }
 
-  goto do_construct_array_item;
-}
+do_construct_array_item:
+  {
+    assert(!levels.empty());
+    assert(levels.back() == Container::Array);
+    const auto &item_entry{tape[tape_index]};
 
-do_construct_array_item: {
-  assert(!levels.empty());
-  assert(levels.back() == Container::Array);
-  const auto &item_entry{tape[tape_index]};
+    if (item_entry.type == TapeType::ArrayStart) {
+      CALLBACK_PRE(JSON::Type::Array, item_entry, JSON::ParseContext::Index,
+                   frames.back().get().size(), empty_property);
+      goto do_construct_array;
+    }
 
-  if (item_entry.type == TapeType::ArrayStart) {
-    CALLBACK_PRE(JSON::Type::Array, item_entry, JSON::ParseContext::Index,
-                 frames.back().get().size(), empty_property);
-    goto do_construct_array;
+    if (item_entry.type == TapeType::ObjectStart) {
+      CALLBACK_PRE(JSON::Type::Object, item_entry, JSON::ParseContext::Index,
+                   frames.back().get().size(), empty_property);
+      goto do_construct_object;
+    }
+
+    const auto item_index{frames.back().get().size()};
+    auto item_value{internal::construct_leaf(buffer, item_entry)};
+    const auto item_type{item_value.type()};
+    CALLBACK_PRE(item_type, item_entry, JSON::ParseContext::Index, item_index,
+                 empty_property);
+    frames.back().get().push_back(std::move(item_value));
+    tape_index++;
+    CALLBACK_POST(item_type, item_entry.line,
+                  internal::post_column_for(item_entry));
+    goto do_construct_array_item_separator;
   }
-
-  if (item_entry.type == TapeType::ObjectStart) {
-    CALLBACK_PRE(JSON::Type::Object, item_entry, JSON::ParseContext::Index,
-                 frames.back().get().size(), empty_property);
-    goto do_construct_object;
-  }
-
-  const auto item_index{frames.back().get().size()};
-  auto item_value{internal::construct_leaf(buffer, item_entry)};
-  const auto item_type{item_value.type()};
-  CALLBACK_PRE(item_type, item_entry, JSON::ParseContext::Index, item_index,
-               empty_property);
-  frames.back().get().push_back(std::move(item_value));
-  tape_index++;
-  CALLBACK_POST(item_type, item_entry.line,
-                internal::post_column_for(item_entry));
-  goto do_construct_array_item_separator;
-}
 
 do_construct_array_item_separator:
   if (tape[tape_index].type == TapeType::ArrayEnd) {
@@ -358,93 +359,96 @@ do_construct_array_item_separator:
    * Construct an object
    */
 
-do_construct_object: {
-  const auto &object_entry{tape[tape_index]};
-  assert(object_entry.type == TapeType::ObjectStart);
-  const auto property_count{object_entry.count};
-  tape_index++;
+do_construct_object:
+  {
+    const auto &object_entry{tape[tape_index]};
+    assert(object_entry.type == TapeType::ObjectStart);
+    const auto property_count{object_entry.count};
+    tape_index++;
 
-  if (levels.empty()) {
-    levels.push_back(Container::Object);
-    output = Result::make_object();
-    frames.emplace_back(output);
-  } else if (levels.back() == Container::Array) {
-    levels.push_back(Container::Object);
-    frames.back().get().push_back(Result::make_object());
-    frames.emplace_back(frames.back().get().back());
-  } else {
-    // The enumeration names one other container, which the test above has
-    // already settled
+    if (levels.empty()) {
+      levels.push_back(Container::Object);
+      output = Result::make_object();
+      frames.emplace_back(output);
+    } else if (levels.back() == Container::Array) {
+      levels.push_back(Container::Object);
+      frames.back().get().push_back(Result::make_object());
+      frames.emplace_back(frames.back().get().back());
+    } else {
+      // The enumeration names one other container, which the test above has
+      // already settled
+      assert(levels.back() == Container::Object);
+      levels.push_back(Container::Object);
+      auto &inserted{frames.back().get().assign_assume_new(
+          std::move(key), Result::make_object(), key_hash)};
+      if (callback) {
+        callback(JSON::ParsePhase::Pre, JSON::Type::Object, key_line,
+                 key_column, JSON::ParseContext::Property, 0,
+                 frames.back().get().as_object().back_key());
+      }
+      frames.emplace_back(inserted);
+    }
+
+    frames.back().get().as_object().reserve(property_count);
+
+    if (property_count == 0) {
+      assert(tape[tape_index].type == TapeType::ObjectEnd);
+      const auto &end_entry{tape[tape_index]};
+      tape_index++;
+      CALLBACK_POST(JSON::Type::Object, end_entry.line, end_entry.column);
+      goto do_construct_container_end;
+    }
+
+    goto do_construct_object_key;
+  }
+
+do_construct_object_key:
+  {
+    assert(!levels.empty());
     assert(levels.back() == Container::Object);
-    levels.push_back(Container::Object);
-    auto &inserted{frames.back().get().assign_assume_new(
-        std::move(key), Result::make_object(), key_hash)};
+    const auto &key_entry{tape[tape_index]};
+    assert(key_entry.type == TapeType::Key);
+    const char *key_data{buffer + key_entry.offset};
+    const auto key_length{key_entry.length};
+    if ((key_entry.flags & TAPE_FLAG_STRING_ESCAPE) != 0) {
+      key = internal::unescape_string(key_data, key_length, true);
+      key_hash = Result::Object::hash(key);
+    } else {
+      key.assign(key_data, key_length);
+      key_hash = Result::Object::hash(key_data, key_length);
+    }
+    key_line = key_entry.line;
+    key_column = key_entry.column;
+    tape_index++;
+    goto do_construct_object_value;
+  }
+
+do_construct_object_value:
+  {
+    const auto &value_entry{tape[tape_index]};
+
+    if (value_entry.type == TapeType::ArrayStart) {
+      goto do_construct_array;
+    }
+
+    if (value_entry.type == TapeType::ObjectStart) {
+      goto do_construct_object;
+    }
+
+    auto value{internal::construct_leaf(buffer, value_entry)};
+    const auto value_type{value.type()};
+    frames.back().get().assign_assume_new(std::move(key), std::move(value),
+                                          key_hash);
     if (callback) {
-      callback(JSON::ParsePhase::Pre, JSON::Type::Object, key_line, key_column,
+      callback(JSON::ParsePhase::Pre, value_type, key_line, key_column,
                JSON::ParseContext::Property, 0,
                frames.back().get().as_object().back_key());
     }
-    frames.emplace_back(inserted);
-  }
-
-  frames.back().get().as_object().reserve(property_count);
-
-  if (property_count == 0) {
-    assert(tape[tape_index].type == TapeType::ObjectEnd);
-    const auto &end_entry{tape[tape_index]};
     tape_index++;
-    CALLBACK_POST(JSON::Type::Object, end_entry.line, end_entry.column);
-    goto do_construct_container_end;
+    CALLBACK_POST(value_type, value_entry.line,
+                  internal::post_column_for(value_entry));
+    goto do_construct_object_property_end;
   }
-
-  goto do_construct_object_key;
-}
-
-do_construct_object_key: {
-  assert(!levels.empty());
-  assert(levels.back() == Container::Object);
-  const auto &key_entry{tape[tape_index]};
-  assert(key_entry.type == TapeType::Key);
-  const char *key_data{buffer + key_entry.offset};
-  const auto key_length{key_entry.length};
-  if ((key_entry.flags & TAPE_FLAG_STRING_ESCAPE) != 0) {
-    key = internal::unescape_string(key_data, key_length, true);
-    key_hash = Result::Object::hash(key);
-  } else {
-    key.assign(key_data, key_length);
-    key_hash = Result::Object::hash(key_data, key_length);
-  }
-  key_line = key_entry.line;
-  key_column = key_entry.column;
-  tape_index++;
-  goto do_construct_object_value;
-}
-
-do_construct_object_value: {
-  const auto &value_entry{tape[tape_index]};
-
-  if (value_entry.type == TapeType::ArrayStart) {
-    goto do_construct_array;
-  }
-
-  if (value_entry.type == TapeType::ObjectStart) {
-    goto do_construct_object;
-  }
-
-  auto value{internal::construct_leaf(buffer, value_entry)};
-  const auto value_type{value.type()};
-  frames.back().get().assign_assume_new(std::move(key), std::move(value),
-                                        key_hash);
-  if (callback) {
-    callback(JSON::ParsePhase::Pre, value_type, key_line, key_column,
-             JSON::ParseContext::Property, 0,
-             frames.back().get().as_object().back_key());
-  }
-  tape_index++;
-  CALLBACK_POST(value_type, value_entry.line,
-                internal::post_column_for(value_entry));
-  goto do_construct_object_property_end;
-}
 
 do_construct_object_property_end:
   if (tape[tape_index].type == TapeType::ObjectEnd) {

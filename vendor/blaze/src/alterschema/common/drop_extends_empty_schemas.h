@@ -2,10 +2,12 @@ class DropExtendsEmptySchemas final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   DropExtendsEmptySchemas()
       : SchemaTransformRule{
             "drop_extends_empty_schemas",
-            "Empty schemas in `extends` are redundant and can be removed"} {};
+            "Empty schemas in `extends` are redundant and can be removed"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

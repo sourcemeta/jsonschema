@@ -15,10 +15,11 @@
 #include <memory>      // std::allocator
 #include <optional>    // std::optional, std::nullopt
 #include <ostream>     // std::basic_ostream
-#include <sstream>     // std::basic_ostringstream, std::basic_stringstream
-#include <string>      // std::basic_string
-#include <string_view> // std::string_view
-#include <type_traits> // std::is_same_v
+#include <sstream>     // std::basic_ostringstream, std::basic_stringstream,
+                       // std::basic_istringstream
+#include <string>      // std::basic_string, std::string
+#include <string_view> // std::string_view, std::basic_string_view
+#include <type_traits> // std::is_same_v, std::remove_const_t
 #include <utility>     // std::move
 
 namespace {
@@ -32,13 +33,13 @@ namespace {
 // See https://www.rfc-editor.org/rfc/rfc6901#section-4
 auto append_reference_token(sourcemeta::core::JSON::String &output,
                             const std::string_view token) -> bool {
-  if (token.find('%') == std::string_view::npos) {
+  if (!token.contains('%')) {
     output.append(token);
     return true;
   }
 
   const auto decoded{sourcemeta::core::URI::unescape(token)};
-  if (decoded.find('/') != std::string::npos) {
+  if (decoded.contains('/')) {
     return false;
   }
 

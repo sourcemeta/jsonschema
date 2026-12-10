@@ -1,7 +1,9 @@
 class AllOfFalseSimplify final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  AllOfFalseSimplify() : SchemaTransformRule{"allof_false_simplify"} {};
+
+  AllOfFalseSimplify() : SchemaTransformRule{"allof_false_simplify"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

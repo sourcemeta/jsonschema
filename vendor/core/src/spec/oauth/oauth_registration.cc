@@ -1,8 +1,7 @@
-#include <sourcemeta/core/oauth_registration.h>
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/oauth_error.h>
 #include <sourcemeta/core/oauth_metadata.h>
+#include <sourcemeta/core/oauth_registration.h>
 
 #include "oauth_json.h"
 #include "oauth_syntax.h"
@@ -142,7 +141,8 @@ auto is_jwt_structural_claim(const std::string_view name) -> bool {
 } // namespace
 
 OAuthClientMetadata::OAuthClientMetadata(JSON &&data)
-    : data_{validated_client_metadata(std::move(data))} {}
+    : data_{validated_client_metadata(std::move(data))} {
+}
 
 auto OAuthClientMetadata::from(JSON &&data)
     -> std::optional<OAuthClientMetadata> {
@@ -275,7 +275,9 @@ auto OAuthClientMetadata::registration_client_uri() const
                                   HASH_REGISTRATION_CLIENT_URI);
 }
 
-auto OAuthClientMetadata::data() const -> const JSON & { return this->data_; }
+auto OAuthClientMetadata::data() const -> const JSON & {
+  return this->data_;
+}
 
 auto oauth_make_registration_request(
     const OAuthClientRegistrationConfig &config) -> std::optional<JSON> {

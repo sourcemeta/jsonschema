@@ -1,7 +1,9 @@
 class ConstWithType final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  ConstWithType() : SchemaTransformRule{"const_with_type"} {};
+
+  ConstWithType() : SchemaTransformRule{"const_with_type"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

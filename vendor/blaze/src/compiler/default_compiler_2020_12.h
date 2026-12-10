@@ -9,17 +9,18 @@
 
 namespace sourcemeta::blaze {
 
-auto compiler_2020_12_applicator_prefixitems(const KeywordContext &context,
-                                             const Instructions &)
-    -> Instructions {
+inline auto
+compiler_2020_12_applicator_prefixitems(const KeywordContext &context,
+                                        const Instructions &) -> Instructions {
   const auto track{context.global.defines_unevaluated_items};
 
   return compiler_draft3_applicator_items_array(
       context, context.global.collects_annotations, track);
 }
 
-auto compiler_2020_12_applicator_items(const KeywordContext &context,
-                                       const Instructions &) -> Instructions {
+inline auto compiler_2020_12_applicator_items(const KeywordContext &context,
+                                              const Instructions &)
+    -> Instructions {
   const auto cursor{(context.schema().defines("prefixItems") &&
                      context.schema().at("prefixItems").is_array())
                         ? context.schema().at("prefixItems").size()
@@ -32,8 +33,8 @@ auto compiler_2020_12_applicator_items(const KeywordContext &context,
       track && !context.schema().defines("unevaluatedItems"));
 }
 
-auto compiler_2020_12_applicator_contains(const KeywordContext &context,
-                                          const Instructions &current)
+inline auto compiler_2020_12_applicator_contains(const KeywordContext &context,
+                                                 const Instructions &current)
     -> Instructions {
   const auto track{context.global.defines_unevaluated_items};
 
@@ -41,8 +42,8 @@ auto compiler_2020_12_applicator_contains(const KeywordContext &context,
       context, current, context.global.collects_annotations, track);
 }
 
-auto compiler_2020_12_core_dynamicref(const KeywordContext &context,
-                                      const Instructions &current)
+inline auto compiler_2020_12_core_dynamicref(const KeywordContext &context,
+                                             const Instructions &current)
     -> Instructions {
   const auto entry_pointer{absolute_schema_pointer(context)};
   // In this case, just behave as a normal static reference

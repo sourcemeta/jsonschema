@@ -2,9 +2,10 @@ class UnevaluatedPropertiesToAdditionalProperties final
     : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   UnevaluatedPropertiesToAdditionalProperties()
       : SchemaTransformRule{"unevaluated_properties_to_additional_properties"} {
-        };
+  }
 
   [[nodiscard]] auto condition(
       const sourcemeta::core::JSON &schema, const sourcemeta::core::JSON &root,

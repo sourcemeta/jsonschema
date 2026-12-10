@@ -1,8 +1,10 @@
 class UnnecessaryExtendsRefWrapper final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   UnnecessaryExtendsRefWrapper()
-      : SchemaTransformRule{"unnecessary_extends_ref_wrapper"} {};
+      : SchemaTransformRule{"unnecessary_extends_ref_wrapper"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

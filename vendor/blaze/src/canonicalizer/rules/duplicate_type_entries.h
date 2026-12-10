@@ -1,7 +1,9 @@
 class DuplicateTypeEntries final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  DuplicateTypeEntries() : SchemaTransformRule{"duplicate_type_entries"} {};
+
+  DuplicateTypeEntries() : SchemaTransformRule{"duplicate_type_entries"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

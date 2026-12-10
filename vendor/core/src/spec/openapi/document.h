@@ -2,7 +2,6 @@
 #define SOURCEMETA_CORE_OPENAPI_DOCUMENT_H_
 
 #include <sourcemeta/core/openapi.h>
-
 #include <sourcemeta/core/uri.h>
 
 #include "components.h"
@@ -28,7 +27,7 @@
 #include <cstdint>     // std::uint64_t
 #include <limits>      // std::numeric_limits
 #include <map>         // std::map
-#include <optional>    // std::optional
+#include <optional>    // std::optional, std::nullopt
 #include <string_view> // std::string_view
 #include <utility>     // std::move, std::swap, std::unreachable
 #include <vector>      // std::vector

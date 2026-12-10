@@ -7,7 +7,6 @@
 
 #include <cstdint>       // std::uint8_t
 #include <optional>      // std::optional
-#include <string>        // std::string
 #include <tuple>         // std::tuple
 #include <unordered_set> // std::unordered_set
 #include <utility>       // std::pair

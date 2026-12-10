@@ -25,18 +25,22 @@ public:
   }
 
   using const_iterator = internal::const_iterator;
+
   [[nodiscard]] auto begin() const -> const_iterator {
     return this->pointers_.begin();
-  };
+  }
+
   [[nodiscard]] auto end() const -> const_iterator {
     return this->pointers_.end();
-  };
+  }
+
   [[nodiscard]] auto cbegin() const -> const_iterator {
     return this->pointers_.cbegin();
-  };
+  }
+
   [[nodiscard]] auto cend() const -> const_iterator {
     return this->pointers_.cend();
-  };
+  }
 
 private:
   auto walk(const JSON &document, PointerT &pointer) -> void {

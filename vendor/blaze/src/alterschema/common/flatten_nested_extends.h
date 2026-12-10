@@ -2,11 +2,13 @@ class FlattenNestedExtends final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   FlattenNestedExtends()
       : SchemaTransformRule{
             "flatten_nested_extends",
             "An `extends` branch that only contains another `extends` can "
-            "be flattened into the parent `extends`"} {};
+            "be flattened into the parent `extends`"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

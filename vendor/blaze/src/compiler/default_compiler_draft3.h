@@ -3,21 +3,23 @@
 
 #include <sourcemeta/blaze/compiler.h>
 #include <sourcemeta/blaze/evaluator.h>
-
 #include <sourcemeta/core/regex.h>
 
-#include <algorithm> // std::sort, std::ranges::any_of, std::ranges::all_of, std::find_if, std::ranges::none_of
-#include <cassert>   // assert
-#include <cstdint>   // std::int32_t, std::int64_t
+#include "compile_helpers.h"
+#include "upstream.h"
+
+#include <algorithm>        // std::max, std::min, std::rotate,
+                            // std::ranges::all_of, std::ranges::any_of,
+                            // std::ranges::find, std::ranges::find_if,
+                            // std::ranges::none_of, std::ranges::sort
+#include <cassert>          // assert
+#include <cstdint>          // std::int32_t, std::int64_t
 #include <initializer_list> // std::initializer_list
 #include <limits>           // std::numeric_limits
 #include <optional>         // std::optional, std::nullopt
 #include <set>              // std::set
 #include <string_view>      // std::string_view
 #include <utility>          // std::move, std::to_underlying
-
-#include "compile_helpers.h"
-#include "upstream.h"
 
 namespace sourcemeta::blaze {
 
@@ -109,9 +111,10 @@ compile_pruned_subschema(const KeywordContext &context,
 // A number too large to hold as a 64-bit integer is kept as a decimal, where
 // whether it is an integer stays a question about how the literal was written
 // rather than about how it came to be stored
-auto is_dialect_integer(
-    const sourcemeta::core::JSON &value,
-    const sourcemeta::core::SchemaVocabularies &vocabularies) -> bool {
+inline auto
+is_dialect_integer(const sourcemeta::core::JSON &value,
+                   const sourcemeta::core::SchemaVocabularies &vocabularies)
+    -> bool {
   if (!value.is_integral()) {
     return false;
   }
@@ -128,8 +131,9 @@ auto is_dialect_integer(
 // The vocabulary has to be in play, or a member by that name in a dialect that
 // gives it no meaning would be read as author data one moment and as a keyword
 // the next
-auto is_nullable(const sourcemeta::core::SchemaVocabularies &vocabularies,
-                 const sourcemeta::core::JSON &schema) -> bool {
+inline auto
+is_nullable(const sourcemeta::core::SchemaVocabularies &vocabularies,
+            const sourcemeta::core::JSON &schema) -> bool {
   return is_openapi_3_0(vocabularies) && schema.is_object() &&
          schema.defines("nullable") && schema.at("nullable").is_boolean() &&
          schema.at("nullable").to_boolean();
@@ -141,9 +145,10 @@ auto is_nullable(const sourcemeta::core::SchemaVocabularies &vocabularies,
 // assertion or by emitting an instruction that assumes the instance's shape.
 // `nullable` widens it to also admit null, so there it guarantees nothing and
 // every such specialisation has to stand down
-auto assume_type(const sourcemeta::core::SchemaVocabularies &vocabularies,
-                 const sourcemeta::core::JSON &schema,
-                 const std::string_view name) -> bool {
+inline auto
+assume_type(const sourcemeta::core::SchemaVocabularies &vocabularies,
+            const sourcemeta::core::JSON &schema, const std::string_view name)
+    -> bool {
   return schema.is_object() && schema.defines("type") &&
          schema.at("type").is_string() &&
          schema.at("type").to_string() == name &&
@@ -154,14 +159,14 @@ auto assume_type(const sourcemeta::core::SchemaVocabularies &vocabularies,
 // empty array is malformed there. The OpenAPI 3.0 Schema Object constrains
 // only the member type, leaving an empty one well-formed, and an empty
 // conjunction or disjunction has a settled meaning of its own
-auto in_place_applicators_may_be_empty(
+inline auto in_place_applicators_may_be_empty(
     const sourcemeta::core::SchemaVocabularies &vocabularies) -> bool {
   return is_openapi_3_0(vocabularies);
 }
 
 // Draft 3 describes `type` and `disallow` as a type name or an array of unique
 // entries, each of which is a type name or a subschema
-auto is_draft3_type_union(const sourcemeta::core::JSON &value) -> bool {
+inline auto is_draft3_type_union(const sourcemeta::core::JSON &value) -> bool {
   return value.is_array() && value.unique() &&
          std::ranges::all_of(value.as_array(), [](const auto &entry) -> bool {
            return entry.is_string() || entry.is_object();
@@ -295,9 +300,9 @@ static auto to_string_hashes(
   return result;
 }
 
-auto compile_required_assertions(const KeywordContext &context,
-                                 const Instructions &current,
-                                 ValueStringSet properties_set)
+inline auto compile_required_assertions(const KeywordContext &context,
+                                        const Instructions &current,
+                                        ValueStringSet properties_set)
     -> Instructions {
   if (narrows_type_away(context.schema(), {"object"})) {
     return {};
@@ -394,8 +399,8 @@ auto compile_required_assertions(const KeywordContext &context,
                make_property(properties_set.begin()->first))};
 }
 
-auto compiler_draft3_core_ref(const KeywordContext &context,
-                              const Instructions &) -> Instructions {
+inline auto compiler_draft3_core_ref(const KeywordContext &context,
+                                     const Instructions &) -> Instructions {
   const auto entry_pointer{absolute_schema_pointer(context)};
   const auto type{sourcemeta::core::SchemaReferenceType::Static};
   const auto reference{context.global.frame.reference(type, entry_pointer)};
@@ -438,8 +443,9 @@ auto compiler_draft3_core_ref(const KeywordContext &context,
 // most of the properties are marked as required using `required`
 // or whether most of the properties are optional. Each shines
 // in the corresponding case.
-auto properties_as_loop(const KeywordContext &context,
-                        const sourcemeta::core::JSON &properties) -> bool {
+inline auto properties_as_loop(const KeywordContext &context,
+                               const sourcemeta::core::JSON &properties)
+    -> bool {
   if (context.global.tweaks.properties_always_unroll) {
     return false;
   }
@@ -511,7 +517,7 @@ auto properties_as_loop(const KeywordContext &context,
               }));
 }
 
-auto draft3_any_type_instructions(const KeywordContext &context)
+inline auto draft3_any_type_instructions(const KeywordContext &context)
     -> Instructions {
   if (context.mode() != Mode::Exhaustive) {
     return {};
@@ -532,8 +538,8 @@ auto draft3_any_type_instructions(const KeywordContext &context)
 
 // The instruction that asserts a single type name, or nothing at all for a
 // name this does not know, which constrains nothing
-auto make_type_assertion(const KeywordContext &context,
-                         const std::string_view name)
+inline auto make_type_assertion(const KeywordContext &context,
+                                const std::string_view name)
     -> std::optional<Instruction> {
   using sourcemeta::core::JSON;
 
@@ -576,11 +582,11 @@ auto make_type_assertion(const KeywordContext &context,
 // A pair of sibling size bounds folds into the type assertion itself, which
 // then settles the type and the size in one instruction. Bounds that cross
 // leave nothing for an instance to satisfy
-auto fuse_type_size_bound(const KeywordContext &context,
-                          const std::size_t minimum,
-                          const std::optional<std::size_t> maximum,
-                          const InstructionIndex upper,
-                          const InstructionIndex bounded)
+inline auto fuse_type_size_bound(const KeywordContext &context,
+                                 const std::size_t minimum,
+                                 const std::optional<std::size_t> maximum,
+                                 const InstructionIndex upper,
+                                 const InstructionIndex bounded)
     -> std::optional<Instructions> {
   if (context.mode() != Mode::FastValidation) {
     return std::nullopt;
@@ -608,8 +614,8 @@ auto fuse_type_size_bound(const KeywordContext &context,
 // asks whether the value is integral rather than whether it is held as an
 // integer, as equality reads a number by its value, so an option written with
 // a fractional part still matches an integer instance
-auto value_matches_type_name(const sourcemeta::core::JSON &value,
-                             const std::string_view name) -> bool {
+inline auto value_matches_type_name(const sourcemeta::core::JSON &value,
+                                    const std::string_view name) -> bool {
   if (name == "null") {
     return value.is_null();
   }
@@ -639,8 +645,8 @@ auto value_matches_type_name(const sourcemeta::core::JSON &value,
 // already say, as every one of them is of the type anyway. An `enum` that
 // stands empty admits nothing at all, which its own keyword turns into a
 // failure, so the type assertion is just as spare there
-auto type_covered_by_enum(const KeywordContext &context,
-                          const std::string_view name) -> bool {
+inline auto type_covered_by_enum(const KeywordContext &context,
+                                 const std::string_view name) -> bool {
   if (context.mode() != Mode::FastValidation) {
     return false;
   }
@@ -656,8 +662,8 @@ auto type_covered_by_enum(const KeywordContext &context,
 // The same, for the one option that `const` spells on its own. Only a dialect
 // that defines the keyword may be asked, as a member by that name elsewhere is
 // author data rather than a constraint
-auto type_covered_by_const(const KeywordContext &context,
-                           const std::string_view name) -> bool {
+inline auto type_covered_by_const(const KeywordContext &context,
+                                  const std::string_view name) -> bool {
   if (context.mode() != Mode::FastValidation) {
     return false;
   }
@@ -666,7 +672,8 @@ auto type_covered_by_const(const KeywordContext &context,
   return value != nullptr && value_matches_type_name(*value, name);
 }
 
-auto draft3_set_type_bits(const std::string &name, ValueTypes &types) -> bool {
+inline auto draft3_set_type_bits(const std::string &name, ValueTypes &types)
+    -> bool {
   using sourcemeta::core::JSON;
   if (name == "null") {
     types.set(std::to_underlying(JSON::Type::Null));
@@ -690,14 +697,14 @@ auto draft3_set_type_bits(const std::string &name, ValueTypes &types) -> bool {
   return true;
 }
 
-auto is_integer_type_check(const Instruction &instruction) -> bool {
+inline auto is_integer_type_check(const Instruction &instruction) -> bool {
   return (instruction.type == InstructionIndex::AssertionType ||
           instruction.type == InstructionIndex::AssertionTypeStrict) &&
          std::get<ValueType>(instruction.value) ==
              sourcemeta::core::JSON::Type::Integer;
 }
 
-auto has_strict_integer_type(const Instructions &children) -> bool {
+inline auto has_strict_integer_type(const Instructions &children) -> bool {
   for (const auto &child : children) {
     if (child.type == InstructionIndex::AssertionTypeStrict &&
         std::get<ValueType>(child.value) ==
@@ -709,7 +716,8 @@ auto has_strict_integer_type(const Instructions &children) -> bool {
   return false;
 }
 
-auto is_integer_type_bounded_pattern(const Instructions &children) -> bool {
+inline auto is_integer_type_bounded_pattern(const Instructions &children)
+    -> bool {
   if (children.size() != 3) {
     return false;
   }
@@ -732,7 +740,8 @@ auto is_integer_type_bounded_pattern(const Instructions &children) -> bool {
   return has_type && has_min && has_max;
 }
 
-auto is_integer_type_lower_bound_pattern(const Instructions &children) -> bool {
+inline auto is_integer_type_lower_bound_pattern(const Instructions &children)
+    -> bool {
   if (children.size() != 2) {
     return false;
   }
@@ -751,7 +760,8 @@ auto is_integer_type_lower_bound_pattern(const Instructions &children) -> bool {
   return has_type && has_min;
 }
 
-auto extract_integer_lower_bound(const Instructions &children) -> std::int64_t {
+inline auto extract_integer_lower_bound(const Instructions &children)
+    -> std::int64_t {
   for (const auto &child : children) {
     if (child.type == InstructionIndex::AssertionGreaterEqual) {
       return std::get<ValueJSON>(child.value).to_integer();
@@ -761,7 +771,7 @@ auto extract_integer_lower_bound(const Instructions &children) -> std::int64_t {
   return 0;
 }
 
-auto extract_integer_bounds(const Instructions &children)
+inline auto extract_integer_bounds(const Instructions &children)
     -> ValueIntegerBounds {
   std::int64_t minimum{0};
   std::int64_t maximum{0};
@@ -776,7 +786,7 @@ auto extract_integer_bounds(const Instructions &children)
   return {minimum, maximum};
 }
 
-auto integer_lower_bound_extra_index(const Instructions &children)
+inline auto integer_lower_bound_extra_index(const Instructions &children)
     -> std::size_t {
   for (const auto &child : children) {
     if (child.type == InstructionIndex::AssertionGreaterEqual) {
@@ -790,10 +800,11 @@ auto integer_lower_bound_extra_index(const Instructions &children)
 // `properties` compiled as one pass over the object, which is what the
 // balance asks for when most of the names are optional and there are
 // enough of them to make a walk cheaper than resolving each one
-auto compile_properties_as_loop(const KeywordContext &context,
-                                const Instructions &current,
-                                const bool emit_annotation,
-                                const bool track_evaluation) -> Instructions {
+inline auto compile_properties_as_loop(const KeywordContext &context,
+                                       const Instructions &current,
+                                       const bool emit_annotation,
+                                       const bool track_evaluation)
+    -> Instructions {
   std::vector<std::pair<ValueString, ValueUnsignedInteger>> names;
   Instructions children;
   std::size_t cursor = 0;
@@ -835,9 +846,9 @@ auto compile_properties_as_loop(const KeywordContext &context,
 // A property's own instructions are fused the way a conjunction's are,
 // before the property is wrapped, as a bounded integer or a sized array
 // says in one instruction what a type check beside a bound says in two
-auto fuse_property_substeps(const KeywordContext &context,
-                            const KeywordContext &effective_context,
-                            Instructions &substeps) -> void {
+inline auto fuse_property_substeps(const KeywordContext &context,
+                                   const KeywordContext &effective_context,
+                                   Instructions &substeps) -> void {
   if (is_integer_type_bounded_pattern(substeps)) {
     auto bounds = extract_integer_bounds(substeps);
     const auto index = has_strict_integer_type(substeps)
@@ -901,7 +912,7 @@ auto fuse_property_substeps(const KeywordContext &context,
 // direct assertion where the subschema allows one, a presence guard where
 // it does not, and an entry of the fused instruction for as long as every
 // property so far has allowed one
-auto compile_unrolled_property(
+inline auto compile_unrolled_property(
     const KeywordContext &context, const KeywordContext &effective_context,
     const sourcemeta::core::JSON::String &name, Instructions &&substeps,
     Instructions &children, ValueObjectProperties &fusion_entries,
@@ -1082,7 +1093,7 @@ auto compile_unrolled_property(
   }
 }
 
-auto compiler_draft3_applicator_properties_with_options(
+inline auto compiler_draft3_applicator_properties_with_options(
     const KeywordContext &context, const Instructions &current,
     const bool annotate, const bool track_evaluation) -> Instructions {
   if (context.local.is_property_name) {
@@ -1148,30 +1159,28 @@ auto compiler_draft3_applicator_properties_with_options(
       }
 
       if (types.size() == 1 && !context.schema().defines("patternProperties")) {
-        if (assume_object) {
-          if (is_closed_properties_required(context.schema(), required)) {
-            sourcemeta::core::PropertyHashJSON<ValueString> hasher;
-            std::vector<std::pair<ValueString, ValueStringSet::hash_type>>
-                perfect_hashes;
-            for (const auto &entry : required) {
-              assert(required.contains(entry.first, entry.second));
-              if (hasher.is_perfect(entry.second)) {
-                perfect_hashes.emplace_back(entry.first, entry.second);
-              }
+        if (assume_object &&
+            is_closed_properties_required(context.schema(), required)) {
+          sourcemeta::core::PropertyHashJSON<ValueString> hasher;
+          std::vector<std::pair<ValueString, ValueStringSet::hash_type>>
+              perfect_hashes;
+          for (const auto &entry : required) {
+            assert(required.contains(entry.first, entry.second));
+            if (hasher.is_perfect(entry.second)) {
+              perfect_hashes.emplace_back(entry.first, entry.second);
             }
-
-            if (perfect_hashes.size() == required.size()) {
-              return {
-                  make(InstructionIndex::LoopPropertiesExactlyTypeStrictHash,
-                       context,
-                       ValueTypedHashes{*types.cbegin(),
-                                        to_string_hashes(perfect_hashes)})};
-            }
-
-            return {make(
-                InstructionIndex::LoopPropertiesExactlyTypeStrict, context,
-                ValueTypedProperties{*types.cbegin(), std::move(required)})};
           }
+
+          if (perfect_hashes.size() == required.size()) {
+            return {make(InstructionIndex::LoopPropertiesExactlyTypeStrictHash,
+                         context,
+                         ValueTypedHashes{*types.cbegin(),
+                                          to_string_hashes(perfect_hashes)})};
+          }
+
+          return {
+              make(InstructionIndex::LoopPropertiesExactlyTypeStrict, context,
+                   ValueTypedProperties{*types.cbegin(), std::move(required)})};
         }
 
         return {make(InstructionIndex::LoopPropertiesTypeStrict, context,
@@ -1272,8 +1281,8 @@ auto compiler_draft3_applicator_properties_with_options(
                sourcemeta::core::JSON::Type::Object, std::move(children))};
 }
 
-auto compiler_draft3_applicator_properties(const KeywordContext &context,
-                                           const Instructions &current)
+inline auto compiler_draft3_applicator_properties(const KeywordContext &context,
+                                                  const Instructions &current)
     -> Instructions {
   auto property_instructions{compiler_draft3_applicator_properties_with_options(
       context, current, false, false)};
@@ -1300,7 +1309,7 @@ auto compiler_draft3_applicator_properties(const KeywordContext &context,
   return result;
 }
 
-auto compiler_draft3_applicator_patternproperties_with_options(
+inline auto compiler_draft3_applicator_patternproperties_with_options(
     const KeywordContext &context, const bool annotate,
     const bool track_evaluation) -> Instructions {
   if (!context.value().is_object()) {
@@ -1376,9 +1385,8 @@ auto compiler_draft3_applicator_patternproperties_with_options(
   return children;
 }
 
-auto compiler_draft3_applicator_patternproperties(const KeywordContext &context,
-                                                  const Instructions &)
-    -> Instructions {
+inline auto compiler_draft3_applicator_patternproperties(
+    const KeywordContext &context, const Instructions &) -> Instructions {
   return compiler_draft3_applicator_patternproperties_with_options(
       context, false, false);
 }
@@ -1431,7 +1439,7 @@ inline auto properties_enforce_closed_object(const KeywordContext &context)
   return types.size() == 1;
 }
 
-auto compiler_draft3_applicator_additionalproperties_with_options(
+inline auto compiler_draft3_applicator_additionalproperties_with_options(
     const KeywordContext &context, const bool annotate,
     const bool track_evaluation) -> Instructions {
   if (narrows_type_away(context.schema(), {"object"})) {
@@ -1572,14 +1580,15 @@ auto compiler_draft3_applicator_additionalproperties_with_options(
                std::move(children))};
 }
 
-auto compiler_draft3_applicator_additionalproperties(
+inline auto compiler_draft3_applicator_additionalproperties(
     const KeywordContext &context, const Instructions &) -> Instructions {
   return compiler_draft3_applicator_additionalproperties_with_options(
       context, false, false);
 }
 
-auto compiler_draft3_validation_pattern(const KeywordContext &context,
-                                        const Instructions &) -> Instructions {
+inline auto compiler_draft3_validation_pattern(const KeywordContext &context,
+                                               const Instructions &)
+    -> Instructions {
   if (!context.value().is_string()) {
     throw_keyword_error(context, EXPECTED_STRING);
   }
@@ -1595,10 +1604,9 @@ auto compiler_draft3_validation_pattern(const KeywordContext &context,
                           .second = regex_string})};
 }
 
-auto compiler_draft3_applicator_items_array(const KeywordContext &context,
-                                            const bool annotate,
-                                            const bool track_evaluation)
-    -> Instructions {
+inline auto compiler_draft3_applicator_items_array(
+    const KeywordContext &context, const bool annotate,
+    const bool track_evaluation) -> Instructions {
   if (context.local.is_property_name) {
     return {};
   }
@@ -1683,7 +1691,7 @@ auto compiler_draft3_applicator_items_array(const KeywordContext &context,
                std::move(children))};
 }
 
-auto is_number_type_check(const Instruction &instruction) -> bool {
+inline auto is_number_type_check(const Instruction &instruction) -> bool {
   if (instruction.type != InstructionIndex::AssertionTypeStrictAny) {
     return false;
   }
@@ -1699,7 +1707,7 @@ auto is_number_type_check(const Instruction &instruction) -> bool {
   return numeric_count >= 2 && value.count() == numeric_count;
 }
 
-auto is_integer_bounded_pattern(const Instructions &children) -> bool {
+inline auto is_integer_bounded_pattern(const Instructions &children) -> bool {
   if (children.size() != 3) {
     return false;
   }
@@ -1726,7 +1734,8 @@ auto is_integer_bounded_pattern(const Instructions &children) -> bool {
   return has_type && has_min && has_max;
 }
 
-auto is_bounded_array_items_pattern(const Instructions &children) -> bool {
+inline auto is_bounded_array_items_pattern(const Instructions &children)
+    -> bool {
   if (children.size() != 2) {
     return false;
   }
@@ -1756,7 +1765,7 @@ auto is_bounded_array_items_pattern(const Instructions &children) -> bool {
   return has_types && has_bounds;
 }
 
-auto extract_bounded_array_items(const Instructions &children)
+inline auto extract_bounded_array_items(const Instructions &children)
     -> ValueTypesWithSize {
   ValueTypes types;
   ValueRange bounds;
@@ -1771,7 +1780,7 @@ auto extract_bounded_array_items(const Instructions &children)
   return {types, bounds};
 }
 
-auto compiler_draft3_applicator_items_with_options(
+inline auto compiler_draft3_applicator_items_with_options(
     const KeywordContext &context, const bool annotate,
     const bool track_evaluation) -> Instructions {
   // The tuple form must be a well-formed list of schemas whatever the instance
@@ -1901,12 +1910,13 @@ auto compiler_draft3_applicator_items_with_options(
                                                 track_evaluation);
 }
 
-auto compiler_draft3_applicator_items(const KeywordContext &context,
-                                      const Instructions &) -> Instructions {
+inline auto compiler_draft3_applicator_items(const KeywordContext &context,
+                                             const Instructions &)
+    -> Instructions {
   return compiler_draft3_applicator_items_with_options(context, false, false);
 }
 
-auto compiler_draft3_applicator_additionalitems_from_cursor(
+inline auto compiler_draft3_applicator_additionalitems_from_cursor(
     const KeywordContext &context, const std::size_t cursor,
     const bool annotate, const bool track_evaluation) -> Instructions {
   if (narrows_type_away(context.schema(), {"array"})) {
@@ -1960,7 +1970,7 @@ auto compiler_draft3_applicator_additionalitems_from_cursor(
   return children;
 }
 
-auto compiler_draft3_applicator_additionalitems_with_options(
+inline auto compiler_draft3_applicator_additionalitems_with_options(
     const KeywordContext &context, const bool annotate,
     const bool track_evaluation) -> Instructions {
   if (narrows_type_away(context.schema(), {"array"})) {
@@ -1984,15 +1994,15 @@ auto compiler_draft3_applicator_additionalitems_with_options(
       context, cursor, annotate, track_evaluation);
 }
 
-auto compiler_draft3_applicator_additionalitems(const KeywordContext &context,
-                                                const Instructions &)
-    -> Instructions {
+inline auto compiler_draft3_applicator_additionalitems(
+    const KeywordContext &context, const Instructions &) -> Instructions {
   return compiler_draft3_applicator_additionalitems_with_options(context, false,
                                                                  false);
 }
 
-auto compiler_draft3_validation_enum(const KeywordContext &context,
-                                     const Instructions &) -> Instructions {
+inline auto compiler_draft3_validation_enum(const KeywordContext &context,
+                                            const Instructions &)
+    -> Instructions {
   if (!context.value().is_array()) {
     throw_keyword_error(context, EXPECTED_ARRAY);
   }
@@ -2052,9 +2062,9 @@ auto compiler_draft3_validation_enum(const KeywordContext &context,
       make(InstructionIndex::AssertionEqualsAny, context, std::move(options))};
 }
 
-auto compiler_draft3_validation_uniqueitems(const KeywordContext &context,
-                                            const Instructions &)
-    -> Instructions {
+inline auto
+compiler_draft3_validation_uniqueitems(const KeywordContext &context,
+                                       const Instructions &) -> Instructions {
   if (!context.value().is_boolean() || !context.value().to_boolean()) {
     return {};
   }
@@ -2081,9 +2091,9 @@ struct SizeBound {
 // it, which it also asks to be non-negative. Pass `tolerate_negative` there,
 // as a negative upper bound is one that no value of the type can ever be
 // small enough to meet
-auto compile_size_upper_bound(const KeywordContext &context,
-                              const SizeBound &bound,
-                              const bool tolerate_negative = false)
+inline auto compile_size_upper_bound(const KeywordContext &context,
+                                     const SizeBound &bound,
+                                     const bool tolerate_negative = false)
     -> Instructions {
   const auto &value{context.value()};
   if (!is_dialect_integer(value, context.vocabularies())) {
@@ -2129,8 +2139,8 @@ auto compile_size_upper_bound(const KeywordContext &context,
                    static_cast<unsigned long>(value.as_integer()) + 1})};
 }
 
-auto compile_size_lower_bound(const KeywordContext &context,
-                              const SizeBound &bound) -> Instructions {
+inline auto compile_size_lower_bound(const KeywordContext &context,
+                                     const SizeBound &bound) -> Instructions {
   const auto &value{context.value()};
   if (!is_dialect_integer(value, context.vocabularies())) {
     throw_keyword_error(context, EXPECTED_INTEGER);
@@ -2182,8 +2192,8 @@ auto compile_size_lower_bound(const KeywordContext &context,
            ValueUnsignedInteger{static_cast<unsigned long>(bound_value - 1)})};
 }
 
-auto compiler_draft3_validation_maxlength(const KeywordContext &context,
-                                          const Instructions &)
+inline auto compiler_draft3_validation_maxlength(const KeywordContext &context,
+                                                 const Instructions &)
     -> Instructions {
   return compile_size_upper_bound(
       context,
@@ -2193,8 +2203,8 @@ auto compiler_draft3_validation_maxlength(const KeywordContext &context,
       is_draft3(context.vocabularies()));
 }
 
-auto compiler_draft3_validation_minlength(const KeywordContext &context,
-                                          const Instructions &)
+inline auto compiler_draft3_validation_minlength(const KeywordContext &context,
+                                                 const Instructions &)
     -> Instructions {
   return compile_size_lower_bound(
       context, {.type = sourcemeta::core::JSON::Type::String,
@@ -2202,24 +2212,27 @@ auto compiler_draft3_validation_minlength(const KeywordContext &context,
                 .instruction = InstructionIndex::AssertionStringSizeGreater});
 }
 
-auto compiler_draft3_validation_maxitems(const KeywordContext &context,
-                                         const Instructions &) -> Instructions {
+inline auto compiler_draft3_validation_maxitems(const KeywordContext &context,
+                                                const Instructions &)
+    -> Instructions {
   return compile_size_upper_bound(
       context, {.type = sourcemeta::core::JSON::Type::Array,
                 .name = "array",
                 .instruction = InstructionIndex::AssertionArraySizeLess});
 }
 
-auto compiler_draft3_validation_minitems(const KeywordContext &context,
-                                         const Instructions &) -> Instructions {
+inline auto compiler_draft3_validation_minitems(const KeywordContext &context,
+                                                const Instructions &)
+    -> Instructions {
   return compile_size_lower_bound(
       context, {.type = sourcemeta::core::JSON::Type::Array,
                 .name = "array",
                 .instruction = InstructionIndex::AssertionArraySizeGreater});
 }
 
-auto compiler_draft3_validation_maximum(const KeywordContext &context,
-                                        const Instructions &) -> Instructions {
+inline auto compiler_draft3_validation_maximum(const KeywordContext &context,
+                                               const Instructions &)
+    -> Instructions {
   if (!context.value().is_number()) {
     throw_keyword_error(context, EXPECTED_NUMBER);
   }
@@ -2242,8 +2255,9 @@ auto compiler_draft3_validation_maximum(const KeywordContext &context,
                sourcemeta::core::JSON{context.value()})};
 }
 
-auto compiler_draft3_validation_minimum(const KeywordContext &context,
-                                        const Instructions &) -> Instructions {
+inline auto compiler_draft3_validation_minimum(const KeywordContext &context,
+                                               const Instructions &)
+    -> Instructions {
   if (!context.value().is_number()) {
     throw_keyword_error(context, EXPECTED_NUMBER);
   }
@@ -2269,9 +2283,10 @@ auto compiler_draft3_validation_minimum(const KeywordContext &context,
 // What a single `type` name compiles to, which is one assertion unless a
 // sibling `enum` or `const` already admits only values of that type, or
 // unless the name itself narrows to a tighter assertion
-auto draft3_type_assertion_for_name(const KeywordContext &context,
-                                    const sourcemeta::core::JSON::String &type,
-                                    const bool draft3) -> Instructions {
+inline auto
+draft3_type_assertion_for_name(const KeywordContext &context,
+                               const sourcemeta::core::JSON::String &type,
+                               const bool draft3) -> Instructions {
   if (type == "null") {
     if (type_covered_by_enum(context, "null")) {
       return {};
@@ -2388,8 +2403,9 @@ auto draft3_type_assertion_for_name(const KeywordContext &context,
   throw_keyword_error(context, EXPECTED_TYPE_NAMES);
 }
 
-auto compiler_draft3_validation_type(const KeywordContext &context,
-                                     const Instructions &) -> Instructions {
+inline auto compiler_draft3_validation_type(const KeywordContext &context,
+                                            const Instructions &)
+    -> Instructions {
   const auto &value{context.value()};
 
   const auto draft3{is_draft3(context.vocabularies())};
@@ -2536,8 +2552,9 @@ auto compiler_draft3_validation_type(const KeywordContext &context,
   throw_keyword_error(context, EXPECTED_TYPE_NAMES);
 }
 
-auto compiler_draft3_validation_disallow(const KeywordContext &context,
-                                         const Instructions &) -> Instructions {
+inline auto compiler_draft3_validation_disallow(const KeywordContext &context,
+                                                const Instructions &)
+    -> Instructions {
   const auto &value{context.value()};
 
   // Draft 3 gives `disallow` the same shape it gives `type`: a type name, or
@@ -2617,8 +2634,9 @@ auto compiler_draft3_validation_disallow(const KeywordContext &context,
   return result;
 }
 
-auto compiler_draft3_applicator_extends(const KeywordContext &context,
-                                        const Instructions &) -> Instructions {
+inline auto compiler_draft3_applicator_extends(const KeywordContext &context,
+                                               const Instructions &)
+    -> Instructions {
   const auto &value{context.value()};
 
   // Unlike the keywords that share this shape, Draft 3 puts no lower bound on
@@ -2684,9 +2702,9 @@ auto compiler_draft3_applicator_extends(const KeywordContext &context,
                std::move(children))};
 }
 
-auto compiler_draft3_applicator_dependencies(const KeywordContext &context,
-                                             const Instructions &)
-    -> Instructions {
+inline auto
+compiler_draft3_applicator_dependencies(const KeywordContext &context,
+                                        const Instructions &) -> Instructions {
   if (!context.value().is_object()) {
     throw_keyword_error(context, EXPECTED_OBJECT);
   }
@@ -2755,9 +2773,9 @@ auto compiler_draft3_applicator_dependencies(const KeywordContext &context,
   return children;
 }
 
-auto compiler_draft3_validation_divisibleby(const KeywordContext &context,
-                                            const Instructions &)
-    -> Instructions {
+inline auto
+compiler_draft3_validation_divisibleby(const KeywordContext &context,
+                                       const Instructions &) -> Instructions {
   if (!context.value().is_number()) {
     throw_keyword_error(context, EXPECTED_NUMBER);
   }
@@ -2779,8 +2797,9 @@ auto compiler_draft3_validation_divisibleby(const KeywordContext &context,
 
 // The formats that the OpenAPI 3.1 and 3.2 specifications define for numbers,
 // which the rest of this compiler treats apart from the string ones
-auto is_openapi_numeric_format(const KeywordContext &context,
-                               const sourcemeta::core::JSON &format) -> bool {
+inline auto is_openapi_numeric_format(const KeywordContext &context,
+                                      const sourcemeta::core::JSON &format)
+    -> bool {
   using Known = sourcemeta::core::SchemaVocabularies::Known;
   if (!format.is_string() ||
       (!context.vocabularies().contains(Known::OPENAPI_3_1_BASE) &&
@@ -2796,7 +2815,7 @@ auto is_openapi_numeric_format(const KeywordContext &context,
 // Every OpenAPI version types `int32`, `int64`, `float`, and `double` over
 // numbers, so the assertion each name compiles to is the same wherever it
 // appears. The caller answers for `name` being one of the four
-auto make_openapi_numeric_format_assertion(
+inline auto make_openapi_numeric_format_assertion(
     const KeywordContext &context, const sourcemeta::core::JSON::String &name)
     -> Instruction {
   if (name == "int32") {
@@ -2818,8 +2837,8 @@ auto make_openapi_numeric_format_assertion(
 
 // Which assertion a named format asks for, by the dialect that defines
 // it. A format the dialect in force does not name asserts nothing
-auto format_assertion(const KeywordContext &context,
-                      const sourcemeta::core::JSON::String &name)
+inline auto format_assertion(const KeywordContext &context,
+                             const sourcemeta::core::JSON::String &name)
     -> Instructions {
   static constexpr auto UNSUPPORTED_DIALECT_MESSAGE{
       "The format assertion tweak not supported in this dialect"};
@@ -2972,8 +2991,9 @@ auto format_assertion(const KeywordContext &context,
   return {make(InstructionIndex::AssertionStringType, context, type)};
 }
 
-auto compiler_draft3_validation_format(const KeywordContext &context,
-                                       const Instructions &) -> Instructions {
+inline auto compiler_draft3_validation_format(const KeywordContext &context,
+                                              const Instructions &)
+    -> Instructions {
   using Known = sourcemeta::core::SchemaVocabularies::Known;
 
   const auto is_2019_09_format{

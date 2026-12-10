@@ -2,7 +2,6 @@
 #define SOURCEMETA_CORE_OPENAPI_HELPERS_H_
 
 #include <sourcemeta/core/openapi.h>
-
 #include <sourcemeta/core/text.h>
 #include <sourcemeta/core/uri.h>
 
@@ -18,7 +17,7 @@
 #include <optional>         // std::optional, std::nullopt
 #include <set>              // std::set
 #include <span>             // std::span
-#include <string_view>      // std::string_view
+#include <string_view>      // std::string_view, std::string_view_literals
 #include <utility>          // std::pair, std::move, std::unreachable
 #include <vector>           // std::vector
 

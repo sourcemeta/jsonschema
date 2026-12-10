@@ -206,7 +206,8 @@ auto verify_with_algorithm(SecKeyRef key, const SecKeyAlgorithm algorithm,
 
 namespace sourcemeta::core {
 
-PublicKey::PublicKey(Internal *internal) noexcept : internal_{internal} {}
+PublicKey::PublicKey(Internal *internal) noexcept : internal_{internal} {
+}
 
 PublicKey::~PublicKey() {
   if (internal_ != nullptr) {

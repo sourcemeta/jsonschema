@@ -11,7 +11,8 @@
 class ShadowReservedCarriedName final : public SchemaTransformRule {
 public:
   ShadowReservedCarriedName()
-      : SchemaTransformRule{"shadow_reserved_carried_name"} {};
+      : SchemaTransformRule{"shadow_reserved_carried_name"} {
+  }
 
   [[nodiscard]] auto condition(const sourcemeta::core::JSON &schema,
                                const sourcemeta::core::JSON &,

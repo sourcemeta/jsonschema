@@ -1,10 +1,9 @@
+#include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/jose_jwk.h>
 #include <sourcemeta/core/jose_jwk_private.h>
+#include <sourcemeta/core/json.h>
 
 #include "jose_key.h"
-
-#include <sourcemeta/core/crypto.h>
-#include <sourcemeta/core/json.h>
 
 #include <optional>    // std::optional, std::nullopt
 #include <string>      // std::string

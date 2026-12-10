@@ -1,20 +1,20 @@
 #include <sourcemeta/core/numeric_parse.h>
-
 #include <sourcemeta/core/numeric_util.h>
 
 #include <array>        // std::array
 #include <cfenv>        // std::fegetround, std::fesetround, FE_TONEAREST
 #include <charconv>     // std::from_chars
 #include <cmath>        // std::ldexp, HUGE_VAL
-#include <cstdint>      // std::uint64_t, std::int32_t
+#include <cstdint>      // std::uint*_t, std::int*_t
 #include <limits>       // std::numeric_limits
 #include <system_error> // std::errc
 
 #if defined(__APPLE__)
+#include <xlocale.h> // locale_t, newlocale, LC_ALL_MASK, strtod_l
+
 #include <cerrno>  // errno, ERANGE
 #include <cstring> // std::memcpy
 #include <string>  // std::string
-#include <xlocale.h>
 #endif
 
 namespace {
@@ -255,6 +255,8 @@ auto to_double(const std::string_view input) noexcept -> std::optional<double> {
   // is not guaranteed to be null-terminated, so it must be bounded first.
   // Darwin documents that a null locale argument selects the C locale, so a
   // failed locale construction still yields the intended behavior
+  // The handle is what is const here, which is all the platform type allows
+  // NOLINTNEXTLINE(misc-misplaced-const)
   static const locale_t C_LOCALE{newlocale(LC_ALL_MASK, "C", nullptr)};
   std::array<char, 64> buffer;
   std::string overflow;

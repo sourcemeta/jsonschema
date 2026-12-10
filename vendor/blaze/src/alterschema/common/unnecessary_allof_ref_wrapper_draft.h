@@ -2,10 +2,12 @@ class UnnecessaryAllOfRefWrapperDraft final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   UnnecessaryAllOfRefWrapperDraft()
       : SchemaTransformRule{"unnecessary_allof_ref_wrapper_draft",
                             "Wrapping `$ref` in `allOf` is only necessary if "
-                            "there are other sibling keywords"} {};
+                            "there are other sibling keywords"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

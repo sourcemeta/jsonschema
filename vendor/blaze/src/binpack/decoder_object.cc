@@ -10,14 +10,14 @@ auto BinPackDecoder::FIXED_TYPED_ARBITRARY_OBJECT(
     -> sourcemeta::core::JSON {
   sourcemeta::core::JSON document = sourcemeta::core::JSON::make_object();
   for (std::size_t index = 0; index < options.size; index++) {
-    const sourcemeta::core::JSON key = this->read(*(options.key_encoding));
+    const sourcemeta::core::JSON key = this->read(*options.key_encoding);
     assert(key.is_string());
-    document.assign(key.to_string(), this->read(*(options.encoding)));
+    document.assign(key.to_string(), this->read(*options.encoding));
   }
 
   assert(document.size() == options.size);
   return document;
-};
+}
 
 auto BinPackDecoder::VARINT_TYPED_ARBITRARY_OBJECT(
     const struct VARINT_TYPED_ARBITRARY_OBJECT &options)
@@ -25,13 +25,13 @@ auto BinPackDecoder::VARINT_TYPED_ARBITRARY_OBJECT(
   const std::uint64_t size{this->get_varint()};
   sourcemeta::core::JSON document = sourcemeta::core::JSON::make_object();
   for (std::size_t index = 0; index < size; index++) {
-    const sourcemeta::core::JSON key = this->read(*(options.key_encoding));
+    const sourcemeta::core::JSON key = this->read(*options.key_encoding);
     assert(key.is_string());
-    document.assign(key.to_string(), this->read(*(options.encoding)));
+    document.assign(key.to_string(), this->read(*options.encoding));
   }
 
   assert(document.size() == size);
   return document;
-};
+}
 
 } // namespace sourcemeta::blaze

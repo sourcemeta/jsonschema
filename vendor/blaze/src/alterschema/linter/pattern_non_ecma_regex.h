@@ -2,11 +2,13 @@ class PatternNonEcmaRegex final : public SchemaTransformRule {
 public:
   using mutates = std::false_type;
   using reframe_after_transform = std::false_type;
+
   PatternNonEcmaRegex()
       : SchemaTransformRule{
             "pattern_non_ecma_regex",
             "For interoperability reasons, only set this keyword to a regular "
-            "expression that strictly adheres to the ECMA-262 dialect"} {};
+            "expression that strictly adheres to the ECMA-262 dialect"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

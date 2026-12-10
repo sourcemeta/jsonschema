@@ -1,7 +1,9 @@
 class DeprecatedFalseDrop final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  DeprecatedFalseDrop() : SchemaTransformRule{"deprecated_false_drop"} {};
+
+  DeprecatedFalseDrop() : SchemaTransformRule{"deprecated_false_drop"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

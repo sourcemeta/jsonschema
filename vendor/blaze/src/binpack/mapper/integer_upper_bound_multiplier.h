@@ -3,9 +3,11 @@ class IntegerUpperBoundMultiplier final
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   IntegerUpperBoundMultiplier()
       : sourcemeta::blaze::SchemaTransformRule{"integer_upper_bound_multiplier",
-                                               ""} {};
+                                               ""} {
+  }
 
   [[nodiscard]] auto condition(
       const sourcemeta::core::JSON &schema,

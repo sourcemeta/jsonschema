@@ -52,7 +52,8 @@ auto escape_string(const std::string &input) -> std::string {
 namespace sourcemeta::blaze {
 
 TypeScript::TypeScript(std::ostream &stream, const std::string_view type_prefix)
-    : output_{stream}, prefix_{type_prefix} {}
+    : output_{stream}, prefix_{type_prefix} {
+}
 
 auto TypeScript::operator()(const CodegenIRScalar &entry) -> void {
   this->output_ << "export type "

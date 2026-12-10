@@ -1,8 +1,10 @@
 class ExclusiveBoundsFalseDrop final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   ExclusiveBoundsFalseDrop()
-      : SchemaTransformRule{"exclusive_bounds_false_drop"} {};
+      : SchemaTransformRule{"exclusive_bounds_false_drop"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

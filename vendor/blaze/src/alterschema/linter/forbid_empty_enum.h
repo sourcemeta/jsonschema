@@ -2,10 +2,12 @@ class ForbidEmptyEnum final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   ForbidEmptyEnum()
       : SchemaTransformRule{"forbid_empty_enum",
                             "An empty `enum` validates nothing and is "
-                            "unsatisfiable"} {};
+                            "unsatisfiable"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

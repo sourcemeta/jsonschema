@@ -1,12 +1,11 @@
-#include <sourcemeta/core/oidc_discovery.h>
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/oauth.h>
+#include <sourcemeta/core/oidc_discovery.h>
 #include <sourcemeta/core/text.h>
 #include <sourcemeta/core/uri.h>
 
 #include <optional>    // std::optional, std::nullopt
-#include <string>      // std::string
+#include <string>      // std::string, std::to_string
 #include <string_view> // std::string_view
 
 namespace sourcemeta::core {

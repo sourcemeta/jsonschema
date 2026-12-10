@@ -2,10 +2,12 @@ class ValidExample final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   ValidExample(Compiler compiler = default_schema_compiler)
       : SchemaTransformRule{"valid_example", "Only set an `example` value that "
                                              "validates against the schema"},
-        compiler_{std::move(compiler)} {};
+        compiler_{std::move(compiler)} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

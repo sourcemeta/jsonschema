@@ -2,12 +2,11 @@
 #define SOURCEMETA_CORE_OPENAPI_PATHS_H_
 
 #include <sourcemeta/core/openapi.h>
+#include <sourcemeta/core/text.h>
+#include <sourcemeta/core/uri.h>
 
 #include "helpers.h"
 #include "path_item.h"
-
-#include <sourcemeta/core/text.h>
-#include <sourcemeta/core/uri.h>
 
 #include <cassert>     // assert
 #include <cstddef>     // std::size_t
@@ -80,8 +79,7 @@ inline auto openapi_is_path_template(const JSON::StringView path) -> bool {
     } else if (path[cursor] == '{') {
       const auto close{path.find('}', cursor + 1)};
       if (close == JSON::StringView::npos || close == cursor + 1 ||
-          path.substr(cursor + 1, close - cursor - 1).find('{') !=
-              JSON::StringView::npos) {
+          path.substr(cursor + 1, close - cursor - 1).contains('{')) {
         return false;
       }
 

@@ -1,10 +1,10 @@
+#include <sourcemeta/core/json.h>
+#include <sourcemeta/core/jsonrpc.h>
 #include <sourcemeta/core/mcp.h>
+#include <sourcemeta/core/unicode.h>
 
 #include "helpers.h"
 #include "validation.h"
-
-#include <sourcemeta/core/json.h>
-#include <sourcemeta/core/jsonrpc.h>
 
 #include <span>    // std::span
 #include <utility> // std::move
@@ -47,6 +47,14 @@ auto mcp_make_error(const MCPProtocolVersion version, const JSON *identifier,
             mcp_resolve_protocol_version(revision.to_string()).has_value(),
             "Unknown server-supported MCP version");
       }
+      // This member is the one that names the version the error refused, and
+      // the schema requires both it and the advertised list, so bytes that are
+      // not text leave it with nothing to say rather than a member to leave
+      // out. The list is asked about first, so a list the call turns down is
+      // refused on its own grounds before this is reached
+      // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+      internal::require(is_valid_utf8(requested->to_string()),
+                        "The requested protocol version must be text");
     } else if (code == MCP_CODE_MISSING_REQUIRED_CLIENT_CAPABILITY) {
       internal::require(data.has_value() && data->is_object(),
                         "Capability error requires data");
@@ -57,6 +65,39 @@ auto mcp_make_error(const MCPProtocolVersion version, const JSON *identifier,
                                                    version, *required, true),
                         "Invalid required client capabilities");
     }
+  } else if (version == MCPProtocolVersion::V_2025_11_25 &&
+             code == MCP_CODE_URL_ELICITATION_REQUIRED) {
+    // The revision that defines this error makes its data mandatory and names
+    // what it carries: "The error MUST include a list of elicitations that are
+    // required to complete before the original can be retried", and "any
+    // elicitations returned in the error MUST be URL mode elicitations and
+    // have an elicitationId property". The schema requires the whole set of
+    // members an entry carries
+    // https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation#url-elicitation-required-error
+    // https://modelcontextprotocol.io/specification/2025-11-25/schema#elicitrequesturlparams
+    internal::require(data.has_value() && data->is_object(),
+                      "URL elicitation error requires data");
+    const auto *elicitations{
+        data->try_at("elicitations", sourcemeta::core::MCP_HASH_ELICITATIONS)};
+    internal::require((elicitations != nullptr) && elicitations->is_array(),
+                      "URL elicitation error requires elicitations");
+    for (const auto &elicitation : elicitations->as_array()) {
+      const auto *mode{internal::validation::field(
+          elicitation, "mode", sourcemeta::core::MCP_HASH_MODE)};
+      internal::require(
+          (mode != nullptr) && mode->is_string() &&
+              mode->to_string() == "url" &&
+              internal::validation::string_field(
+                  elicitation, "elicitationId",
+                  sourcemeta::core::MCP_HASH_ELICITATION_ID, true) &&
+              internal::validation::string_field(
+                  elicitation, "message", sourcemeta::core::MCP_HASH_MESSAGE,
+                  true) &&
+              internal::validation::uri_field(
+                  elicitation, "url", sourcemeta::core::MCP_HASH_URL, true) &&
+              internal::valid_meta(version, elicitation),
+          "Invalid URL elicitation");
+    }
   }
   const auto *valid_identifier{
       (identifier != nullptr) && internal::valid_id(*identifier) ? identifier
@@ -66,6 +107,13 @@ auto mcp_make_error(const MCPProtocolVersion version, const JSON *identifier,
   internal::require((valid_identifier != nullptr) || !requires_identifier ||
                         context == MCPErrorContext::Transport,
                     "This MCP revision requires a readable error identifier");
+  // "JSON-RPC messages MUST be UTF-8 encoded", and an error names its reason
+  // in a member every revision requires of it, so bytes that are not text
+  // leave no response to build rather than one to leave a member out of. This
+  // stands last, so whatever the call turns down earlier is refused on its own
+  // grounds first
+  // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+  internal::require(is_valid_utf8(message), "An error message must be text");
   auto result{
       jsonrpc_make_error(valid_identifier, code, message, std::move(data))};
   if ((valid_identifier == nullptr) &&
@@ -84,6 +132,14 @@ auto mcp_make_error_unsupported_protocol_version(
                     "This protocol error is defined for MCP 2026-07-28");
   internal::require(!supported.empty(),
                     "Supported protocol versions must not be empty");
+  // The error that turns a version down names the version it refused in a
+  // member the schema requires of it, and an implementation "MUST use defined
+  // codes only with their specified meanings", so a version whose bytes are
+  // not text leaves this error with nothing to say rather than a member to
+  // leave out
+  // https://modelcontextprotocol.io/specification/2026-07-28/basic/index#error-codes
+  internal::require(is_valid_utf8(requested),
+                    "The requested protocol version must be text");
   auto data{sourcemeta::core::JSON::make_object()};
   auto supported_array{sourcemeta::core::JSON::make_array()};
   for (const auto version_string : supported) {
@@ -136,13 +192,26 @@ auto mcp_make_error_header_mismatch(const MCPProtocolVersion version,
     -> sourcemeta::core::JSON {
   internal::require(version == MCPProtocolVersion::V_2026_07_28,
                     "This protocol error is defined for MCP 2026-07-28");
+  // A header travels as bytes, and neither the name nor the value a field may
+  // hold is always text, while "JSON-RPC messages MUST be UTF-8 encoded". The
+  // schema for this error states no data of its own, so what cannot be said in
+  // a response is left out of it rather than making the whole response
+  // unreadable
+  // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+  // https://modelcontextprotocol.io/specification/2026-07-28/schema#headermismatcherror
   auto data{sourcemeta::core::JSON::make_object()};
-  data.assign_assume_new("header", sourcemeta::core::JSON{header_name},
-                         MCP_HASH_HEADER);
-  data.assign_assume_new("headerValue", sourcemeta::core::JSON{header_value},
-                         MCP_HASH_HEADER_VALUE);
-  data.assign_assume_new("bodyValue", sourcemeta::core::JSON{body_value},
-                         MCP_HASH_BODY_VALUE);
+  if (is_valid_utf8(header_name)) {
+    data.assign_assume_new("header", sourcemeta::core::JSON{header_name},
+                           MCP_HASH_HEADER);
+  }
+  if (is_valid_utf8(header_value)) {
+    data.assign_assume_new("headerValue", sourcemeta::core::JSON{header_value},
+                           MCP_HASH_HEADER_VALUE);
+  }
+  if (is_valid_utf8(body_value)) {
+    data.assign_assume_new("bodyValue", sourcemeta::core::JSON{body_value},
+                           MCP_HASH_BODY_VALUE);
+  }
 
   auto envelope{mcp_make_error(version, identifier, MCP_CODE_HEADER_MISMATCH,
                                "Header mismatch", std::move(data))};
@@ -156,11 +225,22 @@ auto mcp_make_error_header_mismatch(const MCPProtocolVersion version,
     -> sourcemeta::core::JSON {
   internal::require(version == MCPProtocolVersion::V_2026_07_28,
                     "This protocol error is defined for MCP 2026-07-28");
+  // A header travels as bytes, and neither the name nor the value a field may
+  // hold is always text, while "JSON-RPC messages MUST be UTF-8 encoded". The
+  // schema for this error states no data of its own, so what cannot be said in
+  // a response is left out of it rather than making the whole response
+  // unreadable
+  // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+  // https://modelcontextprotocol.io/specification/2026-07-28/schema#headermismatcherror
   auto data{sourcemeta::core::JSON::make_object()};
-  data.assign_assume_new("header", sourcemeta::core::JSON{header_name},
-                         MCP_HASH_HEADER);
-  data.assign_assume_new("headerValue", sourcemeta::core::JSON{header_value},
-                         MCP_HASH_HEADER_VALUE);
+  if (is_valid_utf8(header_name)) {
+    data.assign_assume_new("header", sourcemeta::core::JSON{header_name},
+                           MCP_HASH_HEADER);
+  }
+  if (is_valid_utf8(header_value)) {
+    data.assign_assume_new("headerValue", sourcemeta::core::JSON{header_value},
+                           MCP_HASH_HEADER_VALUE);
+  }
 
   auto envelope{mcp_make_error(version, identifier, MCP_CODE_HEADER_MISMATCH,
                                "Header mismatch: unexpected header provided",

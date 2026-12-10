@@ -1,14 +1,13 @@
 #ifndef SOURCEMETA_CORE_OPENAPI_RESPONSE_H_
 #define SOURCEMETA_CORE_OPENAPI_RESPONSE_H_
 
+#include <sourcemeta/core/http.h>
 #include <sourcemeta/core/openapi.h>
 
 #include "content.h"
 #include "helpers.h"
 #include "link.h"
 #include "reference.h"
-
-#include <sourcemeta/core/http.h>
 
 #include <array>       // std::array
 #include <string_view> // std::string_view

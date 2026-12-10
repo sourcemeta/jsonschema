@@ -2,11 +2,13 @@ class ExclusiveMinimumNumberAndMinimum final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   ExclusiveMinimumNumberAndMinimum()
       : SchemaTransformRule{
             "exclusive_minimum_number_and_minimum",
             "Setting both `exclusiveMinimum` and `minimum` at the same time "
-            "is considered an anti-pattern. You should choose one"} {};
+            "is considered an anti-pattern. You should choose one"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

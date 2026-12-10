@@ -17,7 +17,7 @@
 #include <cstdint>     // std::uint8_t
 #include <functional>  // std::function
 #include <map>         // std::map
-#include <optional>    // std::optional, std::nullopt
+#include <optional>    // std::optional
 #include <ostream>     // std::ostream
 #include <string>      // std::string
 #include <string_view> // std::string_view

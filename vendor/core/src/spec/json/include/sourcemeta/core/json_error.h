@@ -22,12 +22,14 @@ public:
   /// Create a parsing error
   JSONParseError(const std::uint64_t line, const std::uint64_t column) noexcept
       : Error{"Failed to parse the JSON document"}, line_{line},
-        column_{column} {}
+        column_{column} {
+  }
 
   /// Create a parsing error with a custom message
   JSONParseError(const StaticString message, const std::uint64_t line,
                  const std::uint64_t column) noexcept
-      : Error{message}, line_{line}, column_{column} {}
+      : Error{message}, line_{line}, column_{column} {
+  }
 
   /// Get the line number of the error
   [[nodiscard]] auto line() const noexcept -> std::uint64_t {
@@ -51,12 +53,14 @@ public:
   /// Create a file parsing error
   JSONFileParseError(const StaticString message, std::filesystem::path path,
                      const std::uint64_t line, const std::uint64_t column)
-      : JSONParseError{message, line, column}, path_{std::move(path)} {}
+      : JSONParseError{message, line, column}, path_{std::move(path)} {
+  }
 
   /// Create a file parsing error from a parse error
   JSONFileParseError(std::filesystem::path path, const JSONParseError &parent)
       : JSONParseError{parent.message(), parent.line(), parent.column()},
-        path_{std::move(path)} {}
+        path_{std::move(path)} {
+  }
 
   /// Get the file path of the error
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
@@ -73,7 +77,8 @@ private:
 class SOURCEMETA_CORE_JSON_EXPORT JSONNonFiniteError : public Error {
 public:
   JSONNonFiniteError() noexcept
-      : Error{"JSON does not support Infinity or NaN"} {}
+      : Error{"JSON does not support Infinity or NaN"} {
+  }
 };
 
 /// @ingroup json
@@ -82,7 +87,8 @@ public:
 class SOURCEMETA_CORE_JSON_EXPORT JSONIntegerRangeError : public Error {
 public:
   /// Construct an error with the given message
-  JSONIntegerRangeError(const StaticString message) noexcept : Error{message} {}
+  JSONIntegerRangeError(const StaticString message) noexcept : Error{message} {
+  }
 };
 
 SOURCEMETA_CORE_ERROR_WARNINGS_POP

@@ -1,8 +1,10 @@
 class EnumDropRedundantValidation final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   EnumDropRedundantValidation()
-      : SchemaTransformRule{"enum_drop_redundant_validation"} {};
+      : SchemaTransformRule{"enum_drop_redundant_validation"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,
@@ -14,10 +16,8 @@ public:
             const sourcemeta::core::SchemaResolver &) const -> bool override {
     ONLY_CONTINUE_IF(
         vocabularies.contains_any(
-            {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_0,
-             SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_1,
-             SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_2,
-             SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
+            {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
+             SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER,
              SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_4,
              SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_6,
              SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_7,
@@ -38,10 +38,8 @@ public:
     this->keywords_.clear();
     this->wrap_keywords_.clear();
     this->is_pre_draft4_ = vocabularies.contains_any(
-        {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_0,
-         SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_1,
-         SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_2,
-         SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3});
+        {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
+         SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER});
     this->has_if_group_ =
         vocabularies.contains_any(
             {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_7,
@@ -68,24 +66,13 @@ public:
         continue;
       }
 
-      // In Draft 3 and older, `required` and `optional` are property-presence
-      // flags read by the parent object validator, not value assertions that an
-      // `enum` could make redundant
+      // In Draft 3, `required` is a property-presence flag read by the parent
+      // object validator, not a value assertion that an `enum` could make
+      // redundant
       if (entry.first == "required" &&
           vocabularies.contains_any(
               {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
                SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER})) {
-        continue;
-      }
-
-      if (entry.first == "optional" &&
-          vocabularies.contains_any(
-              {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_0,
-               SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_0_HYPER,
-               SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_1,
-               SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_1_HYPER,
-               SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_2,
-               SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_2_HYPER})) {
         continue;
       }
 

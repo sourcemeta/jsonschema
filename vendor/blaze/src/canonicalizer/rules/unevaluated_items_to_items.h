@@ -1,8 +1,10 @@
 class UnevaluatedItemsToItems final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   UnevaluatedItemsToItems()
-      : SchemaTransformRule{"unevaluated_items_to_items"} {};
+      : SchemaTransformRule{"unevaluated_items_to_items"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

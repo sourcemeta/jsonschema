@@ -1,14 +1,14 @@
-#include <sourcemeta/core/oauth_device.h>
-
 #include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/json.h>
+#include <sourcemeta/core/oauth_device.h>
 #include <sourcemeta/core/text.h>
 #include <sourcemeta/core/uri.h>
 
 #include "oauth_json.h"
 
 #include <array>       // std::array
-#include <chrono>      // std::chrono::seconds, std::chrono::steady_clock
+#include <cassert>     // assert
+#include <chrono>      // std::chrono
 #include <cstddef>     // std::size_t
 #include <cstdint>     // std::int64_t, std::uint8_t
 #include <limits>      // std::numeric_limits
@@ -45,8 +45,10 @@ auto normalize_user_code(const std::string_view value) -> SecureString {
       continue;
     }
 
-    // The alphabet is uppercase, so a lowercase ASCII letter is folded up
-    if (character >= 'a' && character <= 'z') {
+    // The alphabet is uppercase, so a lowercase ASCII letter is folded up. The
+    // test above leaves nothing above the letters to fold
+    assert(character <= 'z');
+    if (character >= 'a') {
       result.push_back(static_cast<char>(character - ('a' - 'A')));
     } else {
       result.push_back(character);
@@ -89,7 +91,8 @@ auto oauth_build_token_request_device(
 
 OAuthDeviceAuthorizationResponse::OAuthDeviceAuthorizationResponse(
     const JSON &data)
-    : data_{&data} {}
+    : data_{&data} {
+}
 
 auto OAuthDeviceAuthorizationResponse::device_code() const
     -> std::optional<std::string_view> {
@@ -121,9 +124,9 @@ auto OAuthDeviceAuthorizationResponse::expires_in() const
   // as an immediate expiry to a poller
   const auto value{
       oauth_json_seconds_member(*this->data_, "expires_in"sv, HASH_EXPIRES_IN)};
-  return (value.has_value() && value.value() > std::chrono::seconds{0})
-             ? value
-             : std::nullopt;
+  const auto positive{value.has_value() &&
+                      value.value() > std::chrono::seconds{0}};
+  return positive ? value : std::nullopt;
 }
 
 auto OAuthDeviceAuthorizationResponse::interval() const
@@ -133,9 +136,9 @@ auto OAuthDeviceAuthorizationResponse::interval() const
   // driving overly aggressive polling
   const auto value{
       oauth_json_seconds_member(*this->data_, "interval"sv, HASH_INTERVAL)};
-  return (value.has_value() && value.value() > std::chrono::seconds{0})
-             ? value.value()
-             : DEFAULT_INTERVAL;
+  const auto positive{value.has_value() &&
+                      value.value() > std::chrono::seconds{0}};
+  return positive ? value.value() : DEFAULT_INTERVAL;
 }
 
 auto OAuthDeviceAuthorizationResponse::data() const -> const JSON & {
@@ -147,7 +150,8 @@ OAuthDevicePoller::OAuthDevicePoller(
     const std::chrono::steady_clock::time_point start) noexcept
     : interval_{interval > std::chrono::seconds{0} ? interval
                                                    : DEFAULT_INTERVAL},
-      lifetime_{lifetime}, start_{start} {}
+      lifetime_{lifetime}, start_{start} {
+}
 
 auto OAuthDevicePoller::interval() const noexcept -> std::chrono::seconds {
   return this->interval_;
@@ -242,22 +246,21 @@ auto oauth_make_device_authorization_response(
   return response;
 }
 
-auto oauth_device_user_code(const RandomGenerator &generator)
-    -> std::array<char, 8> {
+auto oauth_device_user_code(const RandomSource &source) -> std::array<char, 8> {
   std::array<char, 8> result{};
   const auto alphabet{static_cast<std::uint8_t>(USER_CODE_ALPHABET.size())};
   // Reject bytes in the biased tail so each character is drawn uniformly from
   // the alphabet, preserving the RFC 8628 Section 6.1 entropy of the code
   const auto limit{static_cast<std::uint8_t>(256U / alphabet * alphabet)};
   std::size_t filled{0};
-  // The draws are bounded because the generator is the caller's, and one that
+  // The draws are bounded because the source is the caller's, and one that
   // only ever lands in the tail the loop rejects would otherwise never let go.
   // A code is reported missing rather than filled from the biased tail, as the
   // whole point of the rejection is the entropy the format asks for
   for (std::size_t attempt{0}; attempt < 64 && filled < result.size();
        ++attempt) {
     std::array<std::uint8_t, 8> entropy{};
-    random_bytes(entropy, generator);
+    random_bytes(entropy, source);
     for (const auto byte : entropy) {
       if (byte >= limit) {
         continue;

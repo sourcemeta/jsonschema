@@ -1,7 +1,9 @@
 class ItemsImplicit final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  ItemsImplicit() : SchemaTransformRule{"items_implicit"} {};
+
+  ItemsImplicit() : SchemaTransformRule{"items_implicit"} {
+  }
 
   [[nodiscard]] auto condition(
       const sourcemeta::core::JSON &schema, const sourcemeta::core::JSON &root,

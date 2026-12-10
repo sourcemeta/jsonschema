@@ -175,7 +175,8 @@ inline auto delimiter_lengths_match(const Delimiter &opener,
 // extensions
 class InlineParser {
 public:
-  explicit InlineParser(Document &document) : document_{document} {}
+  explicit InlineParser(Document &document) : document_{document} {
+  }
 
   auto parse(const std::uint32_t parent) -> void {
     this->parent_ = parent;
@@ -1029,7 +1030,7 @@ private:
       // A definition writes its label on a line of its own, so a label that
       // runs over a line ending names none of them, and one that holds nothing
       // names nothing at all
-      if (!label.empty() && label.find('\n') == std::string_view::npos) {
+      if (!label.empty() && !label.contains('\n')) {
         this->position_ = initial_position;
         const auto reference{
             this->document_.create(NodeType::FootnoteReference)};

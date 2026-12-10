@@ -5,25 +5,24 @@
 #include <sourcemeta/core/text_export.h>
 #endif
 
-// NOLINTBEGIN(misc-include-cleaner)
 #include <sourcemeta/core/text_static_string.h>
-// NOLINTEND(misc-include-cleaner)
 
 #include <algorithm>   // std::max
 #include <array>       // std::array
 #include <charconv>    // std::to_chars
-#include <concepts>    // std::same_as, std::integral
+#include <concepts>    // std::same_as, std::integral, std::predicate
 #include <cstddef>     // std::size_t
-#include <cstdint>     // std::int8_t, std::uint64_t
+#include <cstdint>     // std::int8_t, std::uint64_t, std::uint8_t, std::int64_t
 #include <filesystem>  // std::filesystem::path
 #include <ios>         // std::streamsize
 #include <limits>      // std::numeric_limits
 #include <optional>    // std::optional
 #include <ostream>     // std::ostream
 #include <span>        // std::span
-#include <string>      // std::string
+#include <string>      // std::string, std::basic_string
 #include <string_view> // std::string_view
-#include <type_traits> // std::is_nothrow_copy_constructible_v, std::is_nothrow_invocable_r_v, std::remove_cv_t
+#include <type_traits> // std::is_nothrow_copy_constructible_v,
+                       // std::is_nothrow_invocable_r_v, std::remove_cv_t
 #include <utility>     // std::pair
 #include <vector>      // std::vector
 

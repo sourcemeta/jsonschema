@@ -1,3 +1,8 @@
+#include <sourcemeta/blaze/compiler.h>
+#include <sourcemeta/blaze/convert.h>
+#include <sourcemeta/blaze/editor.h>
+#include <sourcemeta/blaze/evaluator.h>
+#include <sourcemeta/blaze/output.h>
 #include <sourcemeta/core/http.h>
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/json.h>
@@ -5,11 +10,14 @@
 #include <sourcemeta/core/jsonschema.h>
 #include <sourcemeta/core/options.h>
 
-#include <sourcemeta/blaze/compiler.h>
-#include <sourcemeta/blaze/convert.h>
-#include <sourcemeta/blaze/editor.h>
-#include <sourcemeta/blaze/evaluator.h>
-#include <sourcemeta/blaze/output.h>
+#include "command.h"
+#include "configuration.h"
+#include "error.h"
+#include "input.h"
+#include "logger.h"
+#include "print.h"
+#include "resolver.h"
+#include "utils.h"
 
 #include <algorithm>   // std::ranges::all_of
 #include <array>       // std::array
@@ -31,15 +39,6 @@
 #include <string>      // std::string, std::stoull
 #include <string_view> // std::string_view
 #include <utility>     // std::move, std::pair
-
-#include "command.h"
-#include "configuration.h"
-#include "error.h"
-#include "input.h"
-#include "logger.h"
-#include "print.h"
-#include "resolver.h"
-#include "utils.h"
 
 namespace {
 

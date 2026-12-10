@@ -7,6 +7,7 @@
 #include "crypto_der.h"
 #include "crypto_helpers.h"
 
+#include <array>       // std::array
 #include <cstddef>     // std::size_t
 #include <cstdint>     // std::uint8_t
 #include <optional>    // std::optional, std::nullopt
@@ -49,8 +50,6 @@ inline auto pem_to_der(const std::string_view pem)
 
 enum class PKCS8KeyKind : std::uint8_t { RSA, EllipticCurve, Edwards };
 
-// The parsed shape of an RFC 5958 PrivateKeyInfo, where `key` views the
-// algorithm specific privateKey octets that each backend parses further
 // The components of a PKCS#1 RSAPrivateKey, as views into the key they were
 // read from. Handing these back is what keeps whatever consumes the key from
 // walking the same structure a second time, where a second walk can only
@@ -60,12 +59,15 @@ struct RSAPrivateKeyParts {
   std::string_view modulus{};
   std::string_view public_exponent{};
   std::string_view private_exponent{};
-  // Where the components of the two-prime form begin, which the gate below
-  // does not look at because what is required of them is left to whatever
-  // consumes the key
-  std::string_view rest{};
+  std::string_view prime1{};
+  std::string_view prime2{};
+  std::string_view exponent1{};
+  std::string_view exponent2{};
+  std::string_view coefficient{};
 };
 
+// The parsed shape of an RFC 5958 PrivateKeyInfo, where `key` views the
+// algorithm specific privateKey octets that each backend parses further
 struct PKCS8Key {
   PKCS8KeyKind kind;
   EllipticCurve curve;
@@ -80,15 +82,59 @@ struct PKCS8Key {
 };
 
 // Whether a PKCS#1 RSAPrivateKey carries usable components (RFC 8017 Appendix
-// A.1.2). The modulus and both exponents are decoded as canonical non-negative
-// DER INTEGERs, so a negative or non-canonically encoded one cannot be silently
-// reinterpreted as a different positive number and signed with, and the public
-// exponent is range-checked per RFC 8017 Section 3.1. The version is required
-// to be present as an INTEGER but its value is left to the backends, which
-// differ on whether they accept the multi-prime form. Checked here rather than
-// in each backend, since only the reference one reads these components itself
-// and the rest hand the blob straight to a platform that does not apply the
-// rule
+// A.1.2). Every component is decoded as a canonical non-negative DER INTEGER,
+// so a negative or non-canonically encoded one cannot be silently reinterpreted
+// as a different positive number and signed with, and the public exponent is
+// range-checked per RFC 8017 Section 3.1. The version has to be canonical too,
+// though which of the two forms it names is left to the backends, which differ
+// on whether they accept the multi-prime one. Checked here rather than in each
+// backend, because a platform one hands the blob straight to a system that
+// applies a rule of its own, and those rules disagree over what a component
+// that names no magnitude means: one turns the key away, another takes it and
+// then refuses to sign with it
+// RFC 8017 Appendix A.1.2 writes the further primes of a multi-prime key as a
+// SEQUENCE of at least one entry, each a SEQUENCE of three magnitudes, and the
+// key ends there
+inline auto other_prime_infos_readable(const std::string_view key) -> bool {
+  const auto sequence{der_read(key)};
+  if (!sequence.has_value() || sequence->tag != 0x30 ||
+      !sequence->rest.empty() || sequence->content.empty()) {
+    return false;
+  }
+
+  auto rest{sequence->content};
+  while (!rest.empty()) {
+    const auto info{der_read(rest)};
+    if (!info.has_value() || info->tag != 0x30) {
+      return false;
+    }
+
+    auto fields{info->content};
+    for (std::size_t index{0}; index < 3; index++) {
+      const auto element{der_read(fields)};
+      if (!element.has_value() || element->tag != 0x02) {
+        return false;
+      }
+
+      const auto magnitude{der_unsigned_integer(element->content)};
+      if (!magnitude.has_value() || magnitude->empty() ||
+          magnitude->size() > MAXIMUM_KEY_BYTES) {
+        return false;
+      }
+
+      fields = element->rest;
+    }
+
+    if (!fields.empty()) {
+      return false;
+    }
+
+    rest = info->rest;
+  }
+
+  return true;
+}
+
 inline auto read_rsa_private_key(const std::string_view key)
     -> std::optional<RSAPrivateKeyParts> {
   // A canonical RSAPrivateKey is exactly one SEQUENCE, so bytes trailing it
@@ -100,8 +146,11 @@ inline auto read_rsa_private_key(const std::string_view key)
     return std::nullopt;
   }
 
+  // X.690 Section 8.3.2 writes an INTEGER in as few octets as it takes, so a
+  // version padded out to more of them names neither form
   const auto version{der_read(sequence->content)};
-  if (!version.has_value() || version->tag != 0x02) {
+  if (!version.has_value() || version->tag != 0x02 ||
+      !der_unsigned_integer(version->content).has_value()) {
     return std::nullopt;
   }
 
@@ -135,11 +184,53 @@ inline auto read_rsa_private_key(const std::string_view key)
     return std::nullopt;
   }
 
+  // Both forms carry these five after the private exponent, so a document
+  // missing one, or naming one by something other than a magnitude, is read no
+  // further. The two-prime form is the only one whose private operation can be
+  // taken through them, and the multi-prime form needs the further primes that
+  // follow, but either way they are part of the key and have to say what they
+  // are before it carries them
+  std::array<std::string_view, 5> components{};
+  auto rest{private_exponent->rest};
+  for (auto &component : components) {
+    const auto element{der_read(rest)};
+    if (!element.has_value() || element->tag != 0x02) {
+      return std::nullopt;
+    }
+
+    const auto magnitude{der_unsigned_integer(element->content)};
+    if (!magnitude.has_value() || magnitude->empty() ||
+        magnitude->size() > MAXIMUM_KEY_BYTES) {
+      return std::nullopt;
+    }
+
+    component = magnitude.value();
+    rest = element->rest;
+  }
+
+  // RFC 8017 Appendix A.1.2 has the version be zero, or one where the further
+  // primes are present, so no other number names a key, and the further primes
+  // are omitted by the first and carried by the second. That makes the octets
+  // after the five components something the version has already promised, and a
+  // document that breaks the promise is one the platforms read differently
+  const auto two_prime{version->content.size() == 1 &&
+                       version->content.front() == '\x00'};
+  const auto multi_prime{version->content.size() == 1 &&
+                         version->content.front() == '\x01'};
+  if (two_prime ? !rest.empty()
+                : !multi_prime || !other_prime_infos_readable(rest)) {
+    return std::nullopt;
+  }
+
   return RSAPrivateKeyParts{.version = version->content,
                             .modulus = modulus_value.value(),
                             .public_exponent = public_exponent_value.value(),
                             .private_exponent = private_exponent_value.value(),
-                            .rest = private_exponent->rest};
+                            .prime1 = components[0],
+                            .prime2 = components[1],
+                            .exponent1 = components[2],
+                            .exponent2 = components[3],
+                            .coefficient = components[4]};
 }
 
 // Whether a SEC 1 ECPrivateKey carries a usable private scalar, which RFC 5915

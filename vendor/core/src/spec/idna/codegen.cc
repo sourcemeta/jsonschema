@@ -1,14 +1,14 @@
 #include <sourcemeta/core/idna_ucd.h>
-
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/numeric.h>
 #include <sourcemeta/core/options.h>
 #include <sourcemeta/core/text.h>
 
-#include <algorithm> // std::sort
-#include <cstddef>   // std::size_t, std::ptrdiff_t
-#include <cstdint> // std::uint8_t, std::uint16_t, std::uint32_t, std::uint64_t
-#include <cstdlib> // EXIT_FAILURE, EXIT_SUCCESS
+#include <algorithm>     // std::ranges::sort
+#include <cstddef>       // std::size_t, std::ptrdiff_t
+#include <cstdint>       // std::uint8_t, std::uint16_t, std::uint32_t,
+                         // std::uint64_t
+#include <cstdlib>       // EXIT_FAILURE, EXIT_SUCCESS
 #include <exception>     // std::exception
 #include <filesystem>    // std::filesystem::path
 #include <iostream>      // std::cerr
@@ -16,7 +16,7 @@
 #include <ranges>        // std::views::transform
 #include <span>          // std::span
 #include <stdexcept>     // std::runtime_error
-#include <string>        // std::string
+#include <string>        // std::string, std::u32string
 #include <string_view>   // std::string_view
 #include <unordered_map> // std::unordered_map
 #include <vector>        // std::vector
@@ -42,7 +42,7 @@ struct TwoStageTable {
 auto property_from_token(const std::string_view token)
     -> sourcemeta::core::IDNAProperty {
 #define SOURCEMETA_CORE_IDNA_PROPERTY_CASE(name, alias)                        \
-  if (token == alias) {                                                        \
+  if (token == (alias)) {                                                      \
     return sourcemeta::core::IDNAProperty::name;                               \
   }
   SOURCEMETA_CORE_IDNA_PROPERTY_LIST(SOURCEMETA_CORE_IDNA_PROPERTY_CASE)
@@ -203,7 +203,7 @@ struct MappingTable {
 auto mapping_status_from_token(const std::string_view token)
     -> sourcemeta::core::IDNAMappingStatus {
 #define SOURCEMETA_CORE_IDNA_MAPPING_CASE(name, alias)                         \
-  if (token == alias) {                                                        \
+  if (token == (alias)) {                                                      \
     return sourcemeta::core::IDNAMappingStatus::name;                          \
   }
   SOURCEMETA_CORE_IDNA_MAPPING_STATUS_LIST(SOURCEMETA_CORE_IDNA_MAPPING_CASE)

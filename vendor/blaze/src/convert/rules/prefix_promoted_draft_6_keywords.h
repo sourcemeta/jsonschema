@@ -1,7 +1,8 @@
 class PrefixPromotedDraft6Keywords final : public SchemaTransformRule {
 public:
   PrefixPromotedDraft6Keywords()
-      : SchemaTransformRule{"prefix_promoted_draft_6_keywords"} {};
+      : SchemaTransformRule{"prefix_promoted_draft_6_keywords"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

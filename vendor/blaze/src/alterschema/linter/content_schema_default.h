@@ -6,11 +6,13 @@ private:
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   ContentSchemaDefault()
       : SchemaTransformRule{
             "content_schema_default",
             "Setting the `contentSchema` keyword to the true schema "
-            "does not add any further constraint"} {};
+            "does not add any further constraint"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

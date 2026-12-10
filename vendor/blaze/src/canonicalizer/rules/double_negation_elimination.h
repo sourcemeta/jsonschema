@@ -1,8 +1,10 @@
 class DoubleNegationElimination final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   DoubleNegationElimination()
-      : SchemaTransformRule{"double_negation_elimination"} {};
+      : SchemaTransformRule{"double_negation_elimination"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

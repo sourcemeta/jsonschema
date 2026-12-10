@@ -1,5 +1,4 @@
 #include <sourcemeta/blaze/test.h>
-
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/uri.h>
 #include <sourcemeta/core/yaml.h>

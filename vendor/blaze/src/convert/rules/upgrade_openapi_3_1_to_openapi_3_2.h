@@ -1,7 +1,8 @@
 class UpgradeOpenAPI31ToOpenAPI32 final : public SchemaTransformRule {
 public:
   UpgradeOpenAPI31ToOpenAPI32()
-      : SchemaTransformRule{"upgrade_openapi_3_1_to_openapi_3_2"} {};
+      : SchemaTransformRule{"upgrade_openapi_3_1_to_openapi_3_2"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

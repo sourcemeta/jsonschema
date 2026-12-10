@@ -6,10 +6,12 @@ private:
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   ThenEmpty()
       : SchemaTransformRule{"then_empty",
                             "Setting the `then` keyword to the empty schema "
-                            "does not add any further constraint"} {};
+                            "does not add any further constraint"} {
+  }
 
   [[nodiscard]] auto
   condition(const JSON &schema, const JSON &,

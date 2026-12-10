@@ -2,10 +2,12 @@ class DuplicateExamples final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::false_type;
+
   DuplicateExamples()
       : SchemaTransformRule{
             "duplicate_examples",
-            "Setting duplicate values in `examples` is redundant"} {};
+            "Setting duplicate values in `examples` is redundant"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

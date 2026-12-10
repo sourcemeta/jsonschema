@@ -6,10 +6,12 @@ private:
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   ThenWithoutIf()
       : SchemaTransformRule{"then_without_if",
                             "The `then` keyword is meaningless "
-                            "without the presence of the `if` keyword"} {};
+                            "without the presence of the `if` keyword"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

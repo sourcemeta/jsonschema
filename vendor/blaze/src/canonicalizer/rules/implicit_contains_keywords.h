@@ -1,8 +1,10 @@
 class ImplicitContainsKeywords final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   ImplicitContainsKeywords()
-      : SchemaTransformRule{"implicit_contains_keywords"} {};
+      : SchemaTransformRule{"implicit_contains_keywords"} {
+  }
 
   [[nodiscard]] auto condition(
       const sourcemeta::core::JSON &schema, const sourcemeta::core::JSON &root,

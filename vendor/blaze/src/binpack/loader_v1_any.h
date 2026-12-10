@@ -2,7 +2,6 @@
 #define SOURCEMETA_BLAZE_BINPACK_LOADER_V1_ANY_H_
 
 #include <sourcemeta/blaze/binpack.h>
-
 #include <sourcemeta/core/json.h>
 
 #include <cassert> // assert
@@ -15,7 +14,7 @@ namespace sourcemeta::blaze::v1 {
 // they keep their casing rather than following the C++ naming convention
 // NOLINTBEGIN(readability-identifier-naming)
 
-auto BYTE_CHOICE_INDEX(const sourcemeta::core::JSON &options)
+inline auto BYTE_CHOICE_INDEX(const sourcemeta::core::JSON &options)
     -> BinPackEncoding {
   assert(options.defines("choices"));
   const auto &choices{options.at("choices")};
@@ -25,7 +24,7 @@ auto BYTE_CHOICE_INDEX(const sourcemeta::core::JSON &options)
   return sourcemeta::blaze::BYTE_CHOICE_INDEX{.choices = std::move(elements)};
 }
 
-auto LARGE_CHOICE_INDEX(const sourcemeta::core::JSON &options)
+inline auto LARGE_CHOICE_INDEX(const sourcemeta::core::JSON &options)
     -> BinPackEncoding {
   assert(options.defines("choices"));
   const auto &choices{options.at("choices")};
@@ -35,7 +34,7 @@ auto LARGE_CHOICE_INDEX(const sourcemeta::core::JSON &options)
   return sourcemeta::blaze::LARGE_CHOICE_INDEX{.choices = std::move(elements)};
 }
 
-auto TOP_LEVEL_BYTE_CHOICE_INDEX(const sourcemeta::core::JSON &options)
+inline auto TOP_LEVEL_BYTE_CHOICE_INDEX(const sourcemeta::core::JSON &options)
     -> BinPackEncoding {
   assert(options.defines("choices"));
   const auto &choices{options.at("choices")};
@@ -46,12 +45,13 @@ auto TOP_LEVEL_BYTE_CHOICE_INDEX(const sourcemeta::core::JSON &options)
       .choices = std::move(elements)};
 }
 
-auto CONST_NONE(const sourcemeta::core::JSON &options) -> BinPackEncoding {
+inline auto CONST_NONE(const sourcemeta::core::JSON &options)
+    -> BinPackEncoding {
   assert(options.defines("value"));
   return sourcemeta::blaze::CONST_NONE{.value = options.at("value")};
 }
 
-auto ANY_PACKED_TYPE_TAG_BYTE_PREFIX(
+inline auto ANY_PACKED_TYPE_TAG_BYTE_PREFIX(
     [[maybe_unused]] const sourcemeta::core::JSON &options) -> BinPackEncoding {
   return sourcemeta::blaze::ANY_PACKED_TYPE_TAG_BYTE_PREFIX{};
 }

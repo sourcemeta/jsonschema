@@ -2,11 +2,13 @@ class ConstInEnum final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   ConstInEnum()
       : SchemaTransformRule{
             "const_in_enum",
             "If the `const` and `enum` keyword overlap, then `enum` is "
-            "redundant and can be removed"} {};
+            "redundant and can be removed"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

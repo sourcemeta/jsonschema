@@ -1,7 +1,9 @@
 class DraftRefSiblings final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  DraftRefSiblings() : SchemaTransformRule{"draft_ref_siblings"} {}
+
+  DraftRefSiblings() : SchemaTransformRule{"draft_ref_siblings"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

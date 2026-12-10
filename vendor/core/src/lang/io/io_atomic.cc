@@ -1,18 +1,19 @@
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/io_atomic.h>
 
-#include <cassert>    // assert
-#include <cerrno>     // EACCES, errno
-#include <cstddef>    // std::size_t
-#include <cstdint>    // std::uint64_t
-#include <filesystem> // std::filesystem
-#include <fstream>    // std::ofstream
-#include <ios>        // std::ios::binary, std::ios::trunc
-#include <ostream>    // std::ostream
-#include <random> // std::random_device, std::mt19937_64, std::uniform_int_distribution
+#include <cassert>      // assert
+#include <cerrno>       // EACCES, errno
+#include <cstddef>      // std::size_t, std::byte
+#include <cstdint>      // std::uint64_t
+#include <filesystem>   // std::filesystem
+#include <fstream>      // std::ofstream
+#include <ios>          // std::ios::binary, std::ios::trunc
+#include <ostream>      // std::ostream
+#include <random>       // std::random_device, std::mt19937_64,
+                        // std::uniform_int_distribution
 #include <string>       // std::string
 #include <string_view>  // std::string_view
-#include <system_error> // std::error_code, std::generic_category
+#include <system_error> // std::error_code, std::generic_category, std::errc
 
 #if defined(__linux__)
 #include <fcntl.h>       // AT_FDCWD
@@ -93,7 +94,9 @@ public:
   auto operator=(const AtomicFileWriter &) -> AtomicFileWriter & = delete;
   auto operator=(AtomicFileWriter &&) -> AtomicFileWriter & = delete;
 
-  [[nodiscard]] auto stream() -> std::ostream & { return this->stream_; }
+  [[nodiscard]] auto stream() -> std::ostream & {
+    return this->stream_;
+  }
 
   auto commit() -> void {
     assert(!this->committed_);

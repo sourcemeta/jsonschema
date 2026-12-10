@@ -247,8 +247,7 @@ inline auto openapi_check_parameter(const JSON &value, const Pointer &base,
     // as `x{y` there and the correspondence below would then ask for the very
     // name this turns down
     if (walk.version >= OpenAPIVersion::OPENAPI_3_2 &&
-        (parameter_name.find('{') != JSON::StringView::npos ||
-         parameter_name.find('}') != JSON::StringView::npos)) {
+        (parameter_name.contains('{') || parameter_name.contains('}'))) {
       throw OpenAPIError{"A path Parameter Object name must not hold braces",
                          openapi_child(base, "name"sv)};
     }

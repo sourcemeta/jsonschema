@@ -28,7 +28,8 @@ class SOURCEMETA_BLAZE_CONVERT_EXPORT ConvertUnsupportedDialectError
 public:
   ConvertUnsupportedDialectError(const std::string_view identifier,
                                  sourcemeta::core::Pointer location)
-      : identifier_{identifier}, location_{std::move(location)} {}
+      : identifier_{identifier}, location_{std::move(location)} {
+  }
 
   [[nodiscard]] auto what() const noexcept -> const char * override {
     return "The conversion does not support this dialect";
@@ -55,7 +56,8 @@ class SOURCEMETA_BLAZE_CONVERT_EXPORT ConvertUnsupportedMetaschemaError
 public:
   ConvertUnsupportedMetaschemaError(const std::string_view identifier,
                                     sourcemeta::core::Pointer location)
-      : identifier_{identifier}, location_{std::move(location)} {}
+      : identifier_{identifier}, location_{std::move(location)} {
+  }
 
   [[nodiscard]] auto what() const noexcept -> const char * override {
     return "The conversion does not support meta-schemas";
@@ -82,7 +84,8 @@ class SOURCEMETA_BLAZE_CONVERT_EXPORT ConvertInvalidReferenceError
 public:
   ConvertInvalidReferenceError(const std::string_view identifier,
                                sourcemeta::core::Pointer location)
-      : identifier_{identifier}, location_{std::move(location)} {}
+      : identifier_{identifier}, location_{std::move(location)} {
+  }
 
   [[nodiscard]] auto what() const noexcept -> const char * override {
     return "The reference does not point to a schema";
@@ -109,7 +112,8 @@ class SOURCEMETA_BLAZE_CONVERT_EXPORT ConvertBrokenReferenceError
 public:
   ConvertBrokenReferenceError(const std::string_view identifier,
                               sourcemeta::core::Pointer location)
-      : identifier_{identifier}, location_{std::move(location)} {}
+      : identifier_{identifier}, location_{std::move(location)} {
+  }
 
   [[nodiscard]] auto what() const noexcept -> const char * override {
     return "The reference broke after transformation";

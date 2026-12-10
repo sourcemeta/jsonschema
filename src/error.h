@@ -18,6 +18,8 @@
 #include <sourcemeta/core/options.h>
 #include <sourcemeta/core/yaml.h>
 
+#include "exit_code.h"
+
 #include <chrono>           // std::chrono::milliseconds
 #include <concepts>         // std::same_as, std::convertible_to
 #include <cstddef>          // std::size_t
@@ -35,8 +37,6 @@
 #include <utility>          // std::forward, std::move
 #include <vector>           // std::vector
 
-#include "exit_code.h"
-
 namespace sourcemeta::jsonschema {
 
 // An error raised while reading a file other than the one a command is
@@ -50,7 +50,8 @@ public:
   explicit ForeignFileError(const std::exception_ptr &error)
       : sourcemeta::core::Error{sourcemeta::core::StaticString{
             "An error occurred while reading another file"}},
-        error_{error} {}
+        error_{error} {
+  }
 
   [[nodiscard]] auto error() const noexcept -> const std::exception_ptr & {
     return this->error_;
@@ -65,7 +66,8 @@ public:
   template <typename... Args>
   PositionError(const std::uint64_t line, const std::uint64_t column,
                 Args &&...args)
-      : T{std::forward<Args>(args)...}, line_{line}, column_{column} {}
+      : T{std::forward<Args>(args)...}, line_{line}, column_{column} {
+  }
 
   [[nodiscard]] auto line() const noexcept -> std::uint64_t {
     return this->line_;
@@ -87,7 +89,8 @@ private:
 template <typename T> class EntryError : public T {
 public:
   EntryError(const std::size_t entry, T error)
-      : T{std::move(error)}, entry_{entry} {}
+      : T{std::move(error)}, entry_{entry} {
+  }
 
   [[nodiscard]] auto entry() const noexcept -> std::size_t {
     return this->entry_;
@@ -104,7 +107,8 @@ private:
 template <typename T> class URLError : public T {
 public:
   URLError(std::string url, T error)
-      : T{std::move(error)}, url_{std::move(url)} {}
+      : T{std::move(error)}, url_{std::move(url)} {
+  }
 
   [[nodiscard]] auto url() const noexcept -> std::string_view {
     return this->url_;
@@ -122,7 +126,8 @@ public:
                                 sourcemeta::core::Pointer other)
       : sourcemeta::core::Error{"Conflicting schemas for the same identifier"},
         identifier_{std::move(identifier)}, location_{std::move(location)},
-        other_path_{std::move(other_path)}, other_{std::move(other)} {}
+        other_path_{std::move(other_path)}, other_{std::move(other)} {
+  }
 
   [[nodiscard]] auto identifier() const noexcept -> const std::string & {
     return this->identifier_;
@@ -159,10 +164,11 @@ class SchemaEmbeddedResourceError : public sourcemeta::core::Error {
 public:
   SchemaEmbeddedResourceError(std::string identifier,
                               sourcemeta::core::Pointer location)
-      : sourcemeta::core::
-            Error{"This identifier is embedded in an imported schema, "
-                  "so only that schema can reach it"},
-        identifier_{std::move(identifier)}, location_{std::move(location)} {}
+      : sourcemeta::core::Error{
+            "This identifier is embedded in an imported schema, "
+            "so only that schema can reach it"},
+        identifier_{std::move(identifier)}, location_{std::move(location)} {
+  }
 
   [[nodiscard]] auto identifier() const noexcept -> const std::string & {
     return this->identifier_;
@@ -184,11 +190,12 @@ class OpenAPIEmbeddedResourceError : public sourcemeta::core::Error {
 public:
   OpenAPIEmbeddedResourceError(std::string identifier,
                                sourcemeta::core::Pointer location)
-      : sourcemeta::core::
-            Error{"This identifier is declared by a Schema Object of "
-                  "an imported OpenAPI description, so only that "
-                  "description can reach it"},
-        identifier_{std::move(identifier)}, location_{std::move(location)} {}
+      : sourcemeta::core::Error{
+            "This identifier is declared by a Schema Object of "
+            "an imported OpenAPI description, so only that "
+            "description can reach it"},
+        identifier_{std::move(identifier)}, location_{std::move(location)} {
+  }
 
   [[nodiscard]] auto identifier() const noexcept -> const std::string & {
     return this->identifier_;
@@ -231,7 +238,8 @@ class PositionalArgumentError : public sourcemeta::core::Error {
 public:
   PositionalArgumentError(const sourcemeta::core::StaticString message,
                           std::string example)
-      : sourcemeta::core::Error{message}, example_{std::move(example)} {}
+      : sourcemeta::core::Error{message}, example_{std::move(example)} {
+  }
 
   [[nodiscard]] auto example() const noexcept -> const std::string & {
     return this->example_;
@@ -247,7 +255,8 @@ public:
       const sourcemeta::core::StaticString message, std::string option,
       std::initializer_list<std::string> values)
       : sourcemeta::core::Error{message}, option_{std::move(option)},
-        values_{values} {}
+        values_{values} {
+  }
 
   [[nodiscard]] auto option() const noexcept -> const std::string & {
     return this->option_;
@@ -266,9 +275,10 @@ private:
 class InvalidDefaultDialectError : public sourcemeta::core::Error {
 public:
   InvalidDefaultDialectError(std::string value)
-      : sourcemeta::core::
-            Error{"The default dialect is not a valid URI reference"},
-        value_{std::move(value)} {}
+      : sourcemeta::core::Error{
+            "The default dialect is not a valid URI reference"},
+        value_{std::move(value)} {
+  }
 
   [[nodiscard]] auto value() const noexcept -> const std::string & {
     return this->value_;
@@ -283,10 +293,11 @@ private:
 class InvalidTestTargetError : public sourcemeta::core::Error {
 public:
   InvalidTestTargetError(std::string value)
-      : sourcemeta::core::
-            Error{"The test document `target` property is not a valid "
-                  "URI"},
-        value_{std::move(value)} {}
+      : sourcemeta::core::Error{
+            "The test document `target` property is not a valid "
+            "URI"},
+        value_{std::move(value)} {
+  }
 
   [[nodiscard]] auto value() const noexcept -> const std::string & {
     return this->value_;
@@ -296,8 +307,7 @@ public:
   // one that carries them is the case worth guiding the user through. Saying
   // nothing beats guessing wrong for every other way of not being a URI
   [[nodiscard]] auto templated() const noexcept -> bool {
-    return this->value_.find('{') != std::string::npos ||
-           this->value_.find('}') != std::string::npos;
+    return this->value_.contains('{') || this->value_.contains('}');
   }
 
 private:
@@ -313,7 +323,8 @@ public:
                            std::string identifier, const bool description,
                            const bool names_document)
       : sourcemeta::core::Error{message}, identifier_{std::move(identifier)},
-        description_{description}, names_document_{names_document} {}
+        description_{description}, names_document_{names_document} {
+  }
 
   [[nodiscard]] auto identifier() const noexcept -> const std::string & {
     return this->identifier_;
@@ -340,11 +351,12 @@ private:
 class NotSchemaError : public sourcemeta::core::Error {
 public:
   NotSchemaError(std::filesystem::path path)
-      : sourcemeta::core::
-            Error{"The schema file you provided does not represent a "
-                  "valid JSON "
-                  "Schema"},
-        path_{std::move(path)} {}
+      : sourcemeta::core::Error{
+            "The schema file you provided does not represent a "
+            "valid JSON "
+            "Schema"},
+        path_{std::move(path)} {
+  }
 
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
     return this->path_;
@@ -358,7 +370,8 @@ class MultiDocumentInputError : public sourcemeta::core::Error {
 public:
   MultiDocumentInputError(const sourcemeta::core::StaticString message,
                           std::filesystem::path path)
-      : sourcemeta::core::Error{message}, path_{std::move(path)} {}
+      : sourcemeta::core::Error{message}, path_{std::move(path)} {
+  }
 
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
     return this->path_;
@@ -372,7 +385,8 @@ class UnsupportedOpenAPIWithoutIdError : public sourcemeta::core::Error {
 public:
   UnsupportedOpenAPIWithoutIdError()
       : sourcemeta::core::Error{"The --without-id option is not supported for "
-                                "OpenAPI descriptions"} {}
+                                "OpenAPI descriptions"} {
+  }
 };
 
 // What a description holds are Schema Objects rather than one schema with
@@ -381,10 +395,11 @@ public:
 class OpenAPIEntryPointError : public sourcemeta::core::Error {
 public:
   OpenAPIEntryPointError(std::string identifier)
-      : sourcemeta::core::
-            Error{"The given entry point URI does not name a Schema "
-                  "Object of the OpenAPI description"},
-        identifier_{std::move(identifier)} {}
+      : sourcemeta::core::Error{
+            "The given entry point URI does not name a Schema "
+            "Object of the OpenAPI description"},
+        identifier_{std::move(identifier)} {
+  }
 
   [[nodiscard]] auto identifier() const noexcept -> const std::string & {
     return this->identifier_;
@@ -402,7 +417,8 @@ public:
   UnsupportedOpenAPIUpgradeError()
       : sourcemeta::core::Error{
             "Upgrading OpenAPI descriptions is not supported "
-            "yet"} {}
+            "yet"} {
+  }
 };
 
 // Generating code for a description means a type for every Schema Object it
@@ -413,7 +429,8 @@ public:
   UnsupportedOpenAPICodegenError()
       : sourcemeta::core::Error{
             "Generating code for OpenAPI descriptions is not "
-            "supported yet"} {}
+            "supported yet"} {
+  }
 };
 
 // What a provider takes is a single schema, and a description holds many and
@@ -426,7 +443,8 @@ public:
   UnsupportedOpenAPILLMError()
       : sourcemeta::core::Error{
             "Sending OpenAPI descriptions to a model is not "
-            "supported yet"} {}
+            "supported yet"} {
+  }
 };
 
 // A boolean schema answers the same way whatever it is handed: `false` can
@@ -436,7 +454,8 @@ public:
 class BooleanSchemaLLMError : public sourcemeta::core::Error {
 public:
   BooleanSchemaLLMError()
-      : sourcemeta::core::Error{"A boolean schema cannot be sent to a model"} {}
+      : sourcemeta::core::Error{"A boolean schema cannot be sent to a model"} {
+  }
 };
 
 class UnsupportedOpenAPIVersionError : public sourcemeta::core::Error {
@@ -444,7 +463,8 @@ public:
   UnsupportedOpenAPIVersionError(std::string value)
       : sourcemeta::core::Error{"This OpenAPI Specification revision is not "
                                 "supported"},
-        value_{std::move(value)} {}
+        value_{std::move(value)} {
+  }
 
   [[nodiscard]] auto value() const noexcept -> const std::string & {
     return this->value_;
@@ -460,7 +480,8 @@ class MissingOptionError : public sourcemeta::core::Error {
 public:
   MissingOptionError(const sourcemeta::core::StaticString message,
                      std::string example)
-      : sourcemeta::core::Error{message}, example_{std::move(example)} {}
+      : sourcemeta::core::Error{message}, example_{std::move(example)} {
+  }
 
   [[nodiscard]] auto example() const noexcept -> const std::string & {
     return this->example_;
@@ -473,32 +494,37 @@ private:
 class OptionConflictError : public sourcemeta::core::Error {
 public:
   OptionConflictError(const sourcemeta::core::StaticString message)
-      : sourcemeta::core::Error{message} {}
+      : sourcemeta::core::Error{message} {
+  }
 };
 
 class StdinError : public sourcemeta::core::Error {
 public:
   explicit StdinError(const sourcemeta::core::StaticString message)
-      : sourcemeta::core::Error{message} {}
+      : sourcemeta::core::Error{message} {
+  }
 };
 
 class NoInputFilesError : public sourcemeta::core::Error {
 public:
-  NoInputFilesError() : sourcemeta::core::Error{"No input files found"} {}
+  NoInputFilesError() : sourcemeta::core::Error{"No input files found"} {
+  }
 };
 
 class InvalidJobsError : public sourcemeta::core::Error {
 public:
   InvalidJobsError()
       : sourcemeta::core::Error{
-            "The --jobs option must be a positive integer"} {}
+            "The --jobs option must be a positive integer"} {
+  }
 };
 
 class InvalidIndentationError : public sourcemeta::core::Error {
 public:
   InvalidIndentationError()
       : sourcemeta::core::Error{
-            "The --indentation option must be a non-negative integer"} {}
+            "The --indentation option must be a non-negative integer"} {
+  }
 };
 
 class InvalidTimeoutError : public sourcemeta::core::Error {
@@ -506,7 +532,8 @@ public:
   InvalidTimeoutError()
       : sourcemeta::core::Error{
             "The --timeout option must be a positive integer "
-            "number of seconds"} {}
+            "number of seconds"} {
+  }
 };
 
 // A parameter that is not shaped like one at all, so what it was meant to say
@@ -516,7 +543,8 @@ class MalformedParameterError : public sourcemeta::core::Error {
 public:
   MalformedParameterError(const sourcemeta::core::StaticString message,
                           std::string value)
-      : sourcemeta::core::Error{message}, value_{std::move(value)} {}
+      : sourcemeta::core::Error{message}, value_{std::move(value)} {
+  }
 
   [[nodiscard]] auto value() const noexcept -> const std::string & {
     return this->value_;
@@ -532,7 +560,8 @@ class InvalidParameterError : public sourcemeta::core::Error {
 public:
   InvalidParameterError(const sourcemeta::core::StaticString message,
                         std::string value)
-      : sourcemeta::core::Error{message}, value_{std::move(value)} {}
+      : sourcemeta::core::Error{message}, value_{std::move(value)} {
+  }
 
   [[nodiscard]] auto value() const noexcept -> const std::string & {
     return this->value_;
@@ -546,7 +575,8 @@ class InvalidLintRuleError : public sourcemeta::core::Error {
 public:
   InvalidLintRuleError(const sourcemeta::core::StaticString message,
                        std::string rule)
-      : sourcemeta::core::Error{message}, rule_{std::move(rule)} {}
+      : sourcemeta::core::Error{message}, rule_{std::move(rule)} {
+  }
 
   [[nodiscard]] auto rule() const noexcept -> const std::string & {
     return this->rule_;
@@ -560,7 +590,8 @@ class DuplicateLintRuleError : public sourcemeta::core::Error {
 public:
   DuplicateLintRuleError(std::string rule)
       : sourcemeta::core::Error{"A lint rule with this name already exists"},
-        rule_{std::move(rule)} {}
+        rule_{std::move(rule)} {
+  }
 
   [[nodiscard]] auto rule() const noexcept -> const std::string & {
     return this->rule_;
@@ -575,7 +606,8 @@ public:
   InvalidIncludeIdentifier(std::string identifier)
       : sourcemeta::core::Error{"The include identifier is not a valid C/C++ "
                                 "identifier"},
-        identifier_{std::move(identifier)} {}
+        identifier_{std::move(identifier)} {
+  }
 
   [[nodiscard]] auto identifier() const noexcept -> const std::string & {
     return this->identifier_;
@@ -590,7 +622,8 @@ public:
   LintAutoFixError(const std::string &message, std::filesystem::path path,
                    sourcemeta::core::Pointer location)
       : std::runtime_error{message}, path_{std::move(path)},
-        location_{std::move(location)} {}
+        location_{std::move(location)} {
+  }
 
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
     return this->path_;
@@ -613,7 +646,8 @@ public:
                                std::string reference)
       : sourcemeta::core::Error{"The reference does not point to a schema"},
         path_{std::move(path)}, location_{std::move(location)},
-        reference_{std::move(reference)} {}
+        reference_{std::move(reference)} {
+  }
 
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
     return this->path_;
@@ -641,7 +675,8 @@ public:
                               std::string reference)
       : sourcemeta::core::Error{"The reference broke after upgrading"},
         path_{std::move(path)}, location_{std::move(location)},
-        reference_{std::move(reference)} {}
+        reference_{std::move(reference)} {
+  }
 
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
     return this->path_;
@@ -670,7 +705,8 @@ public:
       : sourcemeta::core::Error{"Cannot upgrade a schema that is itself a "
                                 "meta-schema"},
         path_{std::move(path)}, location_{std::move(location)},
-        dialect_{std::move(dialect)} {}
+        dialect_{std::move(dialect)} {
+  }
 
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
     return this->path_;
@@ -699,7 +735,8 @@ public:
       : sourcemeta::core::Error{"Cannot upgrade a schema that uses a custom "
                                 "meta-schema"},
         path_{std::move(path)}, location_{std::move(location)},
-        dialect_{std::move(dialect)} {}
+        dialect_{std::move(dialect)} {
+  }
 
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
     return this->path_;
@@ -730,11 +767,12 @@ public:
   CustomMetaschemaLLMError(std::filesystem::path path,
                            sourcemeta::core::Pointer location,
                            std::string dialect)
-      : sourcemeta::core::
-            Error{"Schemas that declare a custom meta-schema cannot be "
-                  "sent to a model"},
+      : sourcemeta::core::Error{
+            "Schemas that declare a custom meta-schema cannot be "
+            "sent to a model"},
         path_{std::move(path)}, location_{std::move(location)},
-        dialect_{std::move(dialect)} {}
+        dialect_{std::move(dialect)} {
+  }
 
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
     return this->path_;
@@ -768,7 +806,8 @@ public:
         schema_location_{std::move(schema_location)},
         conflicting_schema_location_{std::move(conflicting_schema_location)},
         inert_override_location_{std::move(inert_override_location)},
-        path_{std::move(path)} {}
+        path_{std::move(path)} {
+  }
 
   [[nodiscard]] auto facet() const noexcept -> const std::string & {
     return this->facet_;
@@ -810,10 +849,11 @@ class UnsupportedDialectCodegenError : public sourcemeta::core::Error {
 public:
   UnsupportedDialectCodegenError(std::filesystem::path path,
                                  std::string dialect)
-      : sourcemeta::core::
-            Error{"This command requires the schema to declare JSON "
-                  "Schema 2020-12"},
-        path_{std::move(path)}, dialect_{std::move(dialect)} {}
+      : sourcemeta::core::Error{
+            "This command requires the schema to declare JSON "
+            "Schema 2020-12"},
+        path_{std::move(path)}, dialect_{std::move(dialect)} {
+  }
 
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
     return this->path_;
@@ -831,10 +871,11 @@ private:
 class UnsupportedDialectRdfError : public sourcemeta::core::Error {
 public:
   UnsupportedDialectRdfError(std::filesystem::path path, std::string dialect)
-      : sourcemeta::core::
-            Error{"This command requires the schema to declare JSON "
-                  "Schema 2019-09 or newer"},
-        path_{std::move(path)}, dialect_{std::move(dialect)} {}
+      : sourcemeta::core::Error{
+            "This command requires the schema to declare JSON "
+            "Schema 2019-09 or newer"},
+        path_{std::move(path)}, dialect_{std::move(dialect)} {
+  }
 
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
     return this->path_;
@@ -857,7 +898,8 @@ public:
       : sourcemeta::core::Error{"Upgrading schemas from this dialect is not "
                                 "supported yet"},
         path_{std::move(path)}, location_{std::move(location)},
-        dialect_{std::move(dialect)} {}
+        dialect_{std::move(dialect)} {
+  }
 
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
     return this->path_;
@@ -882,7 +924,8 @@ class UnknownCommandError : public sourcemeta::core::Error {
 public:
   UnknownCommandError(std::string command)
       : sourcemeta::core::Error{"Unknown command"},
-        command_{std::move(command)} {}
+        command_{std::move(command)} {
+  }
 
   [[nodiscard]] auto command() const noexcept -> const std::string & {
     return this->command_;
@@ -895,10 +938,11 @@ private:
 class ConfigurationNotFoundError : public sourcemeta::core::Error {
 public:
   ConfigurationNotFoundError(std::filesystem::path path)
-      : sourcemeta::core::
-            Error{"Could not find a jsonschema.json configuration "
-                  "file"},
-        path_{std::move(path)} {}
+      : sourcemeta::core::Error{
+            "Could not find a jsonschema.json configuration "
+            "file"},
+        path_{std::move(path)} {
+  }
 
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
     return this->path_;
@@ -912,7 +956,8 @@ class ConfigurationFileNotFoundError : public sourcemeta::core::Error {
 public:
   ConfigurationFileNotFoundError(std::filesystem::path path)
       : sourcemeta::core::Error{"The given configuration file does not exist"},
-        path_{std::move(path)} {}
+        path_{std::move(path)} {
+  }
 
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
     return this->path_;
@@ -940,7 +985,8 @@ class LockParseError : public sourcemeta::core::Error {
 public:
   LockParseError(std::filesystem::path path)
       : sourcemeta::core::Error{"Lock file is corrupted"},
-        path_{std::move(path)} {}
+        path_{std::move(path)} {
+  }
 
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
     return this->path_;
@@ -953,7 +999,8 @@ private:
 class InstallError : public std::runtime_error {
 public:
   InstallError(const std::string &message, std::string uri)
-      : std::runtime_error{message}, uri_{std::move(uri)} {}
+      : std::runtime_error{message}, uri_{std::move(uri)} {
+  }
 
   [[nodiscard]] auto uri() const noexcept -> const std::string & {
     return this->uri_;
@@ -973,7 +1020,8 @@ public:
                                 "filesystem"},
         configuration_path_{std::move(configuration_path)},
         location_{std::move(location)}, resolve_path_{std::move(resolve_path)},
-        line_{line}, column_{column} {}
+        line_{line}, column_{column} {
+  }
 
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
     return this->configuration_path_;
@@ -1007,8 +1055,8 @@ private:
 
 class Fail : public sourcemeta::core::Error {
 public:
-  Fail(int exit_code)
-      : sourcemeta::core::Error{"Fail"}, exit_code_{exit_code} {}
+  Fail(int exit_code) : sourcemeta::core::Error{"Fail"}, exit_code_{exit_code} {
+  }
 
   [[nodiscard]] auto exit_code() const noexcept -> int {
     return this->exit_code_;
@@ -2502,7 +2550,7 @@ inline auto report_exceptions(const sourcemeta::core::Options &options,
 // happens and nothing is left to re-attribute it
 inline auto try_catch(const sourcemeta::core::Options &options,
                       const std::function<int()> &callback) noexcept -> int {
-  return report_exceptions(options, [&callback]() -> int {
+  return report_exceptions(options, [&callback] -> int {
     try {
       return callback();
     } catch (const ForeignFileError &error) {

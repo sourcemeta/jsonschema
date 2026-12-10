@@ -38,14 +38,16 @@ public:
   /// Construct an error from a message, the request method, and the URL
   HTTPError(const StaticString message, const HTTPMethod method,
             std::string url)
-      : Error{message}, method_{method}, url_{std::move(url)} {}
+      : Error{message}, method_{method}, url_{std::move(url)} {
+  }
 
   /// Construct an error that also carries what the backend reported, which is
   /// the only account of the failure that names the condition the system hit
   HTTPError(const StaticString message, const HTTPMethod method,
             std::string url, std::string detail)
       : Error{message}, method_{method}, url_{std::move(url)},
-        detail_{std::move(detail)} {}
+        detail_{std::move(detail)} {
+  }
 
   /// Get the request method that triggered the failure
   [[nodiscard]] auto method() const noexcept -> HTTPMethod {
@@ -88,7 +90,8 @@ public:
   HTTPTimeoutError(const HTTPMethod method, std::string url,
                    const std::chrono::milliseconds timeout)
       : HTTPError{"The HTTP request timed out", method, std::move(url)},
-        timeout_{timeout} {}
+        timeout_{timeout} {
+  }
 
   /// Get the total timeout that was configured for the request. A backend
   /// does not report which of the configured bounds elapsed, so this is the
@@ -121,7 +124,8 @@ public:
   HTTPStatusError(const HTTPMethod method, std::string url,
                   const HTTPStatus &status)
       : HTTPError{"Unsuccessful HTTP response", method, std::move(url)},
-        code_{status.code}, phrase_{status.phrase}, wire_{status.wire} {}
+        code_{status.code}, phrase_{status.phrase}, wire_{status.wire} {
+  }
 
   /// Get the response status that triggered the failure. The contained
   /// views borrow from this error and stay valid for its lifetime
@@ -140,7 +144,8 @@ private:
 class SOURCEMETA_CORE_HTTP_EXPORT HTTPEntropyError : public Error {
 public:
   HTTPEntropyError() noexcept
-      : Error{"Could not draw a non-zero trace context identifier"} {}
+      : Error{"Could not draw a non-zero trace context identifier"} {
+  }
 };
 
 SOURCEMETA_CORE_ERROR_WARNINGS_POP

@@ -1,5 +1,4 @@
 #include <sourcemeta/blaze/configuration.h>
-
 #include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/json.h>
@@ -19,16 +18,14 @@ auto compute_hash(
     -> sourcemeta::core::JSON::String {
   using HashAlgorithm =
       sourcemeta::blaze::Configuration::Lock::Entry::HashAlgorithm;
-  switch (algorithm) {
-    case HashAlgorithm::SHA256: {
-      std::ostringstream result;
-      sourcemeta::core::sha256(content, result);
-      return result.str();
-    }
-    default:
-      throw sourcemeta::blaze::ConfigurationParseError("Unknown hash algorithm",
-                                                       location);
+  if (algorithm == HashAlgorithm::SHA256) {
+    std::ostringstream result;
+    sourcemeta::core::sha256(content, result);
+    return result.str();
   }
+
+  throw sourcemeta::blaze::ConfigurationParseError("Unknown hash algorithm",
+                                                   location);
 }
 
 auto hash_algorithm_to_string(
@@ -38,13 +35,12 @@ auto hash_algorithm_to_string(
     -> sourcemeta::core::JSON::String {
   using HashAlgorithm =
       sourcemeta::blaze::Configuration::Lock::Entry::HashAlgorithm;
-  switch (algorithm) {
-    case HashAlgorithm::SHA256:
-      return "sha256";
-    default:
-      throw sourcemeta::blaze::ConfigurationParseError("Unknown hash algorithm",
-                                                       location);
+  if (algorithm == HashAlgorithm::SHA256) {
+    return "sha256";
   }
+
+  throw sourcemeta::blaze::ConfigurationParseError("Unknown hash algorithm",
+                                                   location);
 }
 
 auto string_to_hash_algorithm(const sourcemeta::core::JSON::String &value,

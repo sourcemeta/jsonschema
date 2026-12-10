@@ -23,7 +23,8 @@ SOURCEMETA_CORE_ERROR_WARNINGS_PUSH
 class SOURCEMETA_CORE_JSONSCHEMA_EXPORT SchemaError : public Error {
 public:
   /// Create a general schema error
-  SchemaError(const StaticString message) noexcept : Error{message} {}
+  SchemaError(const StaticString message) noexcept : Error{message} {
+  }
 
 private:
 };
@@ -35,7 +36,8 @@ public:
   /// Create a schema resolution error
   SchemaResolutionError(const StaticString message,
                         const std::string_view identifier)
-      : Error{message}, identifier_{identifier} {}
+      : Error{message}, identifier_{identifier} {
+  }
 
   /// Create a schema resolution error that a reference of a document led to,
   /// naming where that reference sits and the part of it that the identifier
@@ -48,7 +50,8 @@ public:
         schema_location_{std::move(schema_location)},
         fragment_{fragment.has_value()
                       ? std::optional<std::string>{fragment.value()}
-                      : std::nullopt} {}
+                      : std::nullopt} {
+  }
 
   /// The identifier that could not be resolved
   [[nodiscard]] auto identifier() const noexcept -> std::string_view {
@@ -93,7 +96,8 @@ public:
   SchemaRelativeMetaschemaResolutionError(const std::string_view identifier)
       : SchemaResolutionError{"Relative meta-schema URIs are not valid "
                               "according to the JSON Schema specification",
-                              identifier} {}
+                              identifier} {
+  }
 };
 
 /// @ingroup jsonschema
@@ -102,7 +106,8 @@ class SOURCEMETA_CORE_JSONSCHEMA_EXPORT SchemaVocabularyError : public Error {
 public:
   /// Create a vocabulary error
   SchemaVocabularyError(const StaticString message, const std::string_view uri)
-      : Error{message}, uri_{uri} {}
+      : Error{message}, uri_{uri} {
+  }
 
   /// The vocabulary that caused the error
   [[nodiscard]] auto uri() const noexcept -> std::string_view {
@@ -122,7 +127,8 @@ public:
                        const std::string_view identifier,
                        sourcemeta::core::Pointer schema_location)
       : Error{message}, identifier_{identifier},
-        schema_location_{std::move(schema_location)} {}
+        schema_location_{std::move(schema_location)} {
+  }
 
   /// The reference that caused the error
   [[nodiscard]] auto identifier() const noexcept -> std::string_view {
@@ -148,7 +154,8 @@ class SOURCEMETA_CORE_JSONSCHEMA_EXPORT SchemaUnknownBaseDialectError
     : public Error {
 public:
   SchemaUnknownBaseDialectError() noexcept
-      : Error{"Could not determine the base dialect of the schema"} {}
+      : Error{"Could not determine the base dialect of the schema"} {
+  }
 };
 
 /// @ingroup jsonschema
@@ -164,7 +171,8 @@ public:
               "identifiers and meta-schema declarations) and therefore many "
               "operations, like bundling, are not possible without undefined "
               "behavior"},
-        identifier_{identifier} {}
+        identifier_{identifier} {
+  }
 
   /// The reference that caused the error
   [[nodiscard]] auto identifier() const noexcept -> std::string_view {
@@ -191,7 +199,8 @@ public:
       : Error{"The dialect that this schema declares does not define the "
               "keyword that declares it"},
         keyword_{keyword}, dialect_{dialect},
-        schema_location_{std::move(schema_location)} {}
+        schema_location_{std::move(schema_location)} {
+  }
 
   /// The keyword that names the dialect
   [[nodiscard]] auto keyword() const noexcept -> std::string_view {
@@ -223,7 +232,8 @@ public:
   /// Create a keyword error
   SchemaKeywordError(const StaticString message, const std::string_view keyword,
                      const std::string_view value)
-      : Error{message}, keyword_{keyword}, value_{value} {}
+      : Error{message}, keyword_{keyword}, value_{value} {
+  }
 
   /// The value that caused the error
   [[nodiscard]] auto value() const noexcept -> std::string_view {
@@ -248,7 +258,8 @@ public:
   /// Create a container error
   SchemaContainerError(const StaticString message,
                        sourcemeta::core::Pointer location)
-      : Error{message}, location_{std::move(location)} {}
+      : Error{message}, location_{std::move(location)} {
+  }
 
   /// Where the container is, as a pointer from the root of the document that
   /// was being bundled
@@ -268,7 +279,8 @@ public:
   /// Create a framing error
   SchemaFrameError(const StaticString message,
                    const std::string_view identifier)
-      : Error{message}, identifier_{identifier} {}
+      : Error{message}, identifier_{identifier} {
+  }
 
   /// The identifier of the schema that caused the error
   [[nodiscard]] auto identifier() const noexcept -> std::string_view {
@@ -287,7 +299,8 @@ public:
   /// Create a framing limit error
   SchemaFrameLimitError(const std::uint64_t limit) noexcept
       : Error{"The schema exceeds the maximum number of frame locations"},
-        limit_{limit} {}
+        limit_{limit} {
+  }
 
   /// The maximum number of locations that framing was allowed to register
   [[nodiscard]] auto limit() const noexcept -> std::uint64_t {
@@ -308,7 +321,8 @@ public:
                              sourcemeta::core::Pointer location,
                              sourcemeta::core::Pointer other)
       : Error{"Schema anchor already exists"}, identifier_{identifier},
-        location_(std::move(location)), other_(std::move(other)) {}
+        location_(std::move(location)), other_(std::move(other)) {
+  }
 
   /// The anchor that collided
   [[nodiscard]] auto identifier() const noexcept -> std::string_view {

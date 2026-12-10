@@ -1,8 +1,10 @@
 class DuplicateDisallowEntries final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   DuplicateDisallowEntries()
-      : SchemaTransformRule{"duplicate_disallow_entries"} {};
+      : SchemaTransformRule{"duplicate_disallow_entries"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

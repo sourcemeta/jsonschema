@@ -1,7 +1,7 @@
 #include <sourcemeta/core/http.h>
 #include <sourcemeta/core/text.h>
 
-#include <algorithm>   // std::all_of
+#include <algorithm>   // std::ranges::all_of
 #include <cstddef>     // std::size_t
 #include <string_view> // std::string_view
 
@@ -56,7 +56,7 @@ auto http_is_traceparent(const std::string_view value) noexcept -> bool {
   // which refusing the value is the first
   // https://www.rfc-editor.org/rfc/rfc9110#section-5.5
   const auto appended{value.substr(55)};
-  if (!std::all_of(appended.begin(), appended.end(), http_is_field_octet)) {
+  if (!std::ranges::all_of(appended, http_is_field_octet)) {
     return false;
   }
 

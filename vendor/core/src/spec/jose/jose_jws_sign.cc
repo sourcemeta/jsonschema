@@ -1,6 +1,5 @@
-#include <sourcemeta/core/jose_sign.h>
-
 #include <sourcemeta/core/crypto.h>
+#include <sourcemeta/core/jose_sign.h>
 
 #include "jose_key.h"
 #include "jose_switch.h"
@@ -34,7 +33,7 @@ namespace sourcemeta::core {
 
 auto jws_sign(const JWSAlgorithm algorithm,
               const std::string_view signing_input, const JWKPrivate &key,
-              const RandomGenerator &generator) -> std::optional<std::string> {
+              const RandomSource &source) -> std::optional<std::string> {
   // A key that names an algorithm must not contradict the one in use (RFC 7517
   // Section 4.4)
   if (key.algorithm().has_value() && key.algorithm().value() != algorithm) {
@@ -67,8 +66,7 @@ auto jws_sign(const JWSAlgorithm algorithm,
         return std::nullopt;
       }
 
-      return rsassa_pss_sign(*private_key, hash.value(), signing_input,
-                             generator);
+      return rsassa_pss_sign(*private_key, hash.value(), signing_input, source);
     // Each ECDSA algorithm is pinned to exactly one curve (RFC 7518 Section
     // 3.4). The raw signature width is twice the curve field width, so it pins
     // the key's curve to the algorithm, including for a key parsed from PEM

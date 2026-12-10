@@ -5,10 +5,14 @@
 // Ahead of the platform header, so that the macros it brings in cannot reach
 // the standard ones
 #include <cassert>      // assert
-#include <filesystem>   // std::filesystem::is_directory
+#include <filesystem>   // std::filesystem
 #include <system_error> // std::error_code
 
 #define WIN32_LEAN_AND_MEAN
+// CreateFileW, CreateFileMappingW, MapViewOfFile, UnmapViewOfFile,
+// GetFileSizeEx, GetFileType, CloseHandle, LARGE_INTEGER, INVALID_HANDLE_VALUE,
+// GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+// FILE_TYPE_DISK, PAGE_READONLY, FILE_MAP_READ
 #include <windows.h>
 #else
 #include <fcntl.h>    // open, O_RDONLY
@@ -91,9 +95,9 @@ FileView::~FileView() {
 
 #else
 
-FileView::FileView(const std::filesystem::path &path) {
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg)
-  this->file_descriptor_ = open(path.c_str(), O_RDONLY);
+FileView::FileView(const std::filesystem::path &path)
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg)
+    : file_descriptor_{open(path.c_str(), O_RDONLY)} {
   if (this->file_descriptor_ == -1) {
     throw FileViewError("Could not open the file", path);
   }
@@ -154,6 +158,8 @@ FileView::~FileView() {
 
 #endif
 
-auto FileView::size() const noexcept -> std::size_t { return this->size_; }
+auto FileView::size() const noexcept -> std::size_t {
+  return this->size_;
+}
 
 } // namespace sourcemeta::core

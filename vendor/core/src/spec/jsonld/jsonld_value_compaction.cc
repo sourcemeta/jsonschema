@@ -4,7 +4,7 @@
 #include "jsonld_algorithms.h"
 #include "jsonld_keywords.h"
 
-#include <algorithm> // std::find
+#include <algorithm> // std::ranges::find
 #include <cassert>   // assert
 #include <optional>  // std::optional
 
@@ -114,7 +114,12 @@ auto compact_value(const ActiveContext &active_context,
   for (const auto &entry : value.as_object()) {
     const auto key{compact_iri(active_context, inverse_context, entry.first,
                                nullptr, true, false)};
-    if (entry.first == KEYWORD_TYPE && entry.second.is_string()) {
+    if (entry.first == KEYWORD_TYPE) {
+      // A value object names its type as one IRI held in a string, and the
+      // only other shape reaching here is a node reference carrying nothing
+      // beyond its identifier and an index, which has no type at all, so no
+      // type array arrives (JSON-LD 1.1 API Section 6.3.2 step 5)
+      assert(entry.second.is_string());
       result.assign_assume_new(
           key,
           JSON{compact_iri(active_context, inverse_context,

@@ -1,10 +1,8 @@
 #include <sourcemeta/blaze/binpack_decoder.h>
-
 #include <sourcemeta/core/numeric.h>
 
 #include <cassert> // assert
 #include <cstdint> // std::uint8_t, std::uint64_t
-#include <utility> // std::move
 
 namespace sourcemeta::blaze {
 
@@ -15,13 +13,13 @@ auto BinPackDecoder::FIXED_TYPED_ARRAY(const struct FIXED_TYPED_ARRAY &options)
   for (std::size_t index = 0; index < options.size; index++) {
     const BinPackEncoding &encoding{prefix_encodings > index
                                         ? options.prefix_encodings[index]
-                                        : *(options.encoding)};
+                                        : *options.encoding};
     result.push_back(this->read(encoding));
   }
 
   assert(result.size() == options.size);
   return result;
-};
+}
 
 auto BinPackDecoder::BOUNDED_8BITS_TYPED_ARRAY(
     const struct BOUNDED_8BITS_TYPED_ARRAY &options) -> sourcemeta::core::JSON {
@@ -34,7 +32,7 @@ auto BinPackDecoder::BOUNDED_8BITS_TYPED_ARRAY(
       {.size = size,
        .encoding = options.encoding,
        .prefix_encodings = options.prefix_encodings});
-};
+}
 
 auto BinPackDecoder::FLOOR_TYPED_ARRAY(const struct FLOOR_TYPED_ARRAY &options)
     -> sourcemeta::core::JSON {
@@ -46,7 +44,7 @@ auto BinPackDecoder::FLOOR_TYPED_ARRAY(const struct FLOOR_TYPED_ARRAY &options)
       {.size = size,
        .encoding = options.encoding,
        .prefix_encodings = options.prefix_encodings});
-};
+}
 
 auto BinPackDecoder::ROOF_TYPED_ARRAY(const struct ROOF_TYPED_ARRAY &options)
     -> sourcemeta::core::JSON {
@@ -57,6 +55,6 @@ auto BinPackDecoder::ROOF_TYPED_ARRAY(const struct ROOF_TYPED_ARRAY &options)
       {.size = size,
        .encoding = options.encoding,
        .prefix_encodings = options.prefix_encodings});
-};
+}
 
 } // namespace sourcemeta::blaze

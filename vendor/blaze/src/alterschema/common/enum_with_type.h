@@ -2,11 +2,13 @@ class EnumWithType final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   EnumWithType()
       : SchemaTransformRule{
             "enum_with_type",
             "Setting `type` alongside `enum` is considered an anti-pattern, as "
-            "the enumeration choices already imply their respective types"} {};
+            "the enumeration choices already imply their respective types"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

@@ -1,5 +1,4 @@
 #include <sourcemeta/blaze/binpack_decoder.h>
-
 #include <sourcemeta/core/numeric.h>
 
 #include "unreachable.h"

@@ -79,17 +79,12 @@ sourcemeta_library(NAMESPACE sourcemeta PROJECT blaze NAME canonicalizer
     rules/items_implicit.h
     rules/max_contains_covered_by_max_items.h
     rules/max_contains_without_contains.h
-    rules/max_decimal_implicit.h
-    rules/maximum_can_equal_integer_fold.h
-    rules/maximum_can_equal_true_drop.h
     rules/maximum_real_for_integer.h
     rules/metadata_keywords_drop.h
     rules/min_contains_without_contains.h
     rules/min_items_given_min_contains.h
     rules/min_length_implicit.h
     rules/min_properties_covered_by_required.h
-    rules/minimum_can_equal_integer_fold.h
-    rules/minimum_can_equal_true_drop.h
     rules/minimum_real_for_integer.h
     rules/modern_official_dialect_with_empty_fragment.h
     rules/modern_official_dialect_with_http.h
@@ -101,7 +96,6 @@ sourcemeta_library(NAMESPACE sourcemeta PROJECT blaze NAME canonicalizer
     rules/not_false.h
     rules/oneof_false_simplify.h
     rules/oneof_to_anyof_disjoint_types.h
-    rules/optional_property_implicit.h
     rules/orphan_definitions.h
     rules/recursive_anchor_false_drop.h
     rules/required_properties_in_properties.h

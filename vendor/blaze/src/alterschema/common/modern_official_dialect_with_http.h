@@ -2,11 +2,13 @@ class ModernOfficialDialectWithHttp final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   ModernOfficialDialectWithHttp()
       : SchemaTransformRule{
             "modern_official_dialect_with_http",
             "The official dialect URI of 2019-09 and later must use "
-            "\"https://\" instead of \"http://\""} {};
+            "\"https://\" instead of \"http://\""} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

@@ -1,12 +1,12 @@
-#include "jsonld_algorithms.h"
-#include "jsonld_keywords.h"
-
 #include <sourcemeta/core/numeric.h>
 #include <sourcemeta/core/uri.h>
 
+#include "jsonld_algorithms.h"
+#include "jsonld_keywords.h"
+
 #include <cassert>  // assert
 #include <memory>   // std::make_shared
-#include <optional> // std::optional
+#include <optional> // std::optional, std::nullopt
 #include <utility>  // std::move, std::pair
 #include <vector>   // std::vector
 
@@ -274,6 +274,16 @@ auto process_import(ExpansionState &state, ActiveContext &active_context,
     import_location.value().push_back(JSON::String{KEYWORD_IMPORT});
   }
   const ForeignContextScope origin{state, std::move(import_location), &context};
+  // An import reached from inside a term's scoped context can name a
+  // reference that is already merging, and the one-level rule above cannot
+  // see it, so the chain would recurse without bound. Nothing in the
+  // specification bounds it, so the bound here is the processor's own, and
+  // overrunning it raises the error the specification gives for the one
+  // chain it does bound (JSON-LD 1.1 API Section 4.1.2 step 5.2.3)
+  const NestingDepthScope import_scope{state.import_depth};
+  if (state.import_depth > ExpansionState::MAXIMUM_IMPORT_DEPTH) {
+    throw JSONLDError("Context overflow", location, {KEYWORD_IMPORT});
+  }
   try {
     process_context(state, active_context, merged, location, propagate);
   } catch (const JSONLDError &error) {

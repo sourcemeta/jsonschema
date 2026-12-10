@@ -1,7 +1,6 @@
-#include <sourcemeta/core/oauth_introspection.h>
-
 #include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/json.h>
+#include <sourcemeta/core/oauth_introspection.h>
 #include <sourcemeta/core/uri.h>
 
 #include "oauth_json.h"
@@ -40,7 +39,7 @@ auto oauth_build_introspection_request(const std::string_view token,
 }
 
 OAuthIntrospectionResponse::OAuthIntrospectionResponse(const JSON &data)
-    : data_{&data}, active_{[&data]() -> bool {
+    : data_{&data}, active_{[&data] -> bool {
         if (!data.is_object()) {
           return false;
         }
@@ -50,7 +49,8 @@ OAuthIntrospectionResponse::OAuthIntrospectionResponse(const JSON &data)
         const auto *member{data.try_at("active"sv, HASH_ACTIVE)};
         return member != nullptr && member->is_boolean() &&
                member->to_boolean();
-      }()} {}
+      }()} {
+}
 
 auto OAuthIntrospectionResponse::active() const noexcept -> bool {
   return this->active_;

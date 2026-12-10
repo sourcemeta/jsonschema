@@ -3,11 +3,13 @@ class ModernOfficialDialectWithEmptyFragment final
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   ModernOfficialDialectWithEmptyFragment()
       : SchemaTransformRule{
             "modern_official_dialect_with_empty_fragment",
             "The official dialect URI of 2019-09 and newer versions must "
-            "not contain the empty fragment"} {};
+            "not contain the empty fragment"} {
+  }
 
   [[nodiscard]] auto condition(const sourcemeta::core::JSON &schema,
                                const sourcemeta::core::JSON &,

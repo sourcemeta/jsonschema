@@ -2,7 +2,6 @@
 #define SOURCEMETA_BLAZE_BINPACK_LOADER_V1_NUMBER_H_
 
 #include <sourcemeta/blaze/binpack.h>
-
 #include <sourcemeta/core/json.h>
 
 namespace sourcemeta::blaze::v1 {
@@ -11,12 +10,14 @@ namespace sourcemeta::blaze::v1 {
 // they keep their casing rather than following the C++ naming convention
 // NOLINTBEGIN(readability-identifier-naming)
 
-auto DOUBLE_VARINT_TUPLE([[maybe_unused]] const sourcemeta::core::JSON &options)
+inline auto
+DOUBLE_VARINT_TUPLE([[maybe_unused]] const sourcemeta::core::JSON &options)
     -> BinPackEncoding {
   return sourcemeta::blaze::DOUBLE_VARINT_TUPLE{};
 }
 
-auto NUMBER_VARINT_TUPLE([[maybe_unused]] const sourcemeta::core::JSON &options)
+inline auto
+NUMBER_VARINT_TUPLE([[maybe_unused]] const sourcemeta::core::JSON &options)
     -> BinPackEncoding {
   return sourcemeta::blaze::NUMBER_VARINT_TUPLE{};
 }

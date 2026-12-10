@@ -24,7 +24,11 @@ struct HmacAlgorithm {
           "Could not fetch the OpenSSL HMAC algorithm");
     }
   }
-  ~HmacAlgorithm() { EVP_MAC_free(this->handle); }
+
+  ~HmacAlgorithm() {
+    EVP_MAC_free(this->handle);
+  }
+
   HmacAlgorithm(const HmacAlgorithm &) = delete;
   HmacAlgorithm(HmacAlgorithm &&) = delete;
   auto operator=(const HmacAlgorithm &) -> HmacAlgorithm & = delete;

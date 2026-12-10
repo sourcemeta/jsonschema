@@ -2,11 +2,13 @@ class NonApplicableEnumValidationKeywords final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   NonApplicableEnumValidationKeywords()
       : SchemaTransformRule{
             "non_applicable_enum_validation_keywords",
             "Setting validation keywords that do not apply to any item in "
-            "`enum` is considered an anti-pattern"} {};
+            "`enum` is considered an anti-pattern"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

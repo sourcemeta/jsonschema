@@ -51,21 +51,25 @@ public:
   OwnedOrReference() = default;
 
   /// Hold nothing
-  // NOLINTNEXTLINE(google-explicit-constructor,hicpp-explicit-conversions)
-  OwnedOrReference([[maybe_unused]] const std::nullopt_t value) {}
+  // NOLINTNEXTLINE(google-explicit-constructor,cppcoreguidelines-explicit-constructor)
+  OwnedOrReference([[maybe_unused]] const std::nullopt_t value) {
+  }
 
   /// Take ownership of a value that may or may not be there
-  // NOLINTNEXTLINE(google-explicit-constructor,hicpp-explicit-conversions)
-  OwnedOrReference(std::optional<T> &&value) : owned_{std::move(value)} {}
+  // NOLINTNEXTLINE(google-explicit-constructor,cppcoreguidelines-explicit-constructor)
+  OwnedOrReference(std::optional<T> &&value) : owned_{std::move(value)} {
+  }
 
   /// Take ownership of a value
-  // NOLINTNEXTLINE(google-explicit-constructor,hicpp-explicit-conversions)
-  OwnedOrReference(T &&value) : owned_{std::move(value)} {}
+  // NOLINTNEXTLINE(google-explicit-constructor,cppcoreguidelines-explicit-constructor)
+  OwnedOrReference(T &&value) : owned_{std::move(value)} {
+  }
 
   /// Refer to a value that outlives this. Anything temporary binds to the
   /// owning constructor above instead, so this never refers to a dead value
-  // NOLINTNEXTLINE(google-explicit-constructor,hicpp-explicit-conversions)
-  OwnedOrReference(const T &value) : referenced_{std::addressof(value)} {}
+  // NOLINTNEXTLINE(google-explicit-constructor,cppcoreguidelines-explicit-constructor)
+  OwnedOrReference(const T &value) : referenced_{std::addressof(value)} {
+  }
 
   // A constant temporary would otherwise bind to the referencing constructor
   // and leave a dangling pointer behind
@@ -94,7 +98,9 @@ public:
   }
 
   /// Read the value, however it is held
-  [[nodiscard]] auto operator*() const -> const T & { return this->value(); }
+  [[nodiscard]] auto operator*() const -> const T & {
+    return this->value();
+  }
 
   /// Read the value, however it is held
   [[nodiscard]] auto operator->() const -> const T * {

@@ -7,8 +7,8 @@
 
 #include <sourcemeta/core/io.h>
 
-#include <cstddef> // std::size_t
-#include <cstdint> // std::uint16_t, std::uint32_t, std::uint8_t, std::int64_t
+#include <cstddef>       // std::size_t
+#include <cstdint>       // std::uint*_t, std::int*_t
 #include <filesystem>    // std::filesystem::path
 #include <functional>    // std::function
 #include <limits>        // std::numeric_limits
@@ -116,6 +116,7 @@ public:
   URITemplateRouter(URITemplateRouter &&) = delete;
   auto operator=(const URITemplateRouter &) -> URITemplateRouter & = delete;
   auto operator=(URITemplateRouter &&) -> URITemplateRouter & = delete;
+  ~URITemplateRouter() = default;
 
   /// Add a route to the router. Make sure the string lifetime survives the
   /// router. The operation identifier must match the regular expression

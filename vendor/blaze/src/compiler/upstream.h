@@ -4,7 +4,7 @@
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonschema.h>
 
-#include <algorithm>     // std::ranges::all_of, std::max
+#include <algorithm>     // std::max
 #include <cassert>       // assert
 #include <concepts>      // std::predicate
 #include <cstdint>       // std::uint64_t

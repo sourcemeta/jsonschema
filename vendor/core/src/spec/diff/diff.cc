@@ -216,6 +216,7 @@ auto diff(const std::string_view original, const std::string_view modified,
           const Diff::Mode mode, const Diff::Algorithm algorithm) -> Diff {
   Diff result;
 
+  // NOLINTNEXTLINE(readability-trivial-switch)
   switch (mode) {
   SOURCEMETA_CORE_DIFF_ONLY_MODE:
     result.original_ends_with_newline =
@@ -265,6 +266,7 @@ auto diff(const std::string_view original, const std::string_view modified,
   std::vector<bool> original_changed(original_size, false);
   std::vector<bool> modified_changed(modified_size, false);
 
+  // NOLINTNEXTLINE(readability-trivial-switch)
   switch (algorithm) {
   SOURCEMETA_CORE_DIFF_ONLY_ALGORITHM:
     compare_with_myers(original_identities, modified_identities, prefix,
@@ -285,6 +287,7 @@ auto diff(const std::string_view original, const std::string_view modified,
 auto stringify(const Diff &document, std::ostream &stream,
                const Diff::Format format, const Diff::FormatOptions &options)
     -> void {
+  // NOLINTNEXTLINE(readability-trivial-switch)
   switch (format) {
   SOURCEMETA_CORE_DIFF_ONLY_FORMAT:
     internal::stringify_diff_unified(document, stream, options);

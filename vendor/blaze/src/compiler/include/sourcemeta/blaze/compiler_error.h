@@ -30,7 +30,9 @@ public:
   CompilerError(sourcemeta::core::URI base,
                 sourcemeta::core::Pointer schema_location, const char *message)
       : base_{std::move(base)}, schema_location_{std::move(schema_location)},
-        message_{message} {}
+        message_{message} {
+  }
+
   CompilerError(sourcemeta::core::URI base,
                 sourcemeta::core::Pointer schema_location,
                 std::string message) = delete;
@@ -40,6 +42,7 @@ public:
   CompilerError(sourcemeta::core::URI base,
                 sourcemeta::core::Pointer schema_location,
                 std::string_view message) = delete;
+
   [[nodiscard]] auto what() const noexcept -> const char * override {
     return this->message_;
   }
@@ -70,7 +73,9 @@ public:
                             sourcemeta::core::Pointer schema_location,
                             std::string regex)
       : base_{std::move(base)}, schema_location_{std::move(schema_location)},
-        regex_{std::move(regex)} {}
+        regex_{std::move(regex)} {
+  }
+
   [[nodiscard]] auto what() const noexcept -> const char * override {
     return "Invalid regular expression";
   }
@@ -104,7 +109,8 @@ public:
   CompilerReferenceTargetNotSchemaError(
       const std::string_view identifier,
       sourcemeta::core::Pointer schema_location)
-      : identifier_{identifier}, schema_location_{std::move(schema_location)} {}
+      : identifier_{identifier}, schema_location_{std::move(schema_location)} {
+  }
 
   [[nodiscard]] auto what() const noexcept -> const char * override {
     return "The referenced schema is not considered to be a valid subschema "
@@ -133,7 +139,8 @@ private:
 class SOURCEMETA_BLAZE_COMPILER_EXPORT CompilerInstructionLimitError
     : public std::exception {
 public:
-  CompilerInstructionLimitError(const std::uint64_t limit) : limit_{limit} {}
+  CompilerInstructionLimitError(const std::uint64_t limit) : limit_{limit} {
+  }
 
   [[nodiscard]] auto what() const noexcept -> const char * override {
     return "The schema exceeds the maximum number of compiled instructions";
@@ -154,7 +161,8 @@ private:
 class SOURCEMETA_BLAZE_COMPILER_EXPORT CompilerDepthLimitError
     : public std::exception {
 public:
-  CompilerDepthLimitError(const std::uint64_t limit) : limit_{limit} {}
+  CompilerDepthLimitError(const std::uint64_t limit) : limit_{limit} {
+  }
 
   [[nodiscard]] auto what() const noexcept -> const char * override {
     return "The schema exceeds the maximum compilation depth";
@@ -176,7 +184,9 @@ class SOURCEMETA_BLAZE_COMPILER_EXPORT CompilerInvalidEntryPoint
 public:
   CompilerInvalidEntryPoint(const std::string_view entrypoint,
                             const char *message)
-      : identifier_{entrypoint}, message_{message} {}
+      : identifier_{entrypoint}, message_{message} {
+  }
+
   CompilerInvalidEntryPoint(const std::string_view entrypoint,
                             std::string message) = delete;
   CompilerInvalidEntryPoint(const std::string_view entrypoint,

@@ -2,11 +2,13 @@ class PropertyNamesTypeDefault final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   PropertyNamesTypeDefault()
       : SchemaTransformRule{
             "property_names_type_default",
             "Setting the `type` keyword to `string` inside "
-            "`propertyNames` does not add any further constraint"} {};
+            "`propertyNames` does not add any further constraint"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

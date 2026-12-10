@@ -3,7 +3,7 @@
 #include "normalize.h"
 
 #include <cassert>  // assert
-#include <optional> // std::optional
+#include <optional> // std::optional, std::nullopt
 #include <string>   // std::string
 
 namespace {
@@ -345,7 +345,7 @@ namespace {
 
 auto merge_new_base_path(std::optional<std::string> &target_path,
                          std::optional<std::string> &&new_base_path,
-                         std::optional<std::string> &&saved_path,
+                         const std::optional<std::string> &saved_path,
                          const bool has_authority) -> void {
   if (!saved_path.has_value()) {
     target_path = std::move(new_base_path);
@@ -411,8 +411,8 @@ auto URI::rebase(const URI &base, const URI &new_base) -> URI & {
   this->iri_ = this->iri_ || new_base.iri_;
 
   std::optional<std::string> new_base_path_copy{new_base.path_};
-  merge_new_base_path(this->path_, std::move(new_base_path_copy),
-                      std::move(relative_path), names_an_authority(*this));
+  merge_new_base_path(this->path_, std::move(new_base_path_copy), relative_path,
+                      names_an_authority(*this));
 
   return *this;
 }
@@ -437,8 +437,8 @@ auto URI::rebase(const URI &base, URI &&new_base) -> URI & {
   // new base is one
   this->iri_ = this->iri_ || new_base.iri_;
 
-  merge_new_base_path(this->path_, std::move(new_base.path_),
-                      std::move(relative_path), names_an_authority(*this));
+  merge_new_base_path(this->path_, std::move(new_base.path_), relative_path,
+                      names_an_authority(*this));
 
   return *this;
 }

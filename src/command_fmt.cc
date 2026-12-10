@@ -3,12 +3,6 @@
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonschema.h>
 
-#include <iostream>    // std::cerr, std::cout
-#include <sstream>     // std::ostringstream
-#include <string>      // std::string
-#include <string_view> // std::string_view
-#include <utility>     // std::move, std::unreachable
-
 #include "command.h"
 #include "error.h"
 #include "input.h"
@@ -16,6 +10,12 @@
 #include "print.h"
 #include "resolver.h"
 #include "utils.h"
+
+#include <iostream>    // std::cerr, std::cout
+#include <sstream>     // std::ostringstream
+#include <string>      // std::string
+#include <string_view> // std::string_view
+#include <utility>     // std::move, std::unreachable
 
 namespace {
 

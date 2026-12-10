@@ -1,20 +1,19 @@
-#include "internal.h"
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/jsonschema.h>
 #include <sourcemeta/core/regex.h>
 
-#include <algorithm>   // std::sort, std::any_of, std::find, std::max
+#include "internal.h"
+
 #include <cassert>     // assert
 #include <cstddef>     // std::size_t
-#include <cstdint>     // std::int64_t, std::uint8_t, std::uint32_t
+#include <cstdint>     // std::uint8_t
 #include <map>         // std::map
 #include <optional>    // std::optional
 #include <set>         // std::set
 #include <string>      // std::string
 #include <string_view> // std::string_view
-#include <utility>     // std::move, std::pair
+#include <utility>     // std::move
 #include <vector>      // std::vector
 
 // Where a reference lands: the place in the schema it names, or the places

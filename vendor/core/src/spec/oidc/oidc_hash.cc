@@ -1,9 +1,9 @@
-#include <sourcemeta/core/oidc_hash.h>
-
 #include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/jose.h>
+#include <sourcemeta/core/oidc_hash.h>
 
 #include <array>       // std::array
+#include <cassert>     // assert
 #include <cstddef>     // std::size_t
 #include <cstdint>     // std::uint8_t
 #include <optional>    // std::optional, std::nullopt
@@ -40,18 +40,19 @@ auto oidc_token_hash(const std::string_view token, const JWSAlgorithm algorithm)
   // representation ... with the hash algorithm used ... take the left-most half
   // of the hash and base64url-encode it". The digest is selected by an explicit
   // table rather than by slicing the algorithm name
-  switch (jws_algorithm_digest_bits(algorithm)) {
-    case 256:
-      return encode_left_half(sha256_digest(token));
-    case 384:
-      return encode_left_half(sha384_digest(token));
-    case 512:
-      return encode_left_half(sha512_digest(token));
-    default:
-      // A defensive fallback for a future algorithm whose digest size is not
-      // one of the three the currently defined algorithms use
-      return std::nullopt;
+  const auto digest_bits{jws_algorithm_digest_bits(algorithm)};
+  if (digest_bits == 256) {
+    return encode_left_half(sha256_digest(token));
   }
+
+  if (digest_bits == 384) {
+    return encode_left_half(sha384_digest(token));
+  }
+
+  // Every algorithm the table names answers one of three sizes, and the one
+  // whose size its curve rather than its name settles was turned away above
+  assert(digest_bits == 512);
+  return encode_left_half(sha512_digest(token));
 }
 
 auto oidc_verify_token_hash(const std::string_view token,

@@ -2,7 +2,6 @@
 #define SOURCEMETA_CORE_JSONSCHEMA_ITERATOR_H_
 
 #include <sourcemeta/core/json.h>
-
 #include <sourcemeta/core/jsonschema.h>
 
 #include "helpers.h"
@@ -620,6 +619,7 @@ inline SchemaIterator::SchemaIterator(
 inline auto SchemaIterator::begin() const -> const_iterator {
   return this->subschemas_.begin();
 }
+
 inline auto SchemaIterator::end() const -> const_iterator {
   return this->subschemas_.end();
 }

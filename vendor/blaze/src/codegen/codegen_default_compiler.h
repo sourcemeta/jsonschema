@@ -2,7 +2,6 @@
 #define SOURCEMETA_BLAZE_CODEGEN_DEFAULT_COMPILER_H_
 
 #include <sourcemeta/blaze/codegen.h>
-
 #include <sourcemeta/core/jsonschema.h>
 #include <sourcemeta/core/regex.h>
 #include <sourcemeta/core/uri.h>
@@ -35,11 +34,12 @@ namespace sourcemeta::blaze {
 // the edge names, and says it with the negation keyword where the dialect has
 // no boolean to say it with. What a keyword needs here is the verdict, not
 // where it ended up being written
-auto boolean_verdict(const sourcemeta::core::JSON &schema,
-                     const sourcemeta::core::SchemaFrame &frame,
-                     const sourcemeta::core::JSON &subschema,
-                     const sourcemeta::core::Pointer &pointer,
-                     const std::size_t depth = 0) -> std::optional<bool> {
+inline auto boolean_verdict(const sourcemeta::core::JSON &schema,
+                            const sourcemeta::core::SchemaFrame &frame,
+                            const sourcemeta::core::JSON &subschema,
+                            const sourcemeta::core::Pointer &pointer,
+                            const std::size_t depth = 0)
+    -> std::optional<bool> {
   // An edge leads to an entry, and an entry may negate another edge, so a
   // handful of steps is every shape the form can put between the two
   if (depth > 4 || !subschema.is_object()) {
@@ -85,34 +85,36 @@ auto boolean_verdict(const sourcemeta::core::JSON &schema,
                          target_pointer, depth + 1);
 }
 
-auto handle_impossible(const sourcemeta::core::JSON &,
-                       const sourcemeta::core::SchemaFrame &frame,
-                       const sourcemeta::core::SchemaFrame::Location &location,
-                       const sourcemeta::core::SchemaVocabularies &,
-                       const sourcemeta::core::SchemaResolver &,
-                       const sourcemeta::core::JSON &) -> CodegenIRImpossible {
+inline auto
+handle_impossible(const sourcemeta::core::JSON &,
+                  const sourcemeta::core::SchemaFrame &frame,
+                  const sourcemeta::core::SchemaFrame::Location &location,
+                  const sourcemeta::core::SchemaVocabularies &,
+                  const sourcemeta::core::SchemaResolver &,
+                  const sourcemeta::core::JSON &) -> CodegenIRImpossible {
   return CodegenIRImpossible{
       {.pointer = sourcemeta::core::to_pointer(location.pointer),
        .symbol = symbol(frame, location)}};
 }
 
-auto handle_any(const sourcemeta::core::JSON &,
-                const sourcemeta::core::SchemaFrame &frame,
-                const sourcemeta::core::SchemaFrame::Location &location,
-                const sourcemeta::core::SchemaVocabularies &,
-                const sourcemeta::core::SchemaResolver &,
-                const sourcemeta::core::JSON &) -> CodegenIRAny {
+inline auto handle_any(const sourcemeta::core::JSON &,
+                       const sourcemeta::core::SchemaFrame &frame,
+                       const sourcemeta::core::SchemaFrame::Location &location,
+                       const sourcemeta::core::SchemaVocabularies &,
+                       const sourcemeta::core::SchemaResolver &,
+                       const sourcemeta::core::JSON &) -> CodegenIRAny {
   return CodegenIRAny{
       {.pointer = sourcemeta::core::to_pointer(location.pointer),
        .symbol = symbol(frame, location)}};
 }
 
-auto handle_string(const sourcemeta::core::JSON &schema,
-                   const sourcemeta::core::SchemaFrame &frame,
-                   const sourcemeta::core::SchemaFrame::Location &location,
-                   const sourcemeta::core::SchemaVocabularies &,
-                   const sourcemeta::core::SchemaResolver &,
-                   const sourcemeta::core::JSON &subschema) -> CodegenIRScalar {
+inline auto
+handle_string(const sourcemeta::core::JSON &schema,
+              const sourcemeta::core::SchemaFrame &frame,
+              const sourcemeta::core::SchemaFrame::Location &location,
+              const sourcemeta::core::SchemaVocabularies &,
+              const sourcemeta::core::SchemaResolver &,
+              const sourcemeta::core::JSON &subschema) -> CodegenIRScalar {
   ONLY_WHITELIST_KEYWORDS(schema, subschema, location.pointer,
                           {"$schema",
                            "$id",
@@ -141,12 +143,13 @@ auto handle_string(const sourcemeta::core::JSON &schema,
       CodegenIRScalarType::String};
 }
 
-auto handle_object(const sourcemeta::core::JSON &schema,
-                   const sourcemeta::core::SchemaFrame &frame,
-                   const sourcemeta::core::SchemaFrame::Location &location,
-                   const sourcemeta::core::SchemaVocabularies &,
-                   const sourcemeta::core::SchemaResolver &,
-                   const sourcemeta::core::JSON &subschema) -> CodegenIRObject {
+inline auto
+handle_object(const sourcemeta::core::JSON &schema,
+              const sourcemeta::core::SchemaFrame &frame,
+              const sourcemeta::core::SchemaFrame::Location &location,
+              const sourcemeta::core::SchemaVocabularies &,
+              const sourcemeta::core::SchemaResolver &,
+              const sourcemeta::core::JSON &subschema) -> CodegenIRObject {
   ONLY_WHITELIST_KEYWORDS(
       schema, subschema, location.pointer,
       {"$defs", "$schema", "$id", "$anchor", "$dynamicAnchor", "$vocabulary",
@@ -281,13 +284,13 @@ auto handle_object(const sourcemeta::core::JSON &schema,
       std::move(pattern)};
 }
 
-auto handle_integer(const sourcemeta::core::JSON &schema,
-                    const sourcemeta::core::SchemaFrame &frame,
-                    const sourcemeta::core::SchemaFrame::Location &location,
-                    const sourcemeta::core::SchemaVocabularies &,
-                    const sourcemeta::core::SchemaResolver &,
-                    const sourcemeta::core::JSON &subschema)
-    -> CodegenIRScalar {
+inline auto
+handle_integer(const sourcemeta::core::JSON &schema,
+               const sourcemeta::core::SchemaFrame &frame,
+               const sourcemeta::core::SchemaFrame::Location &location,
+               const sourcemeta::core::SchemaVocabularies &,
+               const sourcemeta::core::SchemaResolver &,
+               const sourcemeta::core::JSON &subschema) -> CodegenIRScalar {
   ONLY_WHITELIST_KEYWORDS(schema, subschema, location.pointer,
                           {"$schema", "$id", "$anchor", "$dynamicAnchor",
                            "$defs", "$vocabulary", "type", "minimum", "maximum",
@@ -300,12 +303,13 @@ auto handle_integer(const sourcemeta::core::JSON &schema,
       CodegenIRScalarType::Integer};
 }
 
-auto handle_number(const sourcemeta::core::JSON &schema,
-                   const sourcemeta::core::SchemaFrame &frame,
-                   const sourcemeta::core::SchemaFrame::Location &location,
-                   const sourcemeta::core::SchemaVocabularies &,
-                   const sourcemeta::core::SchemaResolver &,
-                   const sourcemeta::core::JSON &subschema) -> CodegenIRScalar {
+inline auto
+handle_number(const sourcemeta::core::JSON &schema,
+              const sourcemeta::core::SchemaFrame &frame,
+              const sourcemeta::core::SchemaFrame::Location &location,
+              const sourcemeta::core::SchemaVocabularies &,
+              const sourcemeta::core::SchemaResolver &,
+              const sourcemeta::core::JSON &subschema) -> CodegenIRScalar {
   ONLY_WHITELIST_KEYWORDS(schema, subschema, location.pointer,
                           {"$schema", "$id", "$anchor", "$dynamicAnchor",
                            "$defs", "$vocabulary", "type", "minimum", "maximum",
@@ -318,12 +322,13 @@ auto handle_number(const sourcemeta::core::JSON &schema,
       CodegenIRScalarType::Number};
 }
 
-auto handle_array(const sourcemeta::core::JSON &schema,
-                  const sourcemeta::core::SchemaFrame &frame,
-                  const sourcemeta::core::SchemaFrame::Location &location,
-                  const sourcemeta::core::SchemaVocabularies &vocabularies,
-                  const sourcemeta::core::SchemaResolver &,
-                  const sourcemeta::core::JSON &subschema) -> CodegenIREntity {
+inline auto
+handle_array(const sourcemeta::core::JSON &schema,
+             const sourcemeta::core::SchemaFrame &frame,
+             const sourcemeta::core::SchemaFrame::Location &location,
+             const sourcemeta::core::SchemaVocabularies &vocabularies,
+             const sourcemeta::core::SchemaResolver &,
+             const sourcemeta::core::JSON &subschema) -> CodegenIREntity {
   ONLY_WHITELIST_KEYWORDS(schema, subschema, location.pointer,
                           {"$schema",        "$id",         "$anchor",
                            "$dynamicAnchor", "$defs",       "$vocabulary",
@@ -445,12 +450,13 @@ auto handle_array(const sourcemeta::core::JSON &schema,
       std::move(items_type)};
 }
 
-auto handle_enum(const sourcemeta::core::JSON &schema,
-                 const sourcemeta::core::SchemaFrame &frame,
-                 const sourcemeta::core::SchemaFrame::Location &location,
-                 const sourcemeta::core::SchemaVocabularies &,
-                 const sourcemeta::core::SchemaResolver &,
-                 const sourcemeta::core::JSON &subschema) -> CodegenIREntity {
+inline auto handle_enum(const sourcemeta::core::JSON &schema,
+                        const sourcemeta::core::SchemaFrame &frame,
+                        const sourcemeta::core::SchemaFrame::Location &location,
+                        const sourcemeta::core::SchemaVocabularies &,
+                        const sourcemeta::core::SchemaResolver &,
+                        const sourcemeta::core::JSON &subschema)
+    -> CodegenIREntity {
   ONLY_WHITELIST_KEYWORDS(schema, subschema, location.pointer,
                           {"$schema", "$id", "$anchor", "$dynamicAnchor",
                            "$defs", "$vocabulary", "enum", "title",
@@ -489,12 +495,13 @@ auto handle_enum(const sourcemeta::core::JSON &schema,
       std::move(values)};
 }
 
-auto handle_anyof(const sourcemeta::core::JSON &schema,
-                  const sourcemeta::core::SchemaFrame &frame,
-                  const sourcemeta::core::SchemaFrame::Location &location,
-                  const sourcemeta::core::SchemaVocabularies &,
-                  const sourcemeta::core::SchemaResolver &,
-                  const sourcemeta::core::JSON &subschema) -> CodegenIREntity {
+inline auto
+handle_anyof(const sourcemeta::core::JSON &schema,
+             const sourcemeta::core::SchemaFrame &frame,
+             const sourcemeta::core::SchemaFrame::Location &location,
+             const sourcemeta::core::SchemaVocabularies &,
+             const sourcemeta::core::SchemaResolver &,
+             const sourcemeta::core::JSON &subschema) -> CodegenIREntity {
   ONLY_WHITELIST_KEYWORDS(
       schema, subschema, location.pointer,
       {"$schema", "$id", "$anchor", "$dynamicAnchor", "$defs", "$vocabulary",
@@ -539,12 +546,13 @@ auto handle_anyof(const sourcemeta::core::JSON &schema,
       std::move(branches)};
 }
 
-auto handle_oneof(const sourcemeta::core::JSON &schema,
-                  const sourcemeta::core::SchemaFrame &frame,
-                  const sourcemeta::core::SchemaFrame::Location &location,
-                  const sourcemeta::core::SchemaVocabularies &,
-                  const sourcemeta::core::SchemaResolver &,
-                  const sourcemeta::core::JSON &subschema) -> CodegenIREntity {
+inline auto
+handle_oneof(const sourcemeta::core::JSON &schema,
+             const sourcemeta::core::SchemaFrame &frame,
+             const sourcemeta::core::SchemaFrame::Location &location,
+             const sourcemeta::core::SchemaVocabularies &,
+             const sourcemeta::core::SchemaResolver &,
+             const sourcemeta::core::JSON &subschema) -> CodegenIREntity {
   ONLY_WHITELIST_KEYWORDS(
       schema, subschema, location.pointer,
       {"$schema", "$id", "$anchor", "$dynamicAnchor", "$defs", "$vocabulary",
@@ -589,12 +597,13 @@ auto handle_oneof(const sourcemeta::core::JSON &schema,
       std::move(branches)};
 }
 
-auto handle_ref(const sourcemeta::core::JSON &schema,
-                const sourcemeta::core::SchemaFrame &frame,
-                const sourcemeta::core::SchemaFrame::Location &location,
-                const sourcemeta::core::SchemaVocabularies &,
-                const sourcemeta::core::SchemaResolver &,
-                const sourcemeta::core::JSON &subschema) -> CodegenIREntity {
+inline auto handle_ref(const sourcemeta::core::JSON &schema,
+                       const sourcemeta::core::SchemaFrame &frame,
+                       const sourcemeta::core::SchemaFrame::Location &location,
+                       const sourcemeta::core::SchemaVocabularies &,
+                       const sourcemeta::core::SchemaResolver &,
+                       const sourcemeta::core::JSON &subschema)
+    -> CodegenIREntity {
   ONLY_WHITELIST_KEYWORDS(schema, subschema, location.pointer,
                           {"$schema", "$id", "$anchor", "$dynamicAnchor",
                            "$defs", "$vocabulary", "$ref", "title",
@@ -625,13 +634,13 @@ auto handle_ref(const sourcemeta::core::JSON &schema,
        .symbol = symbol(frame, target_location)}};
 }
 
-auto handle_dynamic_ref(const sourcemeta::core::JSON &schema,
-                        const sourcemeta::core::SchemaFrame &frame,
-                        const sourcemeta::core::SchemaFrame::Location &location,
-                        const sourcemeta::core::SchemaVocabularies &,
-                        const sourcemeta::core::SchemaResolver &,
-                        const sourcemeta::core::JSON &subschema)
-    -> CodegenIREntity {
+inline auto
+handle_dynamic_ref(const sourcemeta::core::JSON &schema,
+                   const sourcemeta::core::SchemaFrame &frame,
+                   const sourcemeta::core::SchemaFrame::Location &location,
+                   const sourcemeta::core::SchemaVocabularies &,
+                   const sourcemeta::core::SchemaResolver &,
+                   const sourcemeta::core::JSON &subschema) -> CodegenIREntity {
   ONLY_WHITELIST_KEYWORDS(schema, subschema, location.pointer,
                           {"$schema", "$id", "$anchor", "$dynamicAnchor",
                            "$defs", "$vocabulary", "$dynamicRef", "title",
@@ -696,12 +705,13 @@ auto handle_dynamic_ref(const sourcemeta::core::JSON &schema,
       std::move(branches)};
 }
 
-auto handle_allof(const sourcemeta::core::JSON &schema,
-                  const sourcemeta::core::SchemaFrame &frame,
-                  const sourcemeta::core::SchemaFrame::Location &location,
-                  const sourcemeta::core::SchemaVocabularies &,
-                  const sourcemeta::core::SchemaResolver &,
-                  const sourcemeta::core::JSON &subschema) -> CodegenIREntity {
+inline auto
+handle_allof(const sourcemeta::core::JSON &schema,
+             const sourcemeta::core::SchemaFrame &frame,
+             const sourcemeta::core::SchemaFrame::Location &location,
+             const sourcemeta::core::SchemaVocabularies &,
+             const sourcemeta::core::SchemaResolver &,
+             const sourcemeta::core::JSON &subschema) -> CodegenIREntity {
   ONLY_WHITELIST_KEYWORDS(
       schema, subschema, location.pointer,
       {"$schema", "$id", "$anchor", "$dynamicAnchor", "$defs", "$vocabulary",
@@ -751,13 +761,14 @@ auto handle_allof(const sourcemeta::core::JSON &schema,
       std::move(branches)};
 }
 
-auto handle_if_then_else(
-    const sourcemeta::core::JSON &schema,
-    const sourcemeta::core::SchemaFrame &frame,
-    const sourcemeta::core::SchemaFrame::Location &location,
-    const sourcemeta::core::SchemaVocabularies &,
-    const sourcemeta::core::SchemaResolver &,
-    const sourcemeta::core::JSON &subschema) -> CodegenIREntity {
+inline auto
+handle_if_then_else(const sourcemeta::core::JSON &schema,
+                    const sourcemeta::core::SchemaFrame &frame,
+                    const sourcemeta::core::SchemaFrame::Location &location,
+                    const sourcemeta::core::SchemaVocabularies &,
+                    const sourcemeta::core::SchemaResolver &,
+                    const sourcemeta::core::JSON &subschema)
+    -> CodegenIREntity {
   ONLY_WHITELIST_KEYWORDS(schema, subschema, location.pointer,
                           {"$schema", "$id", "$anchor", "$dynamicAnchor",
                            "$defs", "$vocabulary", "if", "then", "else",
@@ -798,6 +809,9 @@ auto handle_if_then_else(
        .symbol = symbol(frame, else_location.value().get())}};
 }
 
+// This is the module's public definition, so it keeps external linkage, and
+// the header it sits in is included by that module's one translation unit
+// NOLINTNEXTLINE(misc-definitions-in-headers)
 auto default_compiler(const sourcemeta::core::JSON &schema,
                       const sourcemeta::core::SchemaFrame &frame,
                       const sourcemeta::core::SchemaFrame::Location &location,

@@ -2,10 +2,12 @@ class EnumToConst final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   EnumToConst()
       : SchemaTransformRule{
             "enum_to_const",
-            "An `enum` of a single value can be expressed as `const`"} {};
+            "An `enum` of a single value can be expressed as `const`"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

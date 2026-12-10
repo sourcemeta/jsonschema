@@ -2,11 +2,13 @@ class DuplicateRequiredValues final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::false_type;
+
   DuplicateRequiredValues()
       : SchemaTransformRule{
             "duplicate_required_values",
             "Setting duplicate values in `required` is considered an "
-            "anti-pattern"} {};
+            "anti-pattern"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

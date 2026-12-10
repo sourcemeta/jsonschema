@@ -1,7 +1,9 @@
 class DropAllOfEmptySchemas final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  DropAllOfEmptySchemas() : SchemaTransformRule{"drop_allof_empty_schemas"} {};
+
+  DropAllOfEmptySchemas() : SchemaTransformRule{"drop_allof_empty_schemas"} {
+  }
 
   [[nodiscard]] auto condition(const sourcemeta::core::JSON &schema,
                                const sourcemeta::core::JSON &,

@@ -1,20 +1,20 @@
-#include "internal.h"
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/jsonschema.h>
 #include <sourcemeta/core/regex.h>
 
-#include <algorithm>   // std::sort, std::any_of, std::find, std::max
+#include "internal.h"
+
+#include <algorithm>   // std::ranges::find
 #include <cassert>     // assert
 #include <cstddef>     // std::size_t
-#include <cstdint>     // std::int64_t, std::uint8_t, std::uint32_t
+#include <cstdint>     // std::int64_t, std::uint8_t
 #include <map>         // std::map
 #include <optional>    // std::optional
 #include <set>         // std::set
 #include <string>      // std::string
 #include <string_view> // std::string_view
-#include <utility>     // std::move, std::pair
+#include <utility>     // std::move
 #include <vector>      // std::vector
 
 // What text, numbers and lists may be, and whether a fixed value passes the
@@ -27,7 +27,7 @@ using sourcemeta::blaze::Rank;
 using sourcemeta::core::JSON;
 using sourcemeta::core::Pointer;
 
-auto kind_of_value(const JSON &entry, const Rank rank) -> std::string {
+auto kind_of_value(const JSON &entry, const Rank rank) -> std::string_view {
   if (entry.is_string()) {
     return "string";
   }
@@ -191,8 +191,7 @@ auto accepted_by(const JSON &entry, const JSON &subschema,
                                                 "format"};
   if (subschema.is_object()) {
     for (const auto &entry_pair : subschema.as_object()) {
-      if (std::find(DECIDED.cbegin(), DECIDED.cend(), entry_pair.first) ==
-          DECIDED.cend()) {
+      if (std::ranges::find(DECIDED, entry_pair.first) == DECIDED.cend()) {
         return Verdict::Unknown;
       }
     }

@@ -1,7 +1,9 @@
 class Draft3TypeAny final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  Draft3TypeAny() : SchemaTransformRule{"draft3_type_any"} {};
+
+  Draft3TypeAny() : SchemaTransformRule{"draft3_type_any"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

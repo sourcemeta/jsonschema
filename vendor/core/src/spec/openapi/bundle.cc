@@ -5,14 +5,15 @@
 #include "document.h"
 #include "helpers.h"
 
-#include <algorithm> // std::min
-#include <cassert>   // assert
-#include <charconv>  // std::from_chars
-#include <cstddef>   // std::size_t
-#include <cstdint>   // std::uint64_t
-#include <exception> // std::exception_ptr, std::current_exception, std::rethrow_exception
+#include <algorithm>     // std::min
+#include <cassert>       // assert
+#include <charconv>      // std::from_chars
+#include <cstddef>       // std::size_t
+#include <cstdint>       // std::uint64_t
+#include <exception>     // std::exception, std::exception_ptr,
+                         // std::current_exception, std::rethrow_exception
 #include <map>           // std::map
-#include <optional>      // std::optional
+#include <optional>      // std::optional, std::nullopt
 #include <set>           // std::set
 #include <string>        // std::to_string
 #include <system_error>  // std::errc
@@ -243,7 +244,7 @@ auto absolutize_schema_uris(sourcemeta::core::JSON &value,
       continue;
     }
 
-    const auto held{(discriminator.origin).resolve_from(origin)};
+    const auto held{discriminator.origin.resolve_from(origin)};
     // Reading the Discriminator Object turns down a mapping that names a
     // schema by anything other than a string, and what it read is the very
     // subtree that moves, so there is a string at every place it reported
@@ -316,7 +317,7 @@ auto absolutize_schema_uris(sourcemeta::core::JSON &value,
         sourcemeta::core::to_weak_pointer(origin)));
     auto &schema{sourcemeta::core::get(
         value,
-        (sourcemeta::core::to_pointer(location.pointer)).resolve_from(origin))};
+        sourcemeta::core::to_pointer(location.pointer).resolve_from(origin))};
     // A resource is a schema that declares an identity of its own, which only
     // an Object can do and which the dialect names the keyword for, so there
     // is one to write back wherever the frame reported a resource
@@ -354,7 +355,7 @@ auto absolutize_schema_uris(sourcemeta::core::JSON &value,
     }
 
     const auto held{
-        (sourcemeta::core::to_pointer(location.pointer))
+        sourcemeta::core::to_pointer(location.pointer)
             .resolve_from(origin)
             .concat(sourcemeta::core::Pointer{"externalDocs", "url"})};
     const auto *written{sourcemeta::core::try_get(value, held)};
@@ -446,15 +447,14 @@ auto absolutize_schema_uris(sourcemeta::core::JSON &value,
               sourcemeta::core::to_pointer(target.value().get().pointer)
                   .resolve_from(origin)};
           sourcemeta::core::set(
-              value,
-              (sourcemeta::core::to_pointer(pointer)).resolve_from(origin),
+              value, sourcemeta::core::to_pointer(pointer).resolve_from(origin),
               sourcemeta::core::JSON{
                   sourcemeta::core::to_uri(landing.concat(tail)).recompose()});
           return;
         }
 
         sourcemeta::core::set(
-            value, (sourcemeta::core::to_pointer(pointer)).resolve_from(origin),
+            value, sourcemeta::core::to_pointer(pointer).resolve_from(origin),
             sourcemeta::core::JSON{reference.destination});
       });
 }
@@ -491,7 +491,7 @@ auto absolutize_schemas(sourcemeta::core::JSON &value,
     }
 
     auto &schema{sourcemeta::core::get(
-        value, (entry.second.pointer).resolve_from(origin))};
+        value, entry.second.pointer.resolve_from(origin))};
     // Section 4.8.24 lets a Schema Object be a boolean, which declares nothing
     if (schema.is_object() && !schema.defines("$schema")) {
       schema.assign("$schema", sourcemeta::core::JSON{remote.dialect});
@@ -1438,7 +1438,7 @@ auto absolutize(JSON &value, const OpenAPIWalk &remote, const Pointer &origin,
                 const JSON::String &base) -> void {
   for (const auto &entry : remote.references) {
     if (entry.second.origin.starts_with(origin)) {
-      set(value, (entry.second.origin).resolve_from(origin),
+      set(value, entry.second.origin.resolve_from(origin),
           JSON{rebase(entry.second.destination, base)});
     }
   }
@@ -1506,7 +1506,7 @@ auto absolutize(JSON &value, const OpenAPIWalk &remote, const Pointer &origin,
       continue;
     }
 
-    const auto relative{(entry.second.pointer).resolve_from(origin)};
+    const auto relative{entry.second.pointer.resolve_from(origin)};
 
     // Section 4.8.5 makes a Server Object URL a template rather than a URI
     // reference, and Section 4.8.5 has a relative one name a place "relative to
@@ -1568,7 +1568,7 @@ auto restate_entry_uris(sourcemeta::core::JSON &document,
     for (const auto &field :
          sourcemeta::core::openapi_embedded_uri_fields(entry.second.type)) {
       const auto held{
-          (entry.second.pointer).concat(sourcemeta::core::JSON::String{field})};
+          entry.second.pointer.concat(sourcemeta::core::JSON::String{field})};
       const auto *written{sourcemeta::core::try_get(document, held)};
       assert(written == nullptr || written->is_string());
       if (written == nullptr) {
@@ -2456,6 +2456,7 @@ auto expand_openapi_reference(
                           : JSON{openapi_location_uri(base, landed)});
   changed = true;
 }
+
 auto bundle_internal(JSON &document, const SchemaWalker &walker,
                      const SchemaResolver &schema_resolver,
                      const OpenAPIResolver &resolver,
@@ -2640,7 +2641,10 @@ auto bundle_internal(JSON &document, const SchemaWalker &walker,
 // it on the way out is what keeps it from being restated as this one. There is
 // more than one kind of limit error it could be, so what was raised travels
 // rather than its type
-struct ForeignLimitError {
+struct ForeignLimitError : public std::exception {
+  explicit ForeignLimitError(const std::exception_ptr &value) : error{value} {
+  }
+
   std::exception_ptr error;
 };
 

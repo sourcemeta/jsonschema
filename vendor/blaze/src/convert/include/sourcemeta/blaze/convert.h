@@ -15,7 +15,6 @@
 #endif
 
 #include <sourcemeta/blaze/convert_error.h>
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonschema.h>
 

@@ -1,7 +1,6 @@
-#include <sourcemeta/core/oauth_bearer.h>
-
 #include <sourcemeta/core/http.h>
 #include <sourcemeta/core/json.h>
+#include <sourcemeta/core/oauth_bearer.h>
 #include <sourcemeta/core/text.h>
 
 #include "oauth_scope.h"

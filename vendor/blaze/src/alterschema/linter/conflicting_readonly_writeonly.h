@@ -2,10 +2,12 @@ class ConflictingReadOnlyWriteOnly final : public SchemaTransformRule {
 public:
   using mutates = std::false_type;
   using reframe_after_transform = std::false_type;
+
   ConflictingReadOnlyWriteOnly()
       : SchemaTransformRule{"conflicting_readonly_writeonly",
                             "The `readOnly` and `writeOnly` keywords are "
-                            "mutually exclusive"} {};
+                            "mutually exclusive"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

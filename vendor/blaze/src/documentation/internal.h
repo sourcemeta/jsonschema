@@ -2,7 +2,6 @@
 #define SOURCEMETA_BLAZE_DOCUMENTATION_INTERNAL_H_
 
 #include <sourcemeta/blaze/documentation_error.h>
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/jsonschema.h>

@@ -27,7 +27,9 @@ class SOURCEMETA_BLAZE_CONFIGURATION_EXPORT ConfigurationParseError
 public:
   ConfigurationParseError(const char *message,
                           sourcemeta::core::Pointer location)
-      : message_{message}, location_{std::move(location)} {}
+      : message_{message}, location_{std::move(location)} {
+  }
+
   ConfigurationParseError(std::string message,
                           sourcemeta::core::Pointer location) = delete;
   ConfigurationParseError(std::string &&message,

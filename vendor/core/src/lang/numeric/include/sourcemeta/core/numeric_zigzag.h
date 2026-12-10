@@ -42,7 +42,7 @@ template <typename T> auto zigzag_decode(const T &value) {
     if (value % Decimal{2} == Decimal{0}) {
       return value.divide_integer(Decimal{2});
     }
-    return -((value + Decimal{1}).divide_integer(Decimal{2}));
+    return -(value + Decimal{1}).divide_integer(Decimal{2});
   } else {
     const auto unsigned_value{static_cast<std::uint64_t>(value)};
     if (unsigned_value % 2 == 0) {

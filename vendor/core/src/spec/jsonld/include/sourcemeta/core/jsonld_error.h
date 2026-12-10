@@ -24,11 +24,13 @@ class SOURCEMETA_CORE_JSONLD_EXPORT JSONLDError : public Error {
 public:
   /// Locate the error at an owned pointer.
   JSONLDError(const StaticString code, Pointer pointer)
-      : Error{code}, pointer_{std::move(pointer)} {}
+      : Error{code}, pointer_{std::move(pointer)} {
+  }
 
   /// Locate the error at a weak pointer, materialising an owned pointer.
   JSONLDError(const StaticString code, const WeakPointer &pointer)
-      : Error{code}, pointer_{to_pointer(pointer)} {}
+      : Error{code}, pointer_{to_pointer(pointer)} {
+  }
 
   /// Locate the error at a weak pointer extended with the given trailing
   /// property tokens.
@@ -60,7 +62,8 @@ public:
   /// Locate the error at a fragment entry.
   JSONLDFragmentError(const StaticString code, Pointer pointer,
                       JSON::String key)
-      : JSONLDError{code, std::move(pointer)}, key_{std::move(key)} {}
+      : JSONLDError{code, std::move(pointer)}, key_{std::move(key)} {
+  }
 
   /// Get the key of the fragment entry that caused the error, empty when the
   /// fragment itself is malformed

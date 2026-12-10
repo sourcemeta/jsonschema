@@ -2,11 +2,13 @@ class TopLevelDescription final : public SchemaTransformRule {
 public:
   using mutates = std::false_type;
   using reframe_after_transform = std::false_type;
+
   TopLevelDescription()
       : SchemaTransformRule{
             "top_level_description",
             "Set a non-empty description at the top level of the "
-            "schema to explain what the definition is about in detail"} {};
+            "schema to explain what the definition is about in detail"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

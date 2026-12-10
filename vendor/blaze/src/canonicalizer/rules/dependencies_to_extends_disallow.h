@@ -1,8 +1,10 @@
 class DependenciesToExtendsDisallow final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   DependenciesToExtendsDisallow()
-      : SchemaTransformRule{"dependencies_to_extends_disallow"} {};
+      : SchemaTransformRule{"dependencies_to_extends_disallow"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

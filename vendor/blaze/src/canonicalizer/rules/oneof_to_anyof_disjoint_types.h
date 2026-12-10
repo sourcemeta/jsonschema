@@ -1,8 +1,10 @@
 class OneOfToAnyOfDisjointTypes final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   OneOfToAnyOfDisjointTypes()
-      : SchemaTransformRule{"oneof_to_anyof_disjoint_types"} {};
+      : SchemaTransformRule{"oneof_to_anyof_disjoint_types"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,
@@ -31,9 +33,7 @@ public:
          SchemaVocabularies::Known::JSON_SCHEMA_2019_09_VALIDATION,
          SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_7,
          SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_6,
-         SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_4,
-         SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_2,
-         SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_1})};
+         SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_4})};
 
     const auto has_const_vocabulary{vocabularies.contains_any(
         {SchemaVocabularies::Known::JSON_SCHEMA_2020_12_VALIDATION,

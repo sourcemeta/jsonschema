@@ -6,11 +6,13 @@ private:
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   NonApplicableAdditionalItems()
       : SchemaTransformRule{
             "non_applicable_additional_items",
             "The `additionalItems` keyword is ignored when the "
-            "`items` keyword is either not present or set to a schema"} {};
+            "`items` keyword is either not present or set to a schema"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

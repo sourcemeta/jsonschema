@@ -1,6 +1,5 @@
-#include <sourcemeta/core/jose_verify.h>
-
 #include <sourcemeta/core/crypto.h>
+#include <sourcemeta/core/jose_verify.h>
 
 #include "jose_key.h"
 #include "jose_switch.h"

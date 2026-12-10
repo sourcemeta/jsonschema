@@ -11,5 +11,6 @@ endif()
 # actually calls into it
 target_link_libraries(sourcemeta_core_regex PRIVATE SLJIT::sljit)
 target_link_libraries(sourcemeta_core_regex PRIVATE PCRE2::pcre2)
+target_link_libraries(sourcemeta_core_regex PRIVATE sourcemeta::core::preprocessor)
 target_link_libraries(sourcemeta_core_regex PRIVATE sourcemeta::core::text)
 target_link_libraries(sourcemeta_core_regex PRIVATE sourcemeta::core::unicode)

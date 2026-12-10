@@ -248,6 +248,9 @@ inline auto message_items_from(const Instruction &instruction) -> std::string {
 
 // The keywords that reach the properties no other keyword covers either forbid
 // them outright or hold them to a subschema of their own
+// Every caller hands this straight back as its own result, which owns the
+// string, so viewing it would only move the allocation to the call site
+// NOLINTNEXTLINE(modernize-use-string-view)
 inline auto message_rest_properties(const std::string_view keyword,
                                     const bool closed) -> std::string {
   if (keyword == "unevaluatedProperties") {

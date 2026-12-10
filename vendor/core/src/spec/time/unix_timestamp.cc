@@ -1,6 +1,6 @@
 #include <sourcemeta/core/time.h>
 
-#include <chrono>   // std::chrono::duration, std::chrono::system_clock
+#include <chrono>   // std::chrono
 #include <cmath>    // std::isfinite
 #include <optional> // std::optional, std::nullopt
 

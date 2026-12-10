@@ -1,8 +1,10 @@
 class MinPropertiesCoveredByRequired final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::false_type;
+
   MinPropertiesCoveredByRequired()
-      : SchemaTransformRule{"min_properties_covered_by_required"} {};
+      : SchemaTransformRule{"min_properties_covered_by_required"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

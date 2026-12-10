@@ -14,7 +14,7 @@
 #include "configuration.h"
 #include "logger.h"
 
-#include <algorithm>     // std::any_of, std::none_of, std::sort, std::count
+#include <algorithm> // std::ranges::any_of, std::ranges::none_of, std::ranges::sort, std::count
 #include <cstddef>       // std::size_t
 #include <cstdint>       // std::uint8_t, std::uintptr_t
 #include <deque>         // std::deque
@@ -49,6 +49,7 @@ struct InputJSON {
   bool from_stdin{false};
   std::shared_ptr<std::deque<std::string>> property_storage;
   std::optional<sourcemeta::core::YAMLRoundTrip> roundtrip{std::nullopt};
+
   auto operator<(const InputJSON &other) const noexcept -> bool {
     return this->first < other.first;
   }
@@ -613,21 +614,20 @@ inline auto collect_json_paths(const std::filesystem::path &entry_path,
                                std::vector<std::filesystem::path> &result)
     -> void {
   if (std::filesystem::is_directory(entry_path)) {
-    for (auto const &entry :
+    for (const auto &entry :
          std::filesystem::recursive_directory_iterator{entry_path}) {
       auto canonical{sourcemeta::core::weakly_canonical(entry.path())};
       if (!std::filesystem::is_directory(entry) &&
-          std::any_of(extensions.cbegin(), extensions.cend(),
-                      [&canonical](const auto &extension) {
-                        return extension.empty()
-                                   ? !canonical.has_extension()
-                                   : canonical.string().ends_with(extension);
-                      }) &&
-          std::none_of(blacklist.cbegin(), blacklist.cend(),
-                       [&canonical](const auto &prefix) {
-                         return sourcemeta::core::is_under_path(canonical,
-                                                                prefix);
-                       })) {
+          std::ranges::any_of(extensions,
+                              [&canonical](const auto &extension) {
+                                return extension.empty()
+                                           ? !canonical.has_extension()
+                                           : canonical.string().ends_with(
+                                                 extension);
+                              }) &&
+          std::ranges::none_of(blacklist, [&canonical](const auto &prefix) {
+            return sourcemeta::core::is_under_path(canonical, prefix);
+          })) {
         if (std::filesystem::is_empty(canonical)) {
           continue;
         }
@@ -640,10 +640,9 @@ inline auto collect_json_paths(const std::filesystem::path &entry_path,
   }
 
   auto canonical{sourcemeta::core::weakly_canonical(entry_path)};
-  if (std::none_of(blacklist.cbegin(), blacklist.cend(),
-                   [&canonical](const auto &prefix) {
-                     return sourcemeta::core::is_under_path(canonical, prefix);
-                   })) {
+  if (std::ranges::none_of(blacklist, [&canonical](const auto &prefix) {
+        return sourcemeta::core::is_under_path(canonical, prefix);
+      })) {
     result.push_back(std::move(canonical));
   }
 }
@@ -800,8 +799,9 @@ inline auto for_each_json(const std::vector<std::string_view> &arguments,
       throw sourcemeta::core::FileError<NoInputFilesError>(scan_path);
     }
 
-    std::sort(result.begin(), result.end(),
-              [](const auto &left, const auto &right) { return left < right; });
+    std::ranges::sort(result, [](const auto &left, const auto &right) {
+      return left < right;
+    });
   } else {
     const auto blacklist{accumulate_ignore(arguments, options)};
     for (const auto &entry : arguments) {
@@ -809,7 +809,7 @@ inline auto for_each_json(const std::vector<std::string_view> &arguments,
       const auto before{result.size()};
       handle_json_entry(entry, blacklist, extensions, result, options,
                         formatting, empty_datasets);
-      std::sort(
+      std::ranges::sort(
           result.begin() + static_cast<std::ptrdiff_t>(before), result.end(),
           [](const auto &left, const auto &right) { return left < right; });
     }
@@ -867,10 +867,9 @@ for_each_json_streaming(const std::vector<std::string_view> &arguments,
                        paths);
     // The order the whole-vector form settles on, which it reaches by sorting
     // what it has read rather than what it is about to read
-    std::sort(paths.begin(), paths.end(),
-              [](const auto &left, const auto &right) {
-                return left.generic_string() < right.generic_string();
-              });
+    std::ranges::sort(paths, [](const auto &left, const auto &right) {
+      return left.generic_string() < right.generic_string();
+    });
 
     for (const auto &path : paths) {
       std::vector<InputJSON> entries;

@@ -9,7 +9,7 @@
 #include "inlines.h"
 #include "references.h"
 
-#include <algorithm>     // std::sort
+#include <algorithm>     // std::ranges::sort
 #include <array>         // std::array
 #include <cassert>       // assert
 #include <cstddef>       // std::size_t
@@ -62,7 +62,8 @@ inline auto is_email_local_character(const char character) noexcept -> bool {
 // The passes that run on the block structure once it is complete
 class PostProcessor {
 public:
-  explicit PostProcessor(Document &document) : document_{document} {}
+  explicit PostProcessor(Document &document) : document_{document} {
+  }
 
   // Parse the inlines of every leaf block in document order, which is the
   // order in which references count towards their expansion limit. Blocks
@@ -129,10 +130,10 @@ public:
       this->ordered_.push_back(entry.second);
     }
 
-    std::sort(this->ordered_.begin(), this->ordered_.end(),
-              [&nodes](const std::uint32_t left, const std::uint32_t right) {
-                return nodes[left].extra < nodes[right].extra;
-              });
+    std::ranges::sort(this->ordered_, [&nodes](const std::uint32_t left,
+                                               const std::uint32_t right) {
+      return nodes[left].extra < nodes[right].extra;
+    });
     for (const auto definition : this->ordered_) {
       this->document_.unlink(definition);
       if (nodes[definition].extra > 0) {
@@ -412,6 +413,7 @@ private:
     std::unreachable();
 #endif
   }
+
 #undef SOURCEMETA_CORE_MARKDOWN_NO_AUTOLINK_AFTER
 
   // Turn the email addresses of GFM section 6.9 in a text node into links,

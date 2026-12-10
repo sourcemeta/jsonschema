@@ -4,7 +4,6 @@
 #include <sourcemeta/blaze/evaluator.h>
 #include <sourcemeta/blaze/output.h>
 #include <sourcemeta/core/jsonschema.h>
-
 #include <sourcemeta/core/regex.h>
 
 #include <cassert>     // assert
@@ -26,7 +25,12 @@ static auto validate_name(const std::string_view name) -> void {
                                      "The schema rule name must not be empty");
   }
 
-  if (!sourcemeta::core::matches(PATTERN.value(), name)) [[unlikely]] {
+  const auto match{sourcemeta::core::matches(PATTERN.value(), name)};
+  if (match == sourcemeta::core::RegexMatchResult::Exhausted) [[unlikely]] {
+    throw SchemaRegexExhaustedError(NAME_PATTERN);
+  }
+
+  if (match != sourcemeta::core::RegexMatchResult::Match) [[unlikely]] {
     throw SchemaRuleInvalidNamePatternError(name, NAME_PATTERN);
   }
 }
@@ -72,7 +76,8 @@ SchemaRule::SchemaRule(const sourcemeta::core::JSON &schema,
     : SchemaTransformRule{extract_title(schema), extract_description(schema)},
       template_{compile(schema, walker, resolver, compiler, Mode::Exhaustive,
                         default_dialect, "", "", tweaks)},
-      scope_{scope} {};
+      scope_{scope} {
+}
 
 auto SchemaRule::condition(
     const sourcemeta::core::JSON &schema, const sourcemeta::core::JSON &,

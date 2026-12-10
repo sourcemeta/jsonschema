@@ -3,7 +3,7 @@
 #include "helpers.h"
 
 #include <cassert> // assert
-#include <utility> // std::pair
+#include <utility> // std::pair, std::move
 #include <vector>  // std::vector
 
 namespace sourcemeta::core {

@@ -2,10 +2,12 @@ class MultipleOfDefault final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   MultipleOfDefault()
       : SchemaTransformRule{
             "multiple_of_default",
-            "Setting `multipleOf` to 1 does not add any further constraint"} {};
+            "Setting `multipleOf` to 1 does not add any further constraint"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

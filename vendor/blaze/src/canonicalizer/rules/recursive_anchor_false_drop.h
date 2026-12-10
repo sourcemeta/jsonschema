@@ -1,8 +1,10 @@
 class RecursiveAnchorFalseDrop final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   RecursiveAnchorFalseDrop()
-      : SchemaTransformRule{"recursive_anchor_false_drop"} {};
+      : SchemaTransformRule{"recursive_anchor_false_drop"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

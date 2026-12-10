@@ -5,7 +5,8 @@ public:
         keeps_read_only_{names_read_only(target)},
         keeps_deprecated_{names_deprecated(target)},
         keeps_openapi_annotations_{names_openapi_annotations(target)},
-        keeps_default_mapping_{target == ConvertTarget::OpenAPI32} {};
+        keeps_default_mapping_{target == ConvertTarget::OpenAPI32} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

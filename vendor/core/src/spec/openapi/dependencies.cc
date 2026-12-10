@@ -4,14 +4,15 @@
 #include "discriminator.h"
 #include "document.h"
 
-#include <cassert> // assert
-#include <cstddef> // std::size_t
-#include <cstdint> // std::uint64_t
-#include <deque>   // std::deque
-#include <exception> // std::current_exception, std::exception_ptr, std::rethrow_exception
-#include <functional>    // std::equal_to, std::hash
+#include <cassert>       // assert
+#include <cstddef>       // std::size_t
+#include <cstdint>       // std::uint64_t, std::uint8_t
+#include <deque>         // std::deque
+#include <exception>     // std::exception, std::current_exception,
+                         // std::exception_ptr, std::rethrow_exception
+#include <functional>    // std::equal_to, std::hash, std::reference_wrapper
 #include <memory>        // std::make_unique, std::unique_ptr
-#include <optional>      // std::optional
+#include <optional>      // std::optional, std::nullopt
 #include <string_view>   // std::string_view
 #include <unordered_map> // std::unordered_map
 #include <utility>       // std::move
@@ -56,7 +57,10 @@ auto is_description(const JSON &document) -> bool {
 // A caller's resolver may run an allowance of its own, and running out of
 // that one is its business rather than this walk's, so such an error travels
 // wrapped to pass through the conversions below untouched
-struct ForeignLimitError {
+struct ForeignLimitError : public std::exception {
+  explicit ForeignLimitError(const std::exception_ptr &value) : error{value} {
+  }
+
   std::exception_ptr error;
 };
 
@@ -875,8 +879,10 @@ auto read_closure(Walk &walk, const Fetched &entry) -> void {
               // dependency that the walk reporting it reads nothing
               // of, so it is queued for that pass alone. Its own
               // closure is what that walk already reported, which is
-              // why it is not read a second time
-              assert(is_traversable(dependency.destination));
+              // why it is not read a second time. Any schema may
+              // arrive here, a dialect that JSON Schema itself
+              // publishes among them, as what a Schema Object names is
+              // that specification's to resolve rather than this one's
               if (holds_discriminator(*dependency.document)) {
                 walk.schemas.emplace_back(
                     Fetched{.identifier = JSON::String{dependency.destination},

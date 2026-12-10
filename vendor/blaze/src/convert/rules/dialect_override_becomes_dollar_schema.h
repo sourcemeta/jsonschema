@@ -14,7 +14,8 @@
 class DialectOverrideBecomesDollarSchema final : public SchemaTransformRule {
 public:
   DialectOverrideBecomesDollarSchema()
-      : SchemaTransformRule{"dialect_override_becomes_dollar_schema"} {};
+      : SchemaTransformRule{"dialect_override_becomes_dollar_schema"} {
+  }
 
   [[nodiscard]] auto condition(const sourcemeta::core::JSON &schema,
                                const sourcemeta::core::JSON &,
@@ -35,7 +36,9 @@ public:
            (at_dialect_declaration(schema, site) || this->says_nothing(site));
   }
 
-  auto begin_pass() const -> void override { this->redundant_.clear(); }
+  auto begin_pass() const -> void override {
+    this->redundant_.clear();
+  }
 
   auto plan(const sourcemeta::core::JSON &schema,
             const sourcemeta::core::JSON &,

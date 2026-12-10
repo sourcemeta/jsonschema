@@ -1,8 +1,10 @@
 class AnyOfRemoveFalseSchemas final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   AnyOfRemoveFalseSchemas()
-      : SchemaTransformRule{"anyof_remove_false_schemas"} {};
+      : SchemaTransformRule{"anyof_remove_false_schemas"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

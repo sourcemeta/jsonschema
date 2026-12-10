@@ -1,8 +1,10 @@
 class RequiredPropertyImplicit final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   RequiredPropertyImplicit()
-      : SchemaTransformRule{"required_property_implicit"} {};
+      : SchemaTransformRule{"required_property_implicit"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

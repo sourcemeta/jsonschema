@@ -7,7 +7,6 @@
 #include <array>       // std::array
 #include <cstddef>     // std::size_t
 #include <cstdint>     // std::uint32_t
-#include <limits>      // std::numeric_limits
 #include <optional>    // std::optional, std::nullopt
 #include <span>        // std::span
 #include <string>      // std::string
@@ -27,16 +26,18 @@ auto kdf_concat(const std::string_view shared_secret,
                 const std::string_view algorithm_id,
                 const std::string_view party_u_info,
                 const std::string_view party_v_info,
-                const std::size_t derived_key_bytes)
+                const std::size_t derived_key_bytes,
+                const std::uint32_t maximum_input_bytes)
     -> std::optional<std::string> {
   // The construction encodes each length and the key length in bits as a 32-bit
-  // field, so an input that would not fit cannot be represented
-  constexpr std::size_t MAXIMUM_FIELD{
-      std::numeric_limits<std::uint32_t>::max()};
-  if (algorithm_id.size() > MAXIMUM_FIELD ||
-      party_u_info.size() > MAXIMUM_FIELD ||
-      party_v_info.size() > MAXIMUM_FIELD ||
-      derived_key_bytes > MAXIMUM_FIELD / 8U) {
+  // field, so an input that would not fit cannot be represented. The bound the
+  // caller may tighten covers the three inputs; the derived length answers to
+  // the field alone, since tightening what may be read in says nothing about
+  // how much key may be read out
+  if (algorithm_id.size() > maximum_input_bytes ||
+      party_u_info.size() > maximum_input_bytes ||
+      party_v_info.size() > maximum_input_bytes ||
+      derived_key_bytes > KDF_CONCAT_MAXIMUM_INPUT_BYTES / 8U) {
     return std::nullopt;
   }
 

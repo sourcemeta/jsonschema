@@ -1,7 +1,8 @@
 class ShadowStrayDialectDeclaration final : public SchemaTransformRule {
 public:
   ShadowStrayDialectDeclaration()
-      : SchemaTransformRule{"shadow_stray_dialect_declaration"} {};
+      : SchemaTransformRule{"shadow_stray_dialect_declaration"} {
+  }
 
   [[nodiscard]] auto condition(const sourcemeta::core::JSON &schema,
                                const sourcemeta::core::JSON &,

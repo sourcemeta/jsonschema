@@ -1,15 +1,14 @@
+#include <sourcemeta/core/crypto.h>
+#include <sourcemeta/core/json.h>
+#include <sourcemeta/core/jsonrpc.h>
 #include <sourcemeta/core/mcp.h>
+#include <sourcemeta/core/text.h>
+#include <sourcemeta/core/unicode.h>
 
 #include "helpers.h"
 #include "validation.h"
 
-#include <sourcemeta/core/crypto.h>
-#include <sourcemeta/core/json.h>
-#include <sourcemeta/core/jsonrpc.h>
-#include <sourcemeta/core/text.h>
-#include <sourcemeta/core/unicode.h>
-
-#include <algorithm> // std::find
+#include <algorithm> // std::ranges::find
 #include <cassert>   // assert
 #include <optional>  // std::optional, std::nullopt
 #include <span>      // std::span
@@ -251,6 +250,18 @@ auto mcp_make_error_request_meta(
       return mcp_make_error(version, identifier, JSONRPC_CODE_INVALID_PARAMS,
                             "Invalid params: protocolVersion must be a string");
     case MCPRequestMetaStatus::UnsupportedProtocolVersion:
+      // A request whose bytes are not text is not a message this protocol
+      // carries at all, so it named no version to refuse and the reply cannot
+      // claim to be the error that names one. What is left is a malformed
+      // field, which "the server MUST reject [...] with JSON-RPC error code
+      // -32602 (Invalid params)"
+      // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+      // https://modelcontextprotocol.io/specification/2026-07-28/basic/index#_meta
+      if (!is_valid_utf8(requested)) {
+        return mcp_make_error(version, identifier, JSONRPC_CODE_INVALID_PARAMS,
+                              "Invalid params: malformed metadata field");
+      }
+
       return mcp_make_error_unsupported_protocol_version(version, identifier,
                                                          requested, supported);
     case MCPRequestMetaStatus::MissingClientCapabilities:
@@ -330,8 +341,11 @@ auto mcp_request_name_from_body(const sourcemeta::core::JSON &envelope)
 
 auto mcp_encode_header_value(const JSON::StringView value) -> std::string {
   internal::require(is_valid_utf8(value), "MCP header values must be UTF-8");
+  // What a producer must encode is any value matching the sentinel pattern,
+  // which a value too short to enclose a body still does, so the pattern is
+  // what this asks about rather than the longer form a reader decodes
   if (sourcemeta::core::mcp_is_plain_header_value(value) &&
-      !sourcemeta::core::mcp_is_encoded_header_value(value)) {
+      !sourcemeta::core::mcp_matches_header_sentinel(value)) {
     return std::string{value};
   }
   return std::string{sourcemeta::core::MCP_HEADER_SENTINEL_PREFIX} +
@@ -389,8 +403,8 @@ auto mcp_validate_request_headers(
       return transport_error(version, identifier, JSONRPC_CODE_INVALID_REQUEST,
                              "Invalid protocol version header");
     }
-    if (std::find(supported_versions.begin(), supported_versions.end(),
-                  *protocol_version_header) == supported_versions.end()) {
+    if (std::ranges::find(supported_versions, *protocol_version_header) ==
+        supported_versions.end()) {
       return transport_error(version, identifier, JSONRPC_CODE_INVALID_REQUEST,
                              "Unsupported protocol version");
     }
@@ -454,8 +468,8 @@ auto mcp_validate_request_headers(
         version, identifier, MCP_HEADER_PROTOCOL_VERSION,
         *protocol_version_header, *body_version);
   }
-  if (std::find(supported_versions.begin(), supported_versions.end(),
-                *protocol_version_header) == supported_versions.end()) {
+  if (std::ranges::find(supported_versions, *protocol_version_header) ==
+      supported_versions.end()) {
     return mcp_make_error_unsupported_protocol_version(
         version, identifier, *protocol_version_header, supported_versions);
   }

@@ -1,8 +1,7 @@
 #include <sourcemeta/blaze/configuration.h>
-#include <sourcemeta/core/jsonschema.h>
-
 #include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/json.h>
+#include <sourcemeta/core/jsonschema.h>
 
 #include <cassert> // assert
 #include <cstdint> // std::uint8_t
@@ -353,11 +352,10 @@ auto Configuration::fetch(const Lock &lock, const FetchCallback &fetcher,
   }
 
   for (const auto &[lock_uri, lock_entry] : lock) {
-    if (!this->dependencies.contains(lock_uri)) {
-      if (!emit_event(on_event, FetchEvent::Type::Orphaned, lock_uri,
-                      lock_entry.path, 0, 0, {}, nullptr, true)) {
-        return;
-      }
+    if (!this->dependencies.contains(lock_uri) &&
+        !emit_event(on_event, FetchEvent::Type::Orphaned, lock_uri,
+                    lock_entry.path, 0, 0, {}, nullptr, true)) {
+      return;
     }
   }
 }

@@ -22,7 +22,8 @@ SOURCEMETA_CORE_ERROR_WARNINGS_PUSH
 class SOURCEMETA_CORE_YAML_EXPORT YAMLError : public Error {
 public:
   /// Create a general error
-  YAMLError(const StaticString message) noexcept : Error{message} {}
+  YAMLError(const StaticString message) noexcept : Error{message} {
+  }
 };
 
 /// @ingroup yaml
@@ -32,12 +33,14 @@ public:
   /// Create a parsing error
   YAMLParseError(const std::uint64_t line, const std::uint64_t column) noexcept
       : Error{"Failed to parse the YAML document"}, line_{line},
-        column_{column} {}
+        column_{column} {
+  }
 
   /// Create a parsing error with a custom message
   YAMLParseError(const StaticString message, const std::uint64_t line,
                  const std::uint64_t column) noexcept
-      : Error{message}, line_{line}, column_{column} {}
+      : Error{message}, line_{line}, column_{column} {
+  }
 
   /// Get the line number of the error
   [[nodiscard]] auto line() const noexcept -> std::uint64_t {
@@ -61,12 +64,14 @@ public:
   /// Create a file parsing error
   YAMLFileParseError(const StaticString message, std::filesystem::path path,
                      const std::uint64_t line, const std::uint64_t column)
-      : YAMLParseError{message, line, column}, path_{std::move(path)} {}
+      : YAMLParseError{message, line, column}, path_{std::move(path)} {
+  }
 
   /// Create a file parsing error from a parse error
   YAMLFileParseError(std::filesystem::path path, const YAMLParseError &parent)
       : YAMLParseError{parent.message(), parent.line(), parent.column()},
-        path_{std::move(path)} {}
+        path_{std::move(path)} {
+  }
 
   /// Get the file path of the error
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
@@ -86,7 +91,8 @@ public:
   YAMLUnknownAnchorError(const std::string_view anchor_name,
                          const std::uint64_t line, const std::uint64_t column)
       : YAMLParseError{"YAML alias references undefined anchor", line, column},
-        anchor_name_{anchor_name} {}
+        anchor_name_{anchor_name} {
+  }
 
   /// Get the anchor name of the error
   [[nodiscard]] auto anchor() const noexcept -> std::string_view {
@@ -108,7 +114,8 @@ public:
   YAMLDuplicateKeyError(const std::string_view key_name,
                         const std::uint64_t line, const std::uint64_t column)
       : YAMLParseError{"Duplicate key in YAML mapping", line, column},
-        key_name_{key_name} {}
+        key_name_{key_name} {
+  }
 
   /// Get the key name of the error
   [[nodiscard]] auto key() const noexcept -> std::string_view {

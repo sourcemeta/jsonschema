@@ -1,13 +1,13 @@
-#include <sourcemeta/core/mcp.h>
-
-#include "validation.h"
-
 #include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/http.h>
+#include <sourcemeta/core/mcp.h>
 #include <sourcemeta/core/text.h>
 #include <sourcemeta/core/unicode.h>
 
-#include <algorithm> // std::sort, std::lower_bound, std::lexicographical_compare
+#include "validation.h"
+
+#include <algorithm> // std::ranges::lexicographical_compare,
+                     // std::ranges::lower_bound, std::ranges::sort
 #include <iterator>  // std::next
 #include <set>       // std::set
 #include <string>    // std::string, std::to_string
@@ -39,9 +39,8 @@ auto value_at(const JSON &arguments, const MCPHeaderParameter &parameter)
 struct NameLess {
   auto operator()(const JSON::StringView left,
                   const JSON::StringView right) const -> bool {
-    return std::lexicographical_compare(
-        left.begin(), left.end(), right.begin(), right.end(),
-        [](const char left_character, const char right_character) {
+    return std::ranges::lexicographical_compare(
+        left, right, [](const char left_character, const char right_character) {
           return sourcemeta::core::to_lowercase(left_character) <
                  sourcemeta::core::to_lowercase(right_character);
         });
@@ -180,19 +179,16 @@ auto mcp_validate_parameter_headers(
                              entry.second);
       }
     }
-    std::sort(indexed.begin(), indexed.end(),
-              [](const auto &left, const auto &right) {
-                return NameLess{}(left.first, right.first);
-              });
+    std::ranges::sort(indexed, [](const auto &left, const auto &right) {
+      return NameLess{}(left.first, right.first);
+    });
   }
   for (const auto &parameter : parameters) {
     std::optional<JSON::StringView> header;
     if (use_index) {
-      const auto found{std::lower_bound(indexed.begin(), indexed.end(),
-                                        parameter.name,
-                                        [](const auto &entry, const auto name) {
-                                          return NameLess{}(entry.first, name);
-                                        })};
+      const auto found{std::ranges::lower_bound(
+          indexed, parameter.name, NameLess{},
+          &std::pair<JSON::StringView, JSON::StringView>::first)};
       if (found != indexed.end() &&
           equals_ignore_case(found->first, parameter.name)) {
         header = found->second;

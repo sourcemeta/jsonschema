@@ -1,19 +1,10 @@
+#include <sourcemeta/blaze/compiler.h>
+#include <sourcemeta/blaze/evaluator.h>
+#include <sourcemeta/blaze/output.h>
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/jsonschema.h>
-
-#include <sourcemeta/blaze/compiler.h>
-#include <sourcemeta/blaze/evaluator.h>
-#include <sourcemeta/blaze/output.h>
-
-#include <cassert>     // assert
-#include <iostream>    // std::cout, std::cerr
-#include <iterator>    // std::next
-#include <map>         // std::map
-#include <sstream>     // std::ostringstream
-#include <string>      // std::string
-#include <string_view> // std::string_view
 
 #include "command.h"
 #include "configuration.h"
@@ -23,6 +14,14 @@
 #include "print.h"
 #include "resolver.h"
 #include "utils.h"
+
+#include <cassert>     // assert
+#include <iostream>    // std::cout, std::cerr
+#include <iterator>    // std::next
+#include <map>         // std::map
+#include <sstream>     // std::ostringstream
+#include <string>      // std::string
+#include <string_view> // std::string_view
 
 namespace {
 

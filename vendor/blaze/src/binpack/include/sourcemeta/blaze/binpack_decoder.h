@@ -6,7 +6,6 @@
 #endif
 
 #include <sourcemeta/blaze/binpack_encoding.h>
-
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/json.h>
 

@@ -4,8 +4,6 @@
 #include <sourcemeta/core/jsonschema.h>
 #include <sourcemeta/core/yaml.h>
 
-#include <iostream> // std::cout
-
 #include "command.h"
 #include "configuration.h"
 #include "error.h"
@@ -13,6 +11,8 @@
 #include "logger.h"
 #include "resolver.h"
 #include "utils.h"
+
+#include <iostream> // std::cout
 
 auto sourcemeta::jsonschema::bundle(const sourcemeta::core::Options &options)
     -> void {

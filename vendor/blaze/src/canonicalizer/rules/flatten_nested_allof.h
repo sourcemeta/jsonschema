@@ -1,7 +1,9 @@
 class FlattenNestedAllOf final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  FlattenNestedAllOf() : SchemaTransformRule{"flatten_nested_allof"} {};
+
+  FlattenNestedAllOf() : SchemaTransformRule{"flatten_nested_allof"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

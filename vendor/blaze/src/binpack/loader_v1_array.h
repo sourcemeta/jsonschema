@@ -2,7 +2,6 @@
 #define SOURCEMETA_BLAZE_BINPACK_LOADER_V1_ARRAY_H_
 
 #include <sourcemeta/blaze/binpack.h>
-
 #include <sourcemeta/core/json.h>
 
 #include <algorithm> // std::transform
@@ -18,7 +17,7 @@ namespace sourcemeta::blaze::v1 {
 // they keep their casing rather than following the C++ naming convention
 // NOLINTBEGIN(readability-identifier-naming)
 
-auto FIXED_TYPED_ARRAY(const sourcemeta::core::JSON &options)
+inline auto FIXED_TYPED_ARRAY(const sourcemeta::core::JSON &options)
     -> BinPackEncoding {
   assert(options.defines("size"));
   assert(options.defines("encoding"));
@@ -45,7 +44,7 @@ auto FIXED_TYPED_ARRAY(const sourcemeta::core::JSON &options)
       .prefix_encodings = std::move(encodings)};
 }
 
-auto BOUNDED_8BITS_TYPED_ARRAY(const sourcemeta::core::JSON &options)
+inline auto BOUNDED_8BITS_TYPED_ARRAY(const sourcemeta::core::JSON &options)
     -> BinPackEncoding {
   assert(options.defines("minimum"));
   assert(options.defines("maximum"));
@@ -77,7 +76,7 @@ auto BOUNDED_8BITS_TYPED_ARRAY(const sourcemeta::core::JSON &options)
       .prefix_encodings = std::move(encodings)};
 }
 
-auto FLOOR_TYPED_ARRAY(const sourcemeta::core::JSON &options)
+inline auto FLOOR_TYPED_ARRAY(const sourcemeta::core::JSON &options)
     -> BinPackEncoding {
   assert(options.defines("minimum"));
   assert(options.defines("encoding"));
@@ -104,7 +103,7 @@ auto FLOOR_TYPED_ARRAY(const sourcemeta::core::JSON &options)
       .prefix_encodings = std::move(encodings)};
 }
 
-auto ROOF_TYPED_ARRAY(const sourcemeta::core::JSON &options)
+inline auto ROOF_TYPED_ARRAY(const sourcemeta::core::JSON &options)
     -> BinPackEncoding {
   assert(options.defines("maximum"));
   assert(options.defines("encoding"));

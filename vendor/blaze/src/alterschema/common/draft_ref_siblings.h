@@ -2,10 +2,12 @@ class DraftRefSiblings final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   DraftRefSiblings()
       : SchemaTransformRule{"draft_ref_siblings",
                             "In Draft 7 and older dialects, keywords sibling "
-                            "to `$ref` are never evaluated"} {}
+                            "to `$ref` are never evaluated"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

@@ -3,18 +3,26 @@
 
 #include <sourcemeta/core/json_value.h>
 
-#include <algorithm> // std::sort
-#include <bitset>    // std::bitset
-#include <cassert>   // assert
-#include <chrono>    // std::chrono
-#include <concepts> // std::same_as, std::constructible_from, std::invocable, std::invocable
-#include <filesystem> // std::filesystem
-#include <functional> // std::function
-#include <optional>   // std::optional, std::nullopt, std::bad_optional_access
-#include <tuple> // std::tuple, std::apply, std::tuple_element_t, std::tuple_size, std::tuple_size_v
-#include <type_traits> // std::false_type, std::true_type, std::is_enum_v, std::underlying_type_t, std::is_same_v, std::is_base_of_v, std::remove_cvref_t
-#include <utility> // std::pair, std::make_index_sequence, std::index_sequence, std::in_range
-#include <variant> // std::variant, std::variant_size_v, std::variant_alternative_t, std::visit
+#include <algorithm>   // std::sort
+#include <bitset>      // std::bitset
+#include <cassert>     // assert
+#include <chrono>      // std::chrono
+#include <concepts>    // std::same_as, std::constructible_from, std::invocable,
+                       // std::invocable
+#include <filesystem>  // std::filesystem
+#include <functional>  // std::function
+#include <optional>    // std::optional, std::nullopt, std::bad_optional_access
+#include <tuple>       // std::tuple, std::apply, std::tuple_element_t,
+                       // std::tuple_size, std::tuple_size_v
+#include <type_traits> // std::false_type, std::true_type, std::is_enum_v,
+                       // std::underlying_type_t, std::is_same_v,
+                       // std::is_base_of_v, std::remove_cvref_t,
+                       // std::is_integral_v, std::is_convertible_v
+#include <utility>     // std::pair, std::make_index_sequence,
+                       // std::index_sequence, std::in_range, std::move,
+                       // std::make_pair
+#include <variant>     // std::variant, std::variant_size_v,
+                       // std::variant_alternative_t, std::visit
 
 namespace sourcemeta::core {
 
@@ -24,23 +32,27 @@ concept json_auto_has_mapped_type = requires { typename T::mapped_type; };
 
 /// @ingroup json
 template <typename T> struct JSONAutoIsBasicString : std::false_type {};
+
 template <typename CharT, typename Traits, typename Alloc>
 struct JSONAutoIsBasicString<std::basic_string<CharT, Traits, Alloc>>
     : std::true_type {};
 
 /// @ingroup json
 template <typename T> struct JSONAutoIsBasicStringView : std::false_type {};
+
 template <typename CharT, typename Traits>
 struct JSONAutoIsBasicStringView<std::basic_string_view<CharT, Traits>>
     : std::true_type {};
 
 /// @ingroup json
 template <typename T> struct JSONAutoIsBitset : std::false_type {};
+
 template <std::size_t N>
 struct JSONAutoIsBitset<std::bitset<N>> : std::true_type {};
 
 /// @ingroup json
 template <typename T> struct json_auto_bitset_size;
+
 template <std::size_t N>
 struct json_auto_bitset_size<std::bitset<N>>
     : std::integral_constant<std::size_t, N> {};
@@ -249,7 +261,7 @@ template <typename T>
   requires std::is_same_v<T, std::filesystem::file_time_type>
 auto from_json(const JSON &value) -> std::optional<T> {
   if (value.is_integer()) {
-    using file_time_type = std::filesystem::file_time_type;
+    using std::filesystem::file_time_type;
     return file_time_type{file_time_type::duration{
         static_cast<file_time_type::duration::rep>(value.to_integer())}};
   }

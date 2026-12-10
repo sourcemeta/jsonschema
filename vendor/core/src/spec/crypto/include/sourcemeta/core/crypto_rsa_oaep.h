@@ -38,17 +38,16 @@ enum class RSAOAEPHash : std::uint8_t {
 ///
 /// const auto wrapped{sourcemeta::core::rsa_oaep_encrypt(
 ///     public_key, sourcemeta::core::RSAOAEPHash::SHA256, key,
-///     sourcemeta::core::system_random_generator)};
+///     sourcemeta::core::system_random_source())};
 /// assert(wrapped.has_value());
 /// ```
-/// On OpenSSL, Apple and Windows builds this generator is ignored, as the
+/// On OpenSSL, Apple and Windows builds this source is ignored, as the
 /// provider draws the seed itself and cannot be pointed at another source.
 /// Only a build without a system provider draws the seed from it.
-auto SOURCEMETA_CORE_CRYPTO_EXPORT
-rsa_oaep_encrypt(const PublicKey &key, const RSAOAEPHash hash,
-                 const std::string_view plaintext,
-                 const RandomGenerator &random_generator_fallback)
-    -> std::optional<std::string>;
+auto SOURCEMETA_CORE_CRYPTO_EXPORT rsa_oaep_encrypt(
+    const PublicKey &key, const RSAOAEPHash hash,
+    const std::string_view plaintext,
+    const RandomSource &random_source_fallback) -> std::optional<std::string>;
 
 /// @ingroup crypto
 /// Decrypt a message produced by rsa_oaep_encrypt under the matching RSA

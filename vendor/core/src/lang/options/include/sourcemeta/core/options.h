@@ -5,9 +5,7 @@
 #include <sourcemeta/core/options_export.h>
 #endif
 
-// NOLINTBEGIN(misc-include-cleaner)
 #include <sourcemeta/core/options_error.h>
-// NOLINTEND(misc-include-cleaner)
 
 #include <cstddef>          // std::size_t
 #include <initializer_list> // std::initializer_list
@@ -76,6 +74,9 @@ public:
   /// Move constructor
   Options(Options &&) noexcept = default;
   auto operator=(Options &&) noexcept -> Options & = default;
+
+  /// Destructor
+  ~Options() = default;
 
   /// Declare a new option, which must take a value
   auto option(std::string &&name, std::initializer_list<std::string> aliases)

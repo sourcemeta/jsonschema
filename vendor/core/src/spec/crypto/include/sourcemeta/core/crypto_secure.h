@@ -81,12 +81,18 @@ inline auto secure_zero(std::string &value) noexcept -> void {
 /// ```
 struct SecureStringScope {
   /// Capture the string to wipe when leaving the current scope.
-  explicit SecureStringScope(std::string &value) noexcept : target{value} {}
+  explicit SecureStringScope(std::string &value) noexcept : target{value} {
+  }
+
   SecureStringScope(const SecureStringScope &) = delete;
   auto operator=(const SecureStringScope &) -> SecureStringScope & = delete;
   SecureStringScope(SecureStringScope &&) = delete;
   auto operator=(SecureStringScope &&) -> SecureStringScope & = delete;
-  ~SecureStringScope() { secure_zero(this->target); }
+
+  ~SecureStringScope() {
+    secure_zero(this->target);
+  }
+
   /// The captured string, whose storage is wiped at scope exit.
   std::string &target;
 };
@@ -115,7 +121,8 @@ template <typename T> struct SecureAllocator {
   /// Construct from an allocator for another type, as the containers require.
   template <typename Other>
   constexpr SecureAllocator(
-      [[maybe_unused]] const SecureAllocator<Other> &other) noexcept {}
+      [[maybe_unused]] const SecureAllocator<Other> &other) noexcept {
+  }
 
   /// Allocate storage for the given number of objects.
   [[nodiscard]] auto allocate(const std::size_t count) -> T * {
@@ -172,15 +179,18 @@ public:
 
   /// Construct from a view of bytes.
   SecureString(const std::string_view value)
-      : buffer_(value.begin(), value.end()) {}
+      : buffer_(value.begin(), value.end()) {
+  }
 
   /// Construct from a pointer and a length.
   SecureString(const char *const data, const size_type length)
-      : buffer_(data, data + length) {}
+      : buffer_(data, data + length) {
+  }
 
   /// Construct a run of a repeated byte.
   SecureString(const size_type count, const char value)
-      : buffer_(count, value) {}
+      : buffer_(count, value) {
+  }
 
   /// The number of bytes held.
   [[nodiscard]] auto size() const noexcept -> size_type {
@@ -209,7 +219,9 @@ public:
   }
 
   /// Append a single byte.
-  auto push_back(const char value) -> void { this->buffer_.push_back(value); }
+  auto push_back(const char value) -> void {
+    this->buffer_.push_back(value);
+  }
 
   /// Append a view of bytes.
   auto append(const std::string_view value) -> void {

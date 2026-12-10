@@ -5,12 +5,9 @@
 #include <sourcemeta/core/metapack_export.h>
 #endif
 
-// NOLINTBEGIN(misc-include-cleaner)
-#include <sourcemeta/core/metapack_format.h>
-// NOLINTEND(misc-include-cleaner)
-
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/json.h>
+#include <sourcemeta/core/metapack_format.h>
 
 #include <array>       // std::array
 #include <chrono>      // std::chrono::system_clock

@@ -1,7 +1,9 @@
 class UnknownTypeNames final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::false_type;
-  UnknownTypeNames() : SchemaTransformRule{"unknown_type_names"} {};
+
+  UnknownTypeNames() : SchemaTransformRule{"unknown_type_names"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

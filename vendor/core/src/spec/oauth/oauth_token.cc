@@ -1,6 +1,5 @@
-#include <sourcemeta/core/oauth_token.h>
-
 #include <sourcemeta/core/json.h>
+#include <sourcemeta/core/oauth_token.h>
 #include <sourcemeta/core/text.h>
 #include <sourcemeta/core/uri.h>
 
@@ -117,7 +116,8 @@ auto oauth_build_token_request_client_credentials(
   oauth_append_resources(sink, resources);
 }
 
-OAuthTokenResponse::OAuthTokenResponse(const JSON &data) : data_{&data} {}
+OAuthTokenResponse::OAuthTokenResponse(const JSON &data) : data_{&data} {
+}
 
 auto OAuthTokenResponse::access_token() const
     -> std::optional<std::string_view> {
@@ -167,7 +167,9 @@ auto OAuthTokenResponse::has_scope(const std::string_view value) const -> bool {
   return granted.has_value() && oauth_scope_contains(granted.value(), value);
 }
 
-auto OAuthTokenResponse::data() const -> const JSON & { return *this->data_; }
+auto OAuthTokenResponse::data() const -> const JSON & {
+  return *this->data_;
+}
 
 auto oauth_parse_token_request(
     const std::string_view body, SecureString &storage,

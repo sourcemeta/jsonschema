@@ -1,8 +1,6 @@
 #include <sourcemeta/core/process.h>
 
-// NOLINTBEGIN(misc-include-cleaner)
 #include "command_line.h"
-// NOLINTEND(misc-include-cleaner)
 
 #include <array>            // std::array
 #include <cassert>          // assert
@@ -11,9 +9,9 @@
 #include <filesystem>       // std::filesystem
 #include <initializer_list> // std::initializer_list
 #include <span>             // std::span
-#include <string>           // std::string
+#include <string>           // std::string, std::wstring
 #include <string_view>      // std::string_view
-#include <utility>          // std::move
+#include <utility>          // std::move, std::pair
 #include <vector>           // std::vector
 
 #if defined(_WIN32) && !defined(__MSYS__) && !defined(__CYGWIN__)
@@ -23,20 +21,30 @@
 #endif
 #include <sourcemeta/core/text.h>
 
+#include <windows.h> // CreateProcessW, CreatePipe, CreateFileW, DuplicateHandle, GetStdHandle, ReadFile, WriteFile, SetHandleInformation, STARTUPINFOW, PROCESS_INFORMATION, WaitForSingleObject, GetExitCodeProcess, MultiByteToWideChar, CloseHandle, WAIT_FAILED
+
 #include <algorithm>  // std::sort
 #include <functional> // std::ref
 #include <map>        // std::map
 #include <thread>     // std::thread
-#include <windows.h> // CreateProcessW, CreatePipe, CreateFileW, DuplicateHandle, GetStdHandle, ReadFile, WriteFile, SetHandleInformation, STARTUPINFOW, PROCESS_INFORMATION, WaitForSingleObject, GetExitCodeProcess, MultiByteToWideChar, CloseHandle, WAIT_FAILED
 #else
-#include <csignal> // sigset_t, sigemptyset, sigaddset, sigismember, sigpending, sigwait, SIGPIPE, SIG_BLOCK, SIG_SETMASK
-#include <fcntl.h> // fcntl, FD_CLOEXEC, F_GETFD, F_SETFD, F_GETFL, F_SETFL, O_NONBLOCK
-#include <poll.h> // poll, pollfd, POLLIN, POLLOUT, POLLERR, POLLHUP, POLLNVAL
-#include <pthread.h> // pthread_sigmask
-#include <spawn.h> // posix_spawnp, posix_spawnattr_t, posix_spawnattr_init, posix_spawnattr_destroy, posix_spawn_file_actions_t, posix_spawn_file_actions_init, posix_spawn_file_actions_destroy, posix_spawn_file_actions_adddup2, pid_t
+#include <fcntl.h>    // fcntl, FD_CLOEXEC, F_GETFD, F_SETFD, F_GETFL, F_SETFL,
+                      // O_NONBLOCK
+#include <poll.h>     // poll, pollfd, POLLIN, POLLOUT, POLLERR, POLLHUP,
+                      // POLLNVAL
+#include <pthread.h>  // pthread_sigmask
+#include <spawn.h>    // posix_spawnp, posix_spawnattr_t, posix_spawnattr_init,
+                      // posix_spawnattr_destroy, posix_spawn_file_actions_t,
+                      // posix_spawn_file_actions_init,
+                      // posix_spawn_file_actions_destroy,
+                      // posix_spawn_file_actions_adddup2, pid_t
 #include <sys/wait.h> // waitpid, WIFEXITED, WEXITSTATUS
-#include <unistd.h> // pipe, read, write, close, chdir, STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO
+#include <unistd.h>   // pipe, read, write, close, chdir, STDIN_FILENO,
+                      // STDOUT_FILENO, STDERR_FILENO
 
+#include <csignal> // sigset_t, sigemptyset, sigaddset, sigismember, sigpending, sigwait, SIGPIPE, SIG_BLOCK, SIG_SETMASK
+
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 extern char **environ;
 #endif
 
@@ -55,13 +63,21 @@ namespace {
 class Handle {
 public:
   Handle() = default;
-  explicit Handle(HANDLE value) : value_{value} {}
-  ~Handle() { this->close(); }
+
+  explicit Handle(HANDLE value) : value_{value} {
+  }
+
+  ~Handle() {
+    this->close();
+  }
+
   Handle(const Handle &) = delete;
   auto operator=(const Handle &) -> Handle & = delete;
+
   Handle(Handle &&other) noexcept : value_{other.value_} {
     other.value_ = nullptr;
   }
+
   auto operator=(Handle &&other) noexcept -> Handle & {
     if (this != &other) {
       this->close();
@@ -72,7 +88,9 @@ public:
     return *this;
   }
 
-  [[nodiscard]] auto get() const noexcept -> HANDLE { return this->value_; }
+  [[nodiscard]] auto get() const noexcept -> HANDLE {
+    return this->value_;
+  }
 
   [[nodiscard]] auto valid() const noexcept -> bool {
     return this->value_ != nullptr && this->value_ != INVALID_HANDLE_VALUE;
@@ -214,10 +232,19 @@ namespace {
 class Descriptor {
 public:
   Descriptor() = default;
-  explicit Descriptor(const int value) : value_{value} {}
-  ~Descriptor() { this->close(); }
+
+  explicit Descriptor(const int value) : value_{value} {
+  }
+
+  ~Descriptor() {
+    this->close();
+  }
+
   Descriptor(const Descriptor &) = delete;
   auto operator=(const Descriptor &) -> Descriptor & = delete;
+
+  Descriptor(Descriptor &&) = delete;
+
   auto operator=(Descriptor &&other) noexcept -> Descriptor & {
     if (this != &other) {
       this->close();
@@ -228,7 +255,9 @@ public:
     return *this;
   }
 
-  [[nodiscard]] auto get() const noexcept -> int { return this->value_; }
+  [[nodiscard]] auto get() const noexcept -> int {
+    return this->value_;
+  }
 
   [[nodiscard]] auto valid() const noexcept -> bool {
     return this->value_ != -1;
@@ -727,6 +756,7 @@ auto execute(const std::string &program,
   pid_t process_id;
   const int spawn_result{
       posix_spawnp(&process_id, program.c_str(), &file_actions, &attributes,
+                   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
                    const_cast<char *const *>(argv.data()),
                    input.environment.has_value() ? envp.data() : environ)};
 

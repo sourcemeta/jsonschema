@@ -70,10 +70,15 @@ struct ActiveContext {
 // compaction algorithms, decrementing on every exit path
 struct NestingDepthScope {
   std::size_t &counter;
+
   explicit NestingDepthScope(std::size_t &value) : counter{value} {
     this->counter += 1;
   }
-  ~NestingDepthScope() { this->counter -= 1; }
+
+  ~NestingDepthScope() {
+    this->counter -= 1;
+  }
+
   NestingDepthScope(const NestingDepthScope &) = delete;
   auto operator=(const NestingDepthScope &) -> NestingDepthScope & = delete;
   NestingDepthScope(NestingDepthScope &&) = delete;
@@ -104,6 +109,19 @@ struct ExpansionState {
   // API Section 4.1.2 step 5.2.2)
   bool validate_scoped_context{true};
   std::vector<JSON::String> remote_context_chain;
+  // How many imports are merging at this point. An import is dereferenced
+  // without joining the remote context chain, so the limit that bounds a
+  // chain of remote references cannot bound a chain of imports, and the only
+  // rule the specification gives for imports looks one level deep, at the
+  // imported context's own entries, which never sees an import written
+  // inside a term's scoped context (JSON-LD 1.1 API Section 4.1.2 steps
+  // 5.2.3 and 5.6.7). Such a chain has no termination condition in the
+  // algorithm as written, so a processor-defined bound stands in its place
+  std::size_t import_depth{0};
+  // The bound on that chain. It is wholly processor-defined, unlike the limit
+  // on remote contexts, which the specification at least asks for, so it
+  // stands on its own and is free to move independently of it
+  static constexpr std::size_t MAXIMUM_IMPORT_DEPTH{32};
   // The `@context` entry of every remote context already dereferenced in this
   // expansion, keyed by the reference that loaded it. Step 5.2.4: "If context
   // was previously dereferenced, then the processor MUST NOT do a further
@@ -161,7 +179,9 @@ struct SuspendedDropReportingScope {
     this->state.drop_callback = nullptr;
   }
 
-  ~SuspendedDropReportingScope() { this->state.drop_callback = this->previous; }
+  ~SuspendedDropReportingScope() {
+    this->state.drop_callback = this->previous;
+  }
 
   SuspendedDropReportingScope(const SuspendedDropReportingScope &) = delete;
   auto operator=(const SuspendedDropReportingScope &)
@@ -209,7 +229,9 @@ struct ProtectedOverrideScope {
     this->flag = true;
   }
 
-  ~ProtectedOverrideScope() { this->flag = this->previous; }
+  ~ProtectedOverrideScope() {
+    this->flag = this->previous;
+  }
 
   ProtectedOverrideScope(const ProtectedOverrideScope &) = delete;
   auto operator=(const ProtectedOverrideScope &)
@@ -230,7 +252,9 @@ struct RemoteContextScope {
     this->chain.push_back(reference);
   }
 
-  ~RemoteContextScope() { this->chain.pop_back(); }
+  ~RemoteContextScope() {
+    this->chain.pop_back();
+  }
 
   RemoteContextScope(const RemoteContextScope &) = delete;
   auto operator=(const RemoteContextScope &) -> RemoteContextScope & = delete;

@@ -1,6 +1,5 @@
-#include <sourcemeta/core/email.h>
-
 #include <sourcemeta/core/dns.h>
+#include <sourcemeta/core/email.h>
 #include <sourcemeta/core/text.h>
 #include <sourcemeta/core/unicode.h>
 

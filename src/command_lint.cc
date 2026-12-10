@@ -1,12 +1,21 @@
 #include <sourcemeta/blaze/alterschema.h>
+#include <sourcemeta/blaze/compiler.h>
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/jsonschema.h>
 #include <sourcemeta/core/openapi.h>
 
-#include <sourcemeta/blaze/compiler.h>
+#include "command.h"
+#include "configuration.h"
+#include "error.h"
+#include "input.h"
+#include "logger.h"
+#include "print.h"
+#include "resolver.h"
+#include "utils.h"
 
+#include <algorithm>   // std::ranges::sort
 #include <cstdint>     // std::uint8_t
 #include <cstdlib>     // EXIT_SUCCESS
 #include <filesystem>  // std::filesystem::current_path
@@ -17,15 +26,6 @@
 #include <sstream>     // std::ostringstream
 #include <string_view> // std::string_view
 #include <utility>     // std::pair
-
-#include "command.h"
-#include "configuration.h"
-#include "error.h"
-#include "input.h"
-#include "logger.h"
-#include "print.h"
-#include "resolver.h"
-#include "utils.h"
 
 namespace {
 
@@ -543,7 +543,7 @@ static auto lint_fix_entry(const sourcemeta::jsonschema::InputJSON &entry,
   auto copy = entry.second;
   bool printed_progress{false};
 
-  const auto wrapper_result = sourcemeta::jsonschema::try_catch(options, [&]() {
+  const auto wrapper_result = sourcemeta::jsonschema::try_catch(options, [&] {
     try {
       const auto apply_result =
           is_openapi
@@ -613,10 +613,8 @@ static auto lint_fix_entry(const sourcemeta::jsonschema::InputJSON &entry,
     }
 
     if (entry.from_stdin) {
-      if (format_output) {
-        if (!keep_ordering) {
-          format_document(copy, entry, custom_resolver, dialect, is_openapi);
-        }
+      if (format_output && !keep_ordering) {
+        format_document(copy, entry, custom_resolver, dialect, is_openapi);
       }
 
       sourcemeta::jsonschema::write_schema(copy, std::cout, indentation,
@@ -678,7 +676,7 @@ static auto lint_check_entry(const sourcemeta::jsonschema::InputJSON &entry,
   const auto is_openapi{
       sourcemeta::core::openapi_version(entry.second).has_value()};
   bool printed_progress{false};
-  const auto wrapper_result = sourcemeta::jsonschema::try_catch(options, [&]() {
+  const auto wrapper_result = sourcemeta::jsonschema::try_catch(options, [&] {
     try {
       const auto subresult =
           is_openapi
@@ -819,7 +817,7 @@ auto sourcemeta::jsonschema::lint(const sourcemeta::core::Options &options)
   if (!options.contains("only") && !configuration_excludes.empty()) {
     std::vector<sourcemeta::core::JSON::String> sorted_excludes{
         configuration_excludes.cbegin(), configuration_excludes.cend()};
-    std::sort(sorted_excludes.begin(), sorted_excludes.end());
+    std::ranges::sort(sorted_excludes);
     for (const auto &exclude : sorted_excludes) {
       if (bundle.remove(exclude)) {
         LOG_VERBOSE(options)
@@ -834,11 +832,10 @@ auto sourcemeta::jsonschema::lint(const sourcemeta::core::Options &options)
       rules.emplace_back(rule->name(), rule->message());
     }
 
-    std::sort(
-        rules.begin(), rules.end(), [](const auto &left, const auto &right) {
-          return left.first < right.first ||
-                 (left.first == right.first && left.second < right.second);
-        });
+    std::ranges::sort(rules, [](const auto &left, const auto &right) {
+      return left.first < right.first ||
+             (left.first == right.first && left.second < right.second);
+    });
 
     std::size_t count{0};
     for (const auto &entry : rules) {
@@ -888,12 +885,11 @@ auto sourcemeta::jsonschema::lint(const sourcemeta::core::Options &options)
   }
 
   if (output_json) {
-    std::sort(errors_array.as_array().begin(), errors_array.as_array().end(),
-              [](const sourcemeta::core::JSON &left,
-                 const sourcemeta::core::JSON &right) {
-                return left.at("position").front() <
-                       right.at("position").front();
-              });
+    std::ranges::sort(
+        errors_array.as_array(), [](const sourcemeta::core::JSON &left,
+                                    const sourcemeta::core::JSON &right) {
+          return left.at("position").front() < right.at("position").front();
+        });
 
     auto output_json_object = sourcemeta::core::JSON::make_object();
     output_json_object.assign("valid", sourcemeta::core::JSON{result});

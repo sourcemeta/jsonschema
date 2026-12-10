@@ -1,7 +1,9 @@
 class DisallowExtendsToType final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  DisallowExtendsToType() : SchemaTransformRule{"disallow_extends_to_type"} {};
+
+  DisallowExtendsToType() : SchemaTransformRule{"disallow_extends_to_type"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

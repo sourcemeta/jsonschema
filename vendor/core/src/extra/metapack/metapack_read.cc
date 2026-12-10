@@ -1,11 +1,10 @@
-#include <sourcemeta/core/metapack_read.h>
-
-#include "signature.h"
-
 #include <sourcemeta/core/gzip.h>
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/json.h>
+#include <sourcemeta/core/metapack_read.h>
 #include <sourcemeta/core/text.h>
+
+#include "signature.h"
 
 #include <array>       // std::array
 #include <cassert>     // assert

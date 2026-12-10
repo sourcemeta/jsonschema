@@ -1,7 +1,8 @@
 class PrefixPromoted201909Keywords final : public SchemaTransformRule {
 public:
   PrefixPromoted201909Keywords()
-      : SchemaTransformRule{"prefix_promoted_2019_09_keywords"} {};
+      : SchemaTransformRule{"prefix_promoted_2019_09_keywords"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

@@ -1,6 +1,5 @@
-#include <sourcemeta/core/oauth_random.h>
-
 #include <sourcemeta/core/crypto.h>
+#include <sourcemeta/core/oauth_random.h>
 
 #include <algorithm>   // std::ranges::copy
 #include <array>       // std::array
@@ -9,12 +8,11 @@
 
 namespace sourcemeta::core {
 
-auto oauth_random_token(const RandomGenerator &generator)
-    -> std::array<char, 43> {
+auto oauth_random_token(const RandomSource &source) -> std::array<char, 43> {
   // The token is not secret, so unlike the PKCE verifier the entropy needs no
   // wiping storage, matching the state and nonce classification of the design
   std::array<std::uint8_t, 32> entropy{};
-  random_bytes(entropy, generator);
+  random_bytes(entropy, source);
   const auto encoded{base64url_encode(
       std::string_view{reinterpret_cast<const char *>(entropy.data()), // NOLINT
                        entropy.size()})};

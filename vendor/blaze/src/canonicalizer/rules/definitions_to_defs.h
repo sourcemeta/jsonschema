@@ -1,7 +1,9 @@
 class DefinitionsToDefs final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  DefinitionsToDefs() : SchemaTransformRule{"definitions_to_defs"} {};
+
+  DefinitionsToDefs() : SchemaTransformRule{"definitions_to_defs"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

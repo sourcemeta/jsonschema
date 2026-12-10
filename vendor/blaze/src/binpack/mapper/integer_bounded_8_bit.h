@@ -2,8 +2,10 @@ class IntegerBounded8Bit final : public sourcemeta::blaze::SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   IntegerBounded8Bit()
-      : sourcemeta::blaze::SchemaTransformRule{"integer_bounded_8_bit", ""} {};
+      : sourcemeta::blaze::SchemaTransformRule{"integer_bounded_8_bit", ""} {
+  }
 
   [[nodiscard]] auto condition(
       const sourcemeta::core::JSON &schema,

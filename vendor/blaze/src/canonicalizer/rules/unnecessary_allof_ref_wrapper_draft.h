@@ -1,8 +1,10 @@
 class UnnecessaryAllOfRefWrapperDraft final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   UnnecessaryAllOfRefWrapperDraft()
-      : SchemaTransformRule{"unnecessary_allof_ref_wrapper_draft"} {};
+      : SchemaTransformRule{"unnecessary_allof_ref_wrapper_draft"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

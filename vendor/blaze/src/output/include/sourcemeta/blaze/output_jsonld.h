@@ -5,11 +5,10 @@
 #include <sourcemeta/blaze/output_export.h>
 #endif
 
-#include <sourcemeta/core/json.h>
-#include <sourcemeta/core/jsonpointer.h>
-
 #include <sourcemeta/blaze/evaluator.h>
 #include <sourcemeta/blaze/output_simple.h>
+#include <sourcemeta/core/json.h>
+#include <sourcemeta/core/jsonpointer.h>
 
 #include <array>    // std::array
 #include <cstdint>  // std::uint8_t

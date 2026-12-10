@@ -1,11 +1,7 @@
+#include <sourcemeta/blaze/binpack.h>
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonschema.h>
-
-#include <sourcemeta/blaze/binpack.h>
-
-#include <filesystem> // std::filesystem
-#include <fstream>    // std::ifstream
 
 #include "command.h"
 #include "configuration.h"
@@ -13,6 +9,9 @@
 #include "logger.h"
 #include "resolver.h"
 #include "utils.h"
+
+#include <filesystem> // std::filesystem
+#include <fstream>    // std::ifstream
 
 static auto has_data(std::ifstream &stream) -> bool {
   if (!stream.is_open()) {

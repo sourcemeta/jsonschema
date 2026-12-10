@@ -2,11 +2,13 @@ class UnsatisfiableMinProperties final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   UnsatisfiableMinProperties()
       : SchemaTransformRule{
             "unsatisfiable_min_properties",
             "Setting `minProperties` to a number less than `required` does "
-            "not add any further constraint"} {};
+            "not add any further constraint"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

@@ -13,25 +13,25 @@
 #include <sourcemeta/core/unicode.h>
 #include <sourcemeta/core/uri.h>
 
-#include <algorithm>    // std::sort
+#include <algorithm>    // std::ranges::sort, std::max, std::sort
 #include <cassert>      // assert
 #include <compare>      // std::strong_ordering
 #include <cstddef>      // std::size_t
-#include <cstdint>      // std::uint8_t
-#include <cstdlib>      // std::getenv
-#include <filesystem>   // std::filesystem::path
+#include <cstdint>      // std::uint8_t, std::int64_t
+#include <cstdlib>      // std::getenv, std::free
+#include <filesystem>   // std::filesystem
 #include <functional>   // std::less
 #include <iterator>     // std::make_move_iterator
 #include <map>          // std::map
 #include <optional>     // std::optional, std::nullopt
 #include <set>          // std::set
 #include <sstream>      // std::ostringstream
-#include <string>       // std::string
+#include <string>       // std::string, std::to_string
 #include <string_view>  // std::string_view
 #include <system_error> // std::error_code
 #include <thread>       // std::thread::hardware_concurrency
 #include <utility>      // std::move
-#include <vector>       // std::vector
+#include <vector>       // std::vector, std::erase_if
 
 namespace sourcemeta::core {
 
@@ -41,10 +41,14 @@ namespace sourcemeta::core {
 class CLITestError : public Error {
 public:
   CLITestError(const StaticString message, const std::size_t line)
-      : Error{message}, line_{line} {}
+      : Error{message}, line_{line} {
+  }
+
   CLITestError(const StaticString message, const std::size_t line,
                std::string context)
-      : Error{message}, line_{line}, context_{std::move(context)} {}
+      : Error{message}, line_{line}, context_{std::move(context)} {
+  }
+
   CLITestError(const StaticString message, const std::size_t line,
                std::string context, const std::error_code code)
       : Error{message}, line_{line}, context_{std::move(context)}, code_{code} {
@@ -77,7 +81,8 @@ public:
   CLITestExitError(const std::size_t line, const std::int64_t expected,
                    const std::optional<int> actual, std::string observation)
       : line_{line}, expected_{expected}, actual_{actual},
-        observation_{std::move(observation)} {}
+        observation_{std::move(observation)} {
+  }
 
   [[nodiscard]] auto what() const noexcept -> const char * override {
     return this->actual_.has_value() ? "unexpected exit code"
@@ -210,7 +215,7 @@ inline auto clitest_normalise_path(const std::string_view path) -> std::string {
   std::size_t leading_slashes{0};
   if (path.starts_with("//") && !path.starts_with("///")) {
     leading_slashes = 2;
-  } else if (path.starts_with("/")) {
+  } else if (path.starts_with('/')) {
     leading_slashes = 1;
   }
 
@@ -770,11 +775,11 @@ inline auto clitest_check(const std::vector<CLITestStatement> &statements,
       }
 
       clitest_collect(consumed, operands[1], bindings);
-    } else if (statement.keyword == "ENV" && operands.size() == 2) {
-      // Tracked so that a path spelled through a variable still resolves
-      if (!operands[1].contains('$')) {
-        bindings.insert_or_assign(operands[0], operands[1]);
-      }
+    } else if ((statement.keyword == "ENV" && operands.size() == 2) &&
+               (!operands[1].contains('$')))
+    // Tracked so that a path spelled through a variable still resolves
+    {
+      bindings.insert_or_assign(operands[0], operands[1]);
     }
   }
 
@@ -829,6 +834,9 @@ inline auto clitest_check(const std::vector<CLITestStatement> &statements,
     }
   }
 
+  // The ordering below is a weak order rather than a total one, which the
+  // range form of this call demands
+  // NOLINTNEXTLINE(modernize-use-ranges)
   std::sort(problems.begin(), problems.end());
   return problems;
 }
@@ -878,14 +886,14 @@ inline auto clitest_expand(const CLITestEnvironment &environment,
 inline auto clitest_resolve(const CLITestEnvironment &environment,
                             const std::string_view token,
                             const std::size_t line) -> std::filesystem::path {
-  const auto expanded{clitest_expand(environment, token, line)};
+  auto expanded{clitest_expand(environment, token, line)};
   // A leading separator names an absolute path here on every platform, where a
   // filesystem path would call it relative on Windows for want of a drive
   if (expanded.starts_with('/')) {
     return {expanded};
   }
 
-  const std::filesystem::path path{expanded};
+  std::filesystem::path path{expanded};
   if (path.is_absolute()) {
     return path;
   }
@@ -1037,7 +1045,8 @@ inline auto clitest_command_write(const CLITestCommand &command) -> void {
 inline auto clitest_command_env(const CLITestCommand &command) -> void {
   if (command.size() != 2) {
     command.usage("ENV <name> <value>");
-  } else if (clitest_is_reserved(command.at(0))) {
+  }
+  if (clitest_is_reserved(command.at(0))) {
     command.fail("this name is reserved and cannot be set", command.at(0));
   }
 
@@ -1222,8 +1231,13 @@ inline auto clitest_command_replace(const CLITestCommand &command) -> void {
     command.fail("bad pattern", command.at(1));
   }
 
-  command.write(target, sourcemeta::core::replace_all(regex.value(), content,
-                                                      replacement));
+  const auto replaced{
+      sourcemeta::core::replace_all(regex.value(), content, replacement)};
+  if (!replaced.has_value()) {
+    command.fail("exhausted pattern", command.at(1));
+  }
+
+  command.write(target, replaced.value());
 }
 
 inline auto clitest_command_drop(const CLITestCommand &command) -> void {
@@ -1251,8 +1265,15 @@ inline auto clitest_command_drop(const CLITestCommand &command) -> void {
     // The terminator is kept out of the subject, so that an anchor in a pattern
     // means the end of the line an author was looking at
     std::erase_if(lines.values,
-                  [&regex](const std::string_view candidate) -> bool {
-                    return sourcemeta::core::matches(regex.value(), candidate);
+                  [&regex, &command](const std::string_view candidate) -> bool {
+                    const auto result{
+                        sourcemeta::core::matches(regex.value(), candidate)};
+                    if (result ==
+                        sourcemeta::core::RegexMatchResult::Exhausted) {
+                      command.fail("exhausted pattern", command.at(2));
+                    }
+
+                    return result == sourcemeta::core::RegexMatchResult::Match;
                   });
   }
 
@@ -1359,7 +1380,8 @@ inline auto clitest_command_checksum(const CLITestCommand &command) -> void {
   if (command.size() != 4 || command.at(0) != "SHA256" ||
       command.at(2) != "AS") {
     command.usage("CHECKSUM SHA256 <file> AS <variable>");
-  } else if (clitest_is_reserved(command.at(3))) {
+  }
+  if (clitest_is_reserved(command.at(3))) {
     command.fail("this name is reserved and cannot be set", command.at(3));
   }
 

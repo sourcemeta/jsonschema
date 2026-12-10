@@ -283,11 +283,12 @@ auto oauth_bearer_error_status(const OAuthBearerError error) noexcept
 SOURCEMETA_CORE_ERROR_WARNINGS_PUSH
 
 /// @ingroup oauth
-/// An error raised when no user code could be drawn from the given generator.
+/// An error raised when no user code could be drawn from the given source.
 class SOURCEMETA_CORE_OAUTH_EXPORT OAuthEntropyError : public Error {
 public:
   OAuthEntropyError() noexcept
-      : Error{"Could not draw a user code from the given generator"} {}
+      : Error{"Could not draw a user code from the given source"} {
+  }
 };
 
 /// @ingroup oauth
@@ -296,7 +297,8 @@ public:
 class SOURCEMETA_CORE_OAUTH_EXPORT OAuthMetadataParseError : public Error {
 public:
   OAuthMetadataParseError() noexcept
-      : Error{"The input is not a valid OAuth metadata document"} {}
+      : Error{"The input is not a valid OAuth metadata document"} {
+  }
 };
 
 /// @ingroup oauth
@@ -305,7 +307,8 @@ public:
 class SOURCEMETA_CORE_OAUTH_EXPORT OAuthRegistrationParseError : public Error {
 public:
   OAuthRegistrationParseError() noexcept
-      : Error{"The input is not a valid OAuth client registration document"} {}
+      : Error{"The input is not a valid OAuth client registration document"} {
+  }
 };
 
 SOURCEMETA_CORE_ERROR_WARNINGS_POP

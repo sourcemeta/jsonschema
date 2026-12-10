@@ -1,7 +1,8 @@
 class DraftOfficialDialectWithHttps final : public SchemaTransformRule {
 public:
   DraftOfficialDialectWithHttps()
-      : SchemaTransformRule{"draft_official_dialect_with_https"} {};
+      : SchemaTransformRule{"draft_official_dialect_with_https"} {
+  }
 
   [[nodiscard]] auto condition(const sourcemeta::core::JSON &schema,
                                const sourcemeta::core::JSON &,

@@ -1,7 +1,9 @@
 class MaximumRealForInteger final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::false_type;
-  MaximumRealForInteger() : SchemaTransformRule{"maximum_real_for_integer"} {};
+
+  MaximumRealForInteger() : SchemaTransformRule{"maximum_real_for_integer"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,
@@ -19,9 +21,7 @@ public:
              SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_6,
              SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_4,
              SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
-             SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER,
-             SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_2,
-             SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_1}) &&
+             SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER}) &&
         schema.is_object());
 
     const auto *type{schema.try_at("type")};

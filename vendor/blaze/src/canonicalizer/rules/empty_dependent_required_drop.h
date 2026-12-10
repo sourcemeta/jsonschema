@@ -1,8 +1,10 @@
 class EmptyDependentRequiredDrop final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   EmptyDependentRequiredDrop()
-      : SchemaTransformRule{"empty_dependent_required_drop"} {};
+      : SchemaTransformRule{"empty_dependent_required_drop"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

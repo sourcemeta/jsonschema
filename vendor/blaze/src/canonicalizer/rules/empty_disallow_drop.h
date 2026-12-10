@@ -1,7 +1,9 @@
 class EmptyDisallowDrop final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  EmptyDisallowDrop() : SchemaTransformRule{"empty_disallow_drop"} {};
+
+  EmptyDisallowDrop() : SchemaTransformRule{"empty_disallow_drop"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

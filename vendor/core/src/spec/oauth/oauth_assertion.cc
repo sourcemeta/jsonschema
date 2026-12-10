@@ -1,17 +1,16 @@
-#include <sourcemeta/core/oauth_assertion.h>
-
 #include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/jose_algorithm.h>
 #include <sourcemeta/core/jose_jwt.h>
 #include <sourcemeta/core/jose_sign.h>
 #include <sourcemeta/core/jose_verify.h>
 #include <sourcemeta/core/json.h>
+#include <sourcemeta/core/oauth_assertion.h>
 #include <sourcemeta/core/oauth_random.h>
 #include <sourcemeta/core/uri.h>
 
 #include <algorithm>   // std::ranges::find_if
 #include <cassert>     // assert
-#include <chrono>      // std::chrono::seconds, std::chrono::duration_cast
+#include <chrono>      // std::chrono
 #include <cstdint>     // std::int64_t
 #include <optional>    // std::optional, std::nullopt
 #include <string>      // std::string
@@ -39,35 +38,52 @@ auto to_epoch_seconds(const std::chrono::system_clock::time_point point)
           .count());
 }
 
+// Clang reads an exhaustive switch as carrying an arm for the value that never
+// arrives, which this fold closes by labelling as the default the one arm that
+// leaves the switch for the answer below it. The two answers that cannot
+// arrive are folded in with it, since an arm of their own would be code
+// nothing reaches. The directives sit at file scope, since one inside a
+// function takes a region nothing reaches
+#if defined(__clang__)
+#define SOURCEMETA_CORE_OAUTH_ANSWERED_BELOW default:
+#else
+#define SOURCEMETA_CORE_OAUTH_ANSWERED_BELOW                                   \
+  case JWTVerificationError::Type:                                             \
+  case JWTVerificationError::Audience:                                         \
+  case JWTVerificationError::Lifetime:
+#endif
+
 auto map_verification_error(const JWTVerificationError error)
     -> OAuthAssertionError {
   switch (error) {
+    SOURCEMETA_CORE_OAUTH_ANSWERED_BELOW
+    break;
     case JWTVerificationError::AlgorithmNotAllowed:
       return OAuthAssertionError::UnsupportedAlgorithm;
     case JWTVerificationError::UnknownKey:
       return OAuthAssertionError::UnknownKey;
     case JWTVerificationError::Signature:
       return OAuthAssertionError::Signature;
-    case JWTVerificationError::Type:
-      return OAuthAssertionError::Malformed;
     case JWTVerificationError::Issuer:
       return OAuthAssertionError::Issuer;
     case JWTVerificationError::Subject:
       return OAuthAssertionError::Subject;
-    case JWTVerificationError::Audience:
-      return OAuthAssertionError::Audience;
     case JWTVerificationError::Expiration:
       return OAuthAssertionError::Expired;
     case JWTVerificationError::NotBefore:
       return OAuthAssertionError::NotYetValid;
     case JWTVerificationError::IssuedAt:
       return OAuthAssertionError::IssuedInFuture;
-    case JWTVerificationError::Lifetime:
-      break;
   }
 
+  // The audience is matched before the verifier is handed the token and no type
+  // is asked of it, so neither of the answers those two checks give can arrive
+  assert(error != JWTVerificationError::Type &&
+         error != JWTVerificationError::Audience);
   return OAuthAssertionError::Lifetime;
 }
+
+#undef SOURCEMETA_CORE_OAUTH_ANSWERED_BELOW
 
 // RFC 7519 Section 4.1.3: the audience is a string or an array of strings, so
 // an array carrying a non-string element is a malformed claim the assertion is
@@ -134,8 +150,11 @@ auto verify_assertion(
   // grace window in which the assertion is still accepted past its expiration
   if (options.replay_store != nullptr) {
     const auto identifier{token.token_id()};
+    // The verifier requires an expiration, so an assertion that reaches here
+    // carries one and only its identifier is optional
     const auto expiration{token.expires_at()};
-    if (identifier.has_value() && expiration.has_value()) {
+    assert(expiration.has_value());
+    if (identifier.has_value()) {
       // The skew is reduced by the same bound the claim check applies, so a
       // negative or extreme value cannot shorten the window below the
       // acceptance window. The window as a whole is still attacker-influenced,
@@ -149,14 +168,14 @@ auto verify_assertion(
       const auto remaining{
           std::chrono::ceil<std::chrono::seconds>(expiration.value() - now) +
           skew};
-      const auto window{remaining > std::chrono::seconds{0}
-                            ? remaining
-                            : std::chrono::seconds{0}};
+      // Every accepted assertion outlives the tolerance by which it was
+      // accepted, so the two together come to at least one second
+      assert(remaining > std::chrono::seconds{0});
       // The audience is keyed verbatim, since assertion audiences are compared
       // by Simple String Comparison and must not be URL-normalized (RFC 7523
       // Section 3, RFC 3986 Section 6.2.1)
       if (!options.replay_store->check_and_insert(identifier.value(), *match,
-                                                  now, window, false)) {
+                                                  now, remaining, false)) {
         return OAuthAssertionError::Replay;
       }
     }

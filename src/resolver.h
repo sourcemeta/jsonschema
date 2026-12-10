@@ -223,7 +223,7 @@ static inline auto fetch_schema(const sourcemeta::core::Options &options,
       if (bundle) {
         // TODO: Use sourcemeta::core::URI to set query parameters once
         // the URI module supports setters for query strings
-        if (fetch_url.find('?') != std::string::npos) {
+        if (fetch_url.contains('?')) {
           fetch_url += "&bundle=1";
         } else {
           fetch_url += "?bundle=1";
@@ -1142,10 +1142,16 @@ private:
 
   // What is currently being read, so that a dialect chain coming back to a
   // file already being read is left unanswered rather than read again forever
+  // The erase below is what this type exists for, and every use builds one by
+  // naming its fields, which declaring any handover operation would take away
+  // NOLINTNEXTLINE(cppcoreguidelines-special-member-functions)
   struct MaterialisingGuard {
     std::unordered_set<std::string> &pending;
     const std::string &identifier;
-    ~MaterialisingGuard() { this->pending.erase(this->identifier); }
+
+    ~MaterialisingGuard() {
+      this->pending.erase(this->identifier);
+    }
   };
 
   // Nothing can be read back for an input that came from standard input, and

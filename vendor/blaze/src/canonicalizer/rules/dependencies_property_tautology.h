@@ -1,8 +1,10 @@
 class DependenciesPropertyTautology final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   DependenciesPropertyTautology()
-      : SchemaTransformRule{"dependencies_property_tautology"} {};
+      : SchemaTransformRule{"dependencies_property_tautology"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

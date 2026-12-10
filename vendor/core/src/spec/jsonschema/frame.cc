@@ -4,20 +4,24 @@
 #include "helpers.h"
 #include "iterator.h"
 
-#include <algorithm> // std::ranges::all_of, std::ranges::any_of, std::ranges::contains, std::ranges::sort
-#include <cassert>   // assert
-#include <cstdint>   // std::uint64_t
-#include <deque>     // std::deque
-#include <functional>    // std::hash, std::less, std::reference_wrapper
+#include <algorithm>     // std::ranges::all_of, std::ranges::any_of,
+                         // std::ranges::contains, std::ranges::find,
+                         // std::ranges::sort
+#include <cassert>       // assert
+#include <cstdint>       // std::uint64_t, std::uint8_t
+#include <deque>         // std::deque
+#include <functional>    // std::hash, std::less, std::reference_wrapper,
+                         // std::cref
 #include <map>           // std::map
 #include <memory>        // std::make_unique, std::unique_ptr
-#include <optional>      // std::optional
+#include <optional>      // std::optional, std::nullopt, std::make_optional
 #include <set>           // std::set
 #include <sstream>       // std::ostringstream
 #include <tuple>         // std::tuple
 #include <unordered_map> // std::unordered_map
 #include <unordered_set> // std::unordered_set
-#include <utility>       // std::pair, std::move, std::unreachable
+#include <utility>       // std::pair, std::move, std::unreachable,
+                         // std::make_pair
 #include <vector>        // std::vector
 
 enum class AnchorType : std::uint8_t { Static, Dynamic, All };
@@ -28,6 +32,7 @@ static const std::string KEYWORD_SCHEMA{"$schema"};
 static const std::string KEYWORD_REF{"$ref"};
 static const std::string KEYWORD_RECURSIVE_REF{"$recursiveRef"};
 static const std::string KEYWORD_DYNAMIC_REF{"$dynamicRef"};
+
 // NOLINTEND(cert-err58-cpp,bugprone-throwing-static-initialization)
 
 namespace {
@@ -410,8 +415,7 @@ auto requires_plain_name_anchors(
 // locations are framed under
 auto canonicalize_pointer_fragment(sourcemeta::core::URI &uri) -> void {
   const auto fragment{uri.fragment()};
-  if (!fragment.has_value() ||
-      fragment.value().find('%') == std::string_view::npos) {
+  if (!fragment.has_value() || !fragment.value().contains('%')) {
     return;
   }
 
@@ -471,7 +475,7 @@ auto canonicalize_reference(const sourcemeta::core::JSON::String &uri)
 // not tried yet
 auto other_spelling(const sourcemeta::core::JSON::String &uri)
     -> std::optional<sourcemeta::core::JSON::String> {
-  const auto canonical{canonicalize_reference(uri)};
+  auto canonical{canonicalize_reference(uri)};
   if (!canonical.has_value() || canonical.value() == uri) {
     return std::nullopt;
   }
@@ -545,7 +549,7 @@ auto owned_base_view(const Locations &locations, Owned &owned,
   // is about to own it re-points this at its own key, but a second location
   // under the same base is stored without that happening, so the frame takes
   // a copy of its own rather than leave a view into what analysing it used
-  return *(owned.insert(sourcemeta::core::JSON::String{base}).first);
+  return *owned.insert(sourcemeta::core::JSON::String{base}).first;
 }
 
 // RFC 3986 Section 5.1.4 takes the base of a document that declares none from
@@ -818,12 +822,19 @@ auto resolve_dynamic_ref(
     // as the dynamic reference may point to a schema resource that
     // is not part of or bundled within the schema we are analyzing here.
 
-    const auto has_fragment{ref.fragment().has_value()};
+    // Deferring resolution to evaluation time is for a fragment that the
+    // keyword declaring a dynamic anchor could have created, and a JSON
+    // Pointer is never one of those, so the rest reads as a plain reference.
+    // See
+    // https://json-schema.org/draft/2020-12/draft-bhutton-json-schema-01#rfc.section.8.2.3.2
+    const auto fragment{ref.fragment()};
+    const auto names_an_anchor{fragment.has_value() &&
+                               !fragment.value().starts_with('/')};
     const auto maybe_static_frame{
         locations.find({SchemaReferenceType::Static, ref_string})};
     const auto maybe_dynamic_frame{
         locations.find({SchemaReferenceType::Dynamic, ref_string})};
-    const auto behaves_as_static{!has_fragment ||
+    const auto behaves_as_static{!names_an_anchor ||
                                  (maybe_static_frame != locations.end() &&
                                   maybe_dynamic_frame == locations.end())};
     auto dynamic_ref_pointer{common_pointer_weak};
@@ -964,6 +975,7 @@ auto resolve_metaschema_ref(const InternalEntry &entry,
   }
 
   metaschema.canonicalize();
+  canonicalize_pointer_fragment(metaschema);
   assert(entry.common.subschema.get().defines(
       "$schema"sv, sourcemeta::core::JSONSCHEMA_HASH_SCHEMA));
   auto schema_pointer{entry.common.pointer};
@@ -1162,6 +1174,9 @@ auto resolve_dynamic_anchors(Locations &locations, References &references)
       continue;
     }
 
+    // Standing alone is what gets this far, and that takes every destination
+    // to a place the frame holds. One that is still dynamic names an anchor
+    // rather than a place, so the name is one of the ones collected above
     const auto match{dynamic_anchors.find(
         sourcemeta::core::JSON::String{reference.second.fragment.value()})};
     assert(match != dynamic_anchors.cend());
@@ -1544,7 +1559,7 @@ auto collect_subschema_entries(
         const auto match{probed_metaschemas.find(dialect_key)};
         if (match == probed_metaschemas.cend()) {
           probed_metaschemas.emplace(dialect_key, embedded);
-        } else if (*(match->second) != *embedded) {
+        } else if (*match->second != *embedded) {
           throw_already_exists(dialect_key);
         }
       }
@@ -1775,6 +1790,7 @@ auto SchemaFrame::to_json(
         });
     entry.assign_assume_new("vocabularies", std::move(vocabularies));
 
+    // NOLINTNEXTLINE(readability-trivial-switch)
     switch (location.first.first) {
       case SchemaReferenceType::Static:
         static_locations.assign_assume_new(location.first.second,
@@ -1834,6 +1850,7 @@ struct SchemaFrame::Cache {
   // is simply absent, so membership is the whole of what this holds
   using ReachabilityCache =
       std::unordered_set<const sourcemeta::core::WeakPointer *>;
+
   struct ReachabilityEdge {
     const Location *target;
     bool orphan_context_only;
@@ -1998,7 +2015,7 @@ SchemaFrame::SchemaFrame(const Mode mode, const sourcemeta::core::JSON &root,
           const sourcemeta::core::JSON::String key{identifier};
           const auto hit{probed_within_path.find(key)};
           if (hit != probed_within_path.cend()) {
-            return *(hit->second);
+            return *hit->second;
           }
 
           const auto *match{
@@ -2325,7 +2342,7 @@ auto SchemaFrame::metaschema(const SchemaResolver &resolver) const
   const auto embedded{this->cache_->probed_metaschemas.find(
       sourcemeta::core::JSON::String{dialect})};
   if (embedded != this->cache_->probed_metaschemas.cend()) {
-    return *(embedded->second);
+    return *embedded->second;
   }
 
   auto result{resolver(dialect)};
@@ -2434,7 +2451,7 @@ auto SchemaFrame::vocabularies(const Location &location,
             const auto hit{this->cache_->probed_metaschemas.find(
                 sourcemeta::core::JSON::String{identifier})};
             if (hit != this->cache_->probed_metaschemas.cend()) {
-              return *(hit->second);
+              return *hit->second;
             }
 
             return resolver(identifier);
@@ -2496,7 +2513,7 @@ auto SchemaFrame::traverse(const sourcemeta::core::WeakPointer &pointer) const
   // ever taken back out, so one that is there holds at least one
   assert(!iterator->second.empty());
 
-  return *(iterator->second.front());
+  return *iterator->second.front();
 }
 
 auto SchemaFrame::traverse(const sourcemeta::core::WeakPointer &pointer,
@@ -2541,7 +2558,7 @@ auto SchemaFrame::uri(const sourcemeta::core::WeakPointer &pointer) const
   assert(best != nullptr);
   const auto match{this->cache_->location_to_uri.find(best)};
   assert(match != this->cache_->location_to_uri.cend());
-  return *(match->second);
+  return *match->second;
 }
 
 auto SchemaFrame::dereference(
@@ -2587,12 +2604,11 @@ auto SchemaFrame::has_references_to(
       }
     } else {
       for (const auto &location : this->locations_) {
-        if (location.second.type == LocationType::Anchor &&
-            location.first.first == SchemaReferenceType::Dynamic &&
-            location.second.pointer == pointer) {
-          if (reference_seeks_anchor(reference.second, location.first.second)) {
-            return true;
-          }
+        if ((location.second.type == LocationType::Anchor &&
+             location.first.first == SchemaReferenceType::Dynamic &&
+             location.second.pointer == pointer) &&
+            reference_seeks_anchor(reference.second, location.first.second)) {
+          return true;
         }
       }
     }
@@ -2616,12 +2632,11 @@ auto SchemaFrame::has_references_through(
       }
     } else {
       for (const auto &location : this->locations_) {
-        if (location.second.type == LocationType::Anchor &&
-            location.first.first == SchemaReferenceType::Dynamic &&
-            location.second.pointer.starts_with(pointer)) {
-          if (reference_seeks_anchor(reference.second, location.first.second)) {
-            return true;
-          }
+        if ((location.second.type == LocationType::Anchor &&
+             location.first.first == SchemaReferenceType::Dynamic &&
+             location.second.pointer.starts_with(pointer)) &&
+            reference_seeks_anchor(reference.second, location.first.second)) {
+          return true;
         }
       }
     }
@@ -2646,12 +2661,11 @@ auto SchemaFrame::has_references_through(
       }
     } else {
       for (const auto &location : this->locations_) {
-        if (location.second.type == LocationType::Anchor &&
-            location.first.first == SchemaReferenceType::Dynamic &&
-            location.second.pointer.starts_with(pointer, tail)) {
-          if (reference_seeks_anchor(reference.second, location.first.second)) {
-            return true;
-          }
+        if ((location.second.type == LocationType::Anchor &&
+             location.first.first == SchemaReferenceType::Dynamic &&
+             location.second.pointer.starts_with(pointer, tail)) &&
+            reference_seeks_anchor(reference.second, location.first.second)) {
+          return true;
         }
       }
     }

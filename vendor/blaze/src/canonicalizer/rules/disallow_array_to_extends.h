@@ -1,8 +1,9 @@
 class DisallowArrayToExtends final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  DisallowArrayToExtends()
-      : SchemaTransformRule{"disallow_array_to_extends"} {};
+
+  DisallowArrayToExtends() : SchemaTransformRule{"disallow_array_to_extends"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

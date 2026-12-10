@@ -1,8 +1,10 @@
 class DependentRequiredTautology final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::false_type;
+
   DependentRequiredTautology()
-      : SchemaTransformRule{"dependent_required_tautology"} {};
+      : SchemaTransformRule{"dependent_required_tautology"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

@@ -36,9 +36,14 @@ struct MarkdownConverter {
 };
 
 // Give up the state of the thread even when the conversion throws
+// The release below is what this type exists for, and every use builds one
+// by naming its fields, which declaring any handover operation would
+// take away
+// NOLINTNEXTLINE(cppcoreguidelines-special-member-functions)
 struct ConverterRelease {
   std::optional<MarkdownConverter> &converter;
   bool oversized;
+
   ~ConverterRelease() {
     if (this->oversized) {
       this->converter.reset();
@@ -49,7 +54,7 @@ struct ConverterRelease {
 auto replace_invalid_characters(const std::string_view input,
                                 std::string &output) -> void {
   output = sourcemeta::core::to_valid_utf8(input);
-  if (output.find('\0') != std::string::npos) {
+  if (output.contains('\0')) {
     output = sourcemeta::core::replace(output, std::string_view{"\0", 1},
                                        "\xEF\xBF\xBD");
   }
@@ -73,8 +78,7 @@ auto markdown_to_html(const std::string_view input, const bool safe,
   auto source{input};
   // GFM section 2.3 requires replacing the NUL character, and byte sequences
   // that are not well-formed UTF-8 are replaced too
-  if (input.find('\0') != std::string_view::npos ||
-      !sourcemeta::core::is_valid_utf8(input)) {
+  if (input.contains('\0') || !sourcemeta::core::is_valid_utf8(input)) {
     replace_invalid_characters(input, converter.repaired);
     source = converter.repaired;
   }

@@ -1,31 +1,32 @@
-#include <sourcemeta/core/unicode_ucd.h>
-
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/numeric.h>
 #include <sourcemeta/core/options.h>
 #include <sourcemeta/core/text.h>
+#include <sourcemeta/core/unicode_ucd.h>
 
-#include <algorithm> // std::ranges::sort, std::ranges::find
-#include <array>     // std::array
-#include <cstddef>   // std::size_t, std::ptrdiff_t
-#include <cstdint> // std::uint8_t, std::uint16_t, std::uint32_t, std::uint64_t
-#include <cstdlib> // EXIT_FAILURE, EXIT_SUCCESS
-#include <exception>   // std::exception
-#include <filesystem>  // std::filesystem::path
-#include <ios>         // std::hex, std::uppercase, std::dec
-#include <iostream>    // std::cerr
-#include <map>         // std::map
-#include <optional>    // std::optional, std::nullopt
-#include <ostream>     // std::ostream
-#include <ranges>      // std::views::transform
-#include <regex>       // std::regex, std::regex_match, std::smatch, std::cmatch
-#include <span>        // std::span
-#include <stdexcept>   // std::runtime_error
-#include <string>      // std::string
-#include <string_view> // std::string_view
+#include <algorithm>     // std::ranges::sort, std::ranges::find
+#include <array>         // std::array, std::to_array
+#include <cstddef>       // std::size_t, std::ptrdiff_t
+#include <cstdint>       // std::uint8_t, std::uint16_t, std::uint32_t,
+                         // std::uint64_t
+#include <cstdlib>       // EXIT_FAILURE, EXIT_SUCCESS
+#include <exception>     // std::exception
+#include <filesystem>    // std::filesystem::path
+#include <ios>           // std::hex, std::uppercase, std::dec
+#include <iostream>      // std::cerr
+#include <map>           // std::map
+#include <optional>      // std::optional, std::nullopt
+#include <ostream>       // std::ostream
+#include <ranges>        // std::views::transform
+#include <regex>         // std::regex, std::regex_match, std::smatch,
+                         // std::cmatch
+#include <span>          // std::span
+#include <stdexcept>     // std::runtime_error
+#include <string>        // std::string
+#include <string_view>   // std::string_view
 #include <unordered_map> // std::unordered_map
 #include <unordered_set> // std::unordered_set
-#include <utility>       // std::move
+#include <utility>       // std::move, std::pair
 #include <vector>        // std::vector
 
 namespace {

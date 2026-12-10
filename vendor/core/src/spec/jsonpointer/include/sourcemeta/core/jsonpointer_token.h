@@ -24,7 +24,8 @@ public:
   /// care.
   GenericToken(Property value, const Hash::HashType &property_hash)
       : as_property_{true}, property_{std::move(value)},
-        data_hash{property_hash} {}
+        data_hash{property_hash} {
+  }
 
   /// This constructor creates an JSON Pointer token from a string. For
   /// example:
@@ -35,7 +36,8 @@ public:
   ///
   /// const sourcemeta::core::Pointer::Token token{"foo"};
   /// ```
-  GenericToken(const Property &value) : GenericToken{value, HASHER(value)} {}
+  GenericToken(const Property &value) : GenericToken{value, HASHER(value)} {
+  }
 
   /// This constructor creates an JSON Pointer token by taking ownership of a
   /// string. For example:
@@ -49,7 +51,8 @@ public:
   /// ```
   GenericToken(Property &&value)
       : as_property_{true}, property_{std::move(value)},
-        data_hash{HASHER(property_)} {}
+        data_hash{HASHER(property_)} {
+  }
 
   /// This constructor creates an JSON Pointer token from a string. For
   /// example:
@@ -61,7 +64,8 @@ public:
   /// const sourcemeta::core::Pointer::Token token{"foo"};
   /// ```
   GenericToken(const JSON::Char *const value)
-      : GenericToken{value, HASHER(value)} {}
+      : GenericToken{value, HASHER(value)} {
+  }
 
   /// This constructor creates an JSON Pointer token from a character. For
   /// example:
@@ -73,7 +77,8 @@ public:
   /// const sourcemeta::core::Pointer::Token token{'a'};
   /// ```
   GenericToken(const JSON::Char value)
-      : GenericToken{Property{value}, HASHER(Property{value})} {}
+      : GenericToken{Property{value}, HASHER(Property{value})} {
+  }
 
   /// This constructor creates an JSON Pointer token from an item index. For
   /// example:
@@ -85,7 +90,8 @@ public:
   /// const sourcemeta::core::Pointer::Token token{1};
   /// ```
   GenericToken(const Index value)
-      : as_property_{false}, property_{DEFAULT_PROPERTY}, data_index{value} {}
+      : as_property_{false}, property_{DEFAULT_PROPERTY}, data_index{value} {
+  }
 
   /// This constructor creates an JSON Pointer token from an item index. For
   /// example:
@@ -113,7 +119,8 @@ public:
   /// const sourcemeta::core::Pointer::Token token{1};
   /// ```
   GenericToken(const unsigned long value)
-      : as_property_{false}, property_{DEFAULT_PROPERTY}, data_index{value} {}
+      : as_property_{false}, property_{DEFAULT_PROPERTY}, data_index{value} {
+  }
 #endif
 
   /// Check if a JSON Pointer token represents an object property.
@@ -310,6 +317,7 @@ private:
 
   bool as_property_;
   Property property_;
+
   // A token holds a property or an index and never both, and the flag above
   // tells which one is live, so the two share their storage
   union {

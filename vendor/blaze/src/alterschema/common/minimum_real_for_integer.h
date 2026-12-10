@@ -2,11 +2,13 @@ class MinimumRealForInteger final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::false_type;
+
   MinimumRealForInteger()
       : SchemaTransformRule{
             "minimum_real_for_integer",
             "If an instance is guaranteed to be an integer, setting a real "
-            "number lower bound is the same as a ceil of that lower bound"} {};
+            "number lower bound is the same as a ceil of that lower bound"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

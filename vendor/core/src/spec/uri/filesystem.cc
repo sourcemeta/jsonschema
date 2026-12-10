@@ -99,7 +99,7 @@ auto URI::from_path(const std::filesystem::path &path) -> URI {
 
   // Convert backslashes to forward slashes
   std::ranges::replace(normalized, '\\', '/');
-  const auto is_unix_absolute = normalized.starts_with("/");
+  const auto is_unix_absolute = normalized.starts_with('/');
 
   // RFC 8089 Appendix E.2 spells a drive out as a letter and a colon, and only
   // a separator after the colon makes what follows absolute, as a drive on its

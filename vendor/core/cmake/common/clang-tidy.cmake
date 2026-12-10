@@ -5,26 +5,26 @@ function(sourcemeta_clang_tidy_attempt_install)
   endif()
 
   # See https://pypi.org/project/clang-tidy/
-  set(CLANG_TIDY_BINARY_VERSION "22.1.7")
+  set(CLANG_TIDY_BINARY_VERSION "23.1.6")
   set(CLANG_TIDY_BINARY_Windows_AMD64 "clang_tidy-${CLANG_TIDY_BINARY_VERSION}-py2.py3-none-win_amd64.whl")
   set(CLANG_TIDY_BINARY_MSYS_x86_64 "clang_tidy-${CLANG_TIDY_BINARY_VERSION}-py2.py3-none-win_amd64.whl")
   set(CLANG_TIDY_BINARY_Darwin_arm64 "clang_tidy-${CLANG_TIDY_BINARY_VERSION}-py2.py3-none-macosx_11_0_arm64.whl")
   set(CLANG_TIDY_BINARY_Darwin_x86_64 "clang_tidy-${CLANG_TIDY_BINARY_VERSION}-py2.py3-none-macosx_10_9_x86_64.whl")
   set(CLANG_TIDY_BINARY_Linux_aarch64 "clang_tidy-${CLANG_TIDY_BINARY_VERSION}-py2.py3-none-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl")
   set(CLANG_TIDY_BINARY_Linux_x86_64 "clang_tidy-${CLANG_TIDY_BINARY_VERSION}-py2.py3-none-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl")
-  set(CLANG_TIDY_BINARY_CHECKSUM_Windows_AMD64 "51/9b/755d77e51e8aebd03e287dc19727d5c4ca286fd419ff4cf5bd904f7b0366")
-  set(CLANG_TIDY_BINARY_CHECKSUM_MSYS_x86_64 "51/9b/755d77e51e8aebd03e287dc19727d5c4ca286fd419ff4cf5bd904f7b0366")
-  set(CLANG_TIDY_BINARY_CHECKSUM_Darwin_arm64 "e2/eb/bd4179187eb12348350d9de3a3124fb1466f0fd5ff33619ed45575752683")
-  set(CLANG_TIDY_BINARY_CHECKSUM_Darwin_x86_64 "bc/4e/de59bc2bda314fa0622b967d0542e16c78e156038827422740fc9749a3b0")
-  set(CLANG_TIDY_BINARY_CHECKSUM_Linux_aarch64 "27/8d/f21976010dfd1746d5eac80bccaa364f56df61ab968c6d9279513e21f945")
-  set(CLANG_TIDY_BINARY_CHECKSUM_Linux_x86_64 "43/69/3be98747ee4e8aedcfc4525a8e0c1576118bcd4de9a560d84a2a398158ce")
+  set(CLANG_TIDY_BINARY_CHECKSUM_Windows_AMD64 "d8/37/dd83c3e26e6ea9a10f1060d598fa12803d7e4263af94da49cf8c3d785d6c")
+  set(CLANG_TIDY_BINARY_CHECKSUM_MSYS_x86_64 "d8/37/dd83c3e26e6ea9a10f1060d598fa12803d7e4263af94da49cf8c3d785d6c")
+  set(CLANG_TIDY_BINARY_CHECKSUM_Darwin_arm64 "cb/ea/08f29f3c067d8383d7476ea1f9aa8cfac688db6fcc221db691c51d0097e2")
+  set(CLANG_TIDY_BINARY_CHECKSUM_Darwin_x86_64 "62/00/87f457e4baaeeb66996682c4b1f0176f97f6fb95f1347427c635c15f0ad5")
+  set(CLANG_TIDY_BINARY_CHECKSUM_Linux_aarch64 "96/b9/2e07223c7e220f4e086edf95fd1abbb4efa865eb10ae72a102e45f9c80ed")
+  set(CLANG_TIDY_BINARY_CHECKSUM_Linux_x86_64 "d1/d9/83dc1968924a0b4034baa46cdca85fa7a3bff6bcd0b273c5b99897691138")
   # What the download is compared against once it arrives
-  set(CLANG_TIDY_BINARY_SHA256_Windows_AMD64 "3c135de4bde262938d9b66d578b42bebfa253503d5f8736a8338bfd316895b6a")
-  set(CLANG_TIDY_BINARY_SHA256_MSYS_x86_64 "3c135de4bde262938d9b66d578b42bebfa253503d5f8736a8338bfd316895b6a")
-  set(CLANG_TIDY_BINARY_SHA256_Darwin_arm64 "bfa4279c8f3c790c3f4d7b8ba250fd08d8b42442cb01eb7b3655d3921ad4f047")
-  set(CLANG_TIDY_BINARY_SHA256_Darwin_x86_64 "37094b7f8606b6d9eeff4d9b4ff5423791e891ffdffb57c60218da4231dea0d1")
-  set(CLANG_TIDY_BINARY_SHA256_Linux_aarch64 "ccefb0832dbac7ee3cf17677f429d1b868c49542879a020991139ecd980e0727")
-  set(CLANG_TIDY_BINARY_SHA256_Linux_x86_64 "cff22f68ae7a3d8bf1b99ed77b9b81f8027f093c3e7b02f1d31dab76e0761433")
+  set(CLANG_TIDY_BINARY_SHA256_Windows_AMD64 "2fdc2d8cac90edfde0b6fbd74237d5d26117ddc94fa214b41dda38a03a19cff7")
+  set(CLANG_TIDY_BINARY_SHA256_MSYS_x86_64 "2fdc2d8cac90edfde0b6fbd74237d5d26117ddc94fa214b41dda38a03a19cff7")
+  set(CLANG_TIDY_BINARY_SHA256_Darwin_arm64 "6ca7a3dea2825724aa321106aee412c880a1ec9c433557eefba1c5baa9e378d2")
+  set(CLANG_TIDY_BINARY_SHA256_Darwin_x86_64 "4b965953155b255b6ca06fc0bdfc716e147843290b354026284914f38eea2c11")
+  set(CLANG_TIDY_BINARY_SHA256_Linux_aarch64 "25d5cb0deaab77b428b6bd0ed62c0427f4dcc48b5d1dfe8e1591302d782ca900")
+  set(CLANG_TIDY_BINARY_SHA256_Linux_x86_64 "d1e5374190dec5976901dde4881eba7a11ce38f3c65b84c5364ac59f26ff042d")
   set(CLANG_TIDY_BINARY_NAME_Windows_AMD64 "clang-tidy.exe")
   set(CLANG_TIDY_BINARY_NAME_MSYS_x86_64 "clang-tidy.exe")
   set(CLANG_TIDY_BINARY_NAME_Darwin_arm64 "clang-tidy")
@@ -94,6 +94,20 @@ function(sourcemeta_clang_tidy_attempt_enable)
     return()
   endif()
 
+  set(CLANG_TIDY_CONFIG "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/clang-tidy.yaml")
+
+  # The cached setup names the configuration file, so a build directory
+  # configured before that file was renamed holds a path that is no longer
+  # there, and every analysed target fails on it until the entry is recomputed
+  if(SOURCEMETA_CXX_CLANG_TIDY)
+    string(FIND "${SOURCEMETA_CXX_CLANG_TIDY}" "${CLANG_TIDY_CONFIG}"
+        CLANG_TIDY_CONFIG_POSITION)
+    if(CLANG_TIDY_CONFIG_POSITION EQUAL -1)
+      unset(SOURCEMETA_CXX_CLANG_TIDY CACHE)
+      unset(CLANG_TIDY_BIN CACHE)
+    endif()
+  endif()
+
   # We rely on this cache variable to not pre-compute the ClangTidy
   # setup over and over again for every single target
   if(NOT SOURCEMETA_CXX_CLANG_TIDY)
@@ -104,7 +118,6 @@ function(sourcemeta_clang_tidy_attempt_enable)
         PATHS "${PROJECT_BINARY_DIR}/bin"
         REQUIRED)
 
-    set(CLANG_TIDY_CONFIG "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/clang-tidy.json")
     execute_process(COMMAND xcrun --show-sdk-path
         OUTPUT_VARIABLE MACOSX_SDK_PATH OUTPUT_STRIP_TRAILING_WHITESPACE)
 

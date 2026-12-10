@@ -1,9 +1,8 @@
+#include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/gzip.h>
 
 #include "deflate.h"
 #include "inflate.h"
-
-#include <sourcemeta/core/crypto.h>
 
 #include <algorithm>   // std::min
 #include <cstddef>     // std::size_t

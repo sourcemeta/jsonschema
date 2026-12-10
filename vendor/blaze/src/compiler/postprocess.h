@@ -3,7 +3,6 @@
 
 #include <sourcemeta/blaze/compiler.h>
 #include <sourcemeta/blaze/evaluator.h>
-
 #include <sourcemeta/core/uri.h>
 
 #include "compile_helpers.h"
@@ -296,6 +295,7 @@ inline auto merge_integer_bound(const Instruction &instruction,
 
   return true;
 }
+
 inline auto fuse_numeric_bounds(Instructions &instructions,
                                 InstructionExtras &extra) -> bool {
   for (std::size_t type_index = 0; type_index < instructions.size();

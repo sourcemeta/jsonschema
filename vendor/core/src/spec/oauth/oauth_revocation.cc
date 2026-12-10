@@ -1,7 +1,6 @@
-#include <sourcemeta/core/oauth_revocation.h>
-
 #include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/http.h>
+#include <sourcemeta/core/oauth_revocation.h>
 #include <sourcemeta/core/uri.h>
 
 #include "oauth_decode.h"

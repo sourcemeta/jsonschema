@@ -6,11 +6,13 @@ private:
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   UnknownLocalRef()
       : SchemaTransformRule{
             "unknown_local_ref",
             "Local references that point to unknown locations are invalid and "
-            "will result in evaluation failures"} {};
+            "will result in evaluation failures"} {
+  }
 
   [[nodiscard]] auto
   condition(const JSON &schema, const JSON &,

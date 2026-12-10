@@ -5,7 +5,7 @@
 #include <sourcemeta/core/uri.h>
 
 #include <algorithm>   // std::ranges::all_of
-#include <optional>    // std::optional
+#include <optional>    // std::optional, std::nullopt
 #include <string_view> // std::string_view
 
 namespace sourcemeta::core {

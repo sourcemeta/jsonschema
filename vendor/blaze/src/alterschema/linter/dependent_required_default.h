@@ -2,11 +2,13 @@ class DependentRequiredDefault final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   DependentRequiredDefault()
       : SchemaTransformRule{
             "dependent_required_default",
             "Setting the `dependentRequired` keyword to an empty object "
-            "does not add any further constraint"} {};
+            "does not add any further constraint"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

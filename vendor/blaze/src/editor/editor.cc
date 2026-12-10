@@ -1,5 +1,4 @@
 #include <sourcemeta/blaze/editor.h>
-
 #include <sourcemeta/core/jsonschema.h>
 
 #include "helpers.h"

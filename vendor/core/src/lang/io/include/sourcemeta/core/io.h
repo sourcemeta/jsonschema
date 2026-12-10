@@ -5,27 +5,27 @@
 #include <sourcemeta/core/io_export.h>
 #endif
 
-// NOLINTBEGIN(misc-include-cleaner)
 #include <sourcemeta/core/io_atomic.h>
 #include <sourcemeta/core/io_binary.h>
 #include <sourcemeta/core/io_bytestream.h>
 #include <sourcemeta/core/io_error.h>
 #include <sourcemeta/core/io_fileview.h>
 #include <sourcemeta/core/io_temporary.h>
-// NOLINTEND(misc-include-cleaner)
 
-#include <cstddef>    // std::byte
-#include <filesystem> // std::filesystem
-#include <fstream>    // std::basic_ifstream
-#include <functional> // std::function
-#include <ios>      // std::ios, std::streamoff, std::streampos, std::streamsize
-#include <iostream> // std::cin
-#include <istream>  // std::basic_istream
-#include <limits>   // std::numeric_limits
-#include <ostream>  // std::ostream
-#include <span>     // std::span
-#include <sstream>  // std::basic_ostringstream
-#include <string>   // std::basic_string, std::char_traits, std::string
+#include <cstddef>      // std::byte, std::size_t
+#include <filesystem>   // std::filesystem
+#include <fstream>      // std::basic_ifstream
+#include <functional>   // std::function
+#include <ios>          // std::ios, std::streamoff, std::streampos,
+                        // std::streamsize
+#include <iostream>     // std::cin
+#include <istream>      // std::basic_istream
+#include <limits>       // std::numeric_limits
+#include <ostream>      // std::ostream
+#include <span>         // std::span
+#include <sstream>      // std::basic_ostringstream
+#include <string>       // std::basic_string, std::char_traits, std::string,
+                        // std::getline
 #include <string_view>  // std::string_view
 #include <system_error> // std::error_code
 
@@ -282,7 +282,9 @@ auto read_file_to_string(const std::filesystem::path &path)
 ///
 /// const auto input{sourcemeta::core::read_stdin()};
 /// ```
-inline auto read_stdin() -> std::string { return read_to_string(std::cin); }
+inline auto read_stdin() -> std::string {
+  return read_to_string(std::cin);
+}
 
 /// @ingroup io
 ///

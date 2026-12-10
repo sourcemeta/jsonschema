@@ -1,7 +1,9 @@
 class SingleBranchAnyOf final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  SingleBranchAnyOf() : SchemaTransformRule{"single_branch_anyof"} {};
+
+  SingleBranchAnyOf() : SchemaTransformRule{"single_branch_anyof"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

@@ -7,7 +7,9 @@
 #endif
 #include <windows.h> // ULONG, PUCHAR
 
+// clang-format off
 #include <bcrypt.h> // BCrypt*, BCRYPT_*
+// clang-format on
 
 #include <cstddef>     // std::size_t
 #include <limits>      // std::numeric_limits

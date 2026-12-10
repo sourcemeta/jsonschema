@@ -2,18 +2,18 @@
 #include <sourcemeta/core/options.h>
 #include <sourcemeta/core/terminal.h>
 
+#include "command.h"
+#include "configure.h"
+#include "error.h"
+#include "print.h"
+#include "utils.h"
+
 #include <cstddef>     // std::size_t
 #include <cstdlib>     // EXIT_SUCCESS
 #include <filesystem>  // std::filesystem
 #include <print>       // std::print, std::println
 #include <string>      // std::string
 #include <string_view> // std::string_view
-
-#include "command.h"
-#include "configure.h"
-#include "error.h"
-#include "print.h"
-#include "utils.h"
 
 constexpr std::string_view USAGE_GLOBAL_OPTIONS{
     R"EOF(   --verbose, -v                  Enable verbose output
@@ -482,7 +482,7 @@ auto main(int argc, char **argv) noexcept -> int {
   app.option("header", {"H"});
   app.option("color", {});
 
-  return sourcemeta::jsonschema::try_catch(app, [&app, argc, argv]() {
+  return sourcemeta::jsonschema::try_catch(app, [&app, argc, argv] {
     const std::string program{argv[0]};
     const std::string command{argc > 1 ? argv[1] : "help"};
     return jsonschema_main(program, command, app, argc, argv);

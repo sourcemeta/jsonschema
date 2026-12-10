@@ -1,7 +1,6 @@
-#include <sourcemeta/core/oauth_metadata.h>
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/oauth_error.h>
+#include <sourcemeta/core/oauth_metadata.h>
 #include <sourcemeta/core/uri.h>
 
 #include "oauth_syntax.h"
@@ -80,7 +79,10 @@ auto string_member(const JSON &data, const JSON::StringView name,
     -> std::optional<std::string_view> {
   assert(data.is_object());
   const auto *member{data.try_at(name, hash)};
-  if (member == nullptr || !member->is_string()) {
+  // Every member read this way is held to absent or a string by the validation
+  // the document went through
+  assert(member == nullptr || member->is_string());
+  if (member == nullptr) {
     return std::nullopt;
   }
 
@@ -382,9 +384,11 @@ auto oauth_is_endpoint_url(const std::string_view value) -> bool {
 // a non-empty host and no fragment, a query tolerated unlike an issuer
 auto oauth_is_resource_identifier(const std::string_view value) -> bool {
   const auto uri{oauth_try_parse_uri(value)};
-  return uri.has_value() && uri->scheme().has_value() &&
-         uri->scheme().value() == "https" && uri->host().has_value() &&
-         !uri->host().value().empty() && !uri->fragment().has_value();
+  // A parse admits only a URI, which names a scheme (RFC 3986 Section 3)
+  assert(!uri.has_value() || uri->scheme().has_value());
+  return uri.has_value() && uri->scheme().value() == "https" &&
+         uri->host().has_value() && !uri->host().value().empty() &&
+         !uri->fragment().has_value();
 }
 
 // RFC 8414 Section 2: an issuer is an https URL with a non-empty host (RFC 3986
@@ -392,11 +396,23 @@ auto oauth_is_resource_identifier(const std::string_view value) -> bool {
 // reject a non-canonical case
 auto oauth_is_issuer_identifier(const std::string_view value) -> bool {
   const auto uri{oauth_try_parse_uri(value)};
-  return uri.has_value() && uri->scheme().has_value() &&
-         uri->scheme().value() == "https" && uri->host().has_value() &&
-         !uri->host().value().empty() && !uri->query().has_value() &&
-         !uri->fragment().has_value();
+  // A parse admits only a URI, which names a scheme (RFC 3986 Section 3)
+  assert(!uri.has_value() || uri->scheme().has_value());
+  return uri.has_value() && uri->scheme().value() == "https" &&
+         uri->host().has_value() && !uri->host().value().empty() &&
+         !uri->query().has_value() && !uri->fragment().has_value();
 }
+
+// Clang reads an exhaustive switch as carrying an arm for the value that never
+// arrives, which this fold closes by labelling as the default the one arm that
+// leaves the switch for the answer below it, so every compiler answers a value
+// no enumerator names the same way. The directives sit at file scope, since one
+// inside a function takes a region nothing reaches
+#if defined(__clang__)
+#define SOURCEMETA_CORE_OAUTH_LEAVING_CASE(value) default:
+#else
+#define SOURCEMETA_CORE_OAUTH_LEAVING_CASE(value) case value:
+#endif
 
 auto oauth_well_known_url(const std::string_view identifier,
                           const OAuthWellKnownKind kind, std::string &sink)
@@ -410,8 +426,10 @@ auto oauth_well_known_url(const std::string_view identifier,
   }
 
   const auto parsed{oauth_try_parse_uri(identifier)};
-  if (!parsed.has_value() || !parsed->host().has_value() ||
-      parsed->host().value().empty()) {
+  // The identifier opens with the scheme and the delimiter of an authority, so
+  // a parse of it either fails or names a host, which may still be empty
+  assert(!parsed.has_value() || parsed->host().has_value());
+  if (!parsed.has_value() || parsed->host().value().empty()) {
     return false;
   }
 
@@ -422,17 +440,20 @@ auto oauth_well_known_url(const std::string_view identifier,
     return false;
   }
 
-  std::string_view suffix;
+  // The two OpenID Connect forms name the one document, so that name is what
+  // the switch leaves in place rather than an arm of its own, and it is also
+  // the suffix a value no enumerator names is answered with
+  std::string_view suffix{"openid-configuration"};
   switch (kind) {
+    SOURCEMETA_CORE_OAUTH_LEAVING_CASE(
+        OAuthWellKnownKind::OpenIDConfigurationInserted)
+    case OAuthWellKnownKind::OpenIDConfigurationAppended:
+      break;
     case OAuthWellKnownKind::AuthorizationServer:
       suffix = "oauth-authorization-server";
       break;
     case OAuthWellKnownKind::ProtectedResource:
       suffix = "oauth-protected-resource";
-      break;
-    case OAuthWellKnownKind::OpenIDConfigurationInserted:
-    case OAuthWellKnownKind::OpenIDConfigurationAppended:
-      suffix = "openid-configuration";
       break;
   }
 
@@ -483,9 +504,12 @@ auto oauth_well_known_url(const std::string_view identifier,
   return true;
 }
 
+#undef SOURCEMETA_CORE_OAUTH_LEAVING_CASE
+
 OAuthServerMetadata::OAuthServerMetadata(JSON &&data,
                                          const std::string_view issuer)
-    : data_{validated_server_metadata(std::move(data), issuer)} {}
+    : data_{validated_server_metadata(std::move(data), issuer)} {
+}
 
 auto OAuthServerMetadata::from(JSON &&data, const std::string_view issuer)
     -> std::optional<OAuthServerMetadata> {
@@ -604,11 +628,14 @@ auto OAuthServerMetadata::supports_protected_resource(
                                            HASH_PROTECTED_RESOURCES, value);
 }
 
-auto OAuthServerMetadata::data() const -> const JSON & { return this->data_; }
+auto OAuthServerMetadata::data() const -> const JSON & {
+  return this->data_;
+}
 
 OAuthResourceMetadata::OAuthResourceMetadata(JSON &&data,
                                              const std::string_view resource)
-    : data_{validated_resource_metadata(std::move(data), resource)} {}
+    : data_{validated_resource_metadata(std::move(data), resource)} {
+}
 
 auto OAuthResourceMetadata::from(JSON &&data, const std::string_view resource)
     -> std::optional<OAuthResourceMetadata> {
@@ -715,7 +742,9 @@ auto OAuthResourceMetadata::supports_authorization_details_type(
       HASH_AUTHORIZATION_DETAILS_TYPES, value);
 }
 
-auto OAuthResourceMetadata::data() const -> const JSON & { return this->data_; }
+auto OAuthResourceMetadata::data() const -> const JSON & {
+  return this->data_;
+}
 
 namespace {
 
@@ -730,7 +759,10 @@ auto span_contains(const std::span<const std::string_view> values,
 // stricter RFC 3986 Section 4.3 absolute-URI rule
 auto oauth_is_page_url(const std::string_view value) -> bool {
   const auto uri{oauth_try_parse_uri(value)};
-  return uri.has_value() && uri->is_absolute();
+  // A parse admits only a URI, which names a scheme and so is absolute (RFC
+  // 3986 Section 3)
+  assert(!uri.has_value() || uri->is_absolute());
+  return uri.has_value();
 }
 
 } // namespace

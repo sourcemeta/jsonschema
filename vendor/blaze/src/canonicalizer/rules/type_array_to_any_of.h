@@ -1,7 +1,9 @@
 class TypeArrayToAnyOf final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  TypeArrayToAnyOf() : SchemaTransformRule{"type_array_to_any_of"} {};
+
+  TypeArrayToAnyOf() : SchemaTransformRule{"type_array_to_any_of"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

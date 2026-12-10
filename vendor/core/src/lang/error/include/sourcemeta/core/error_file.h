@@ -22,7 +22,8 @@ public:
   /// exception arguments.
   template <typename... Args>
   FileError(std::filesystem::path path, Args &&...args)
-      : T{std::forward<Args>(args)...}, path_{std::move(path)} {}
+      : T{std::forward<Args>(args)...}, path_{std::move(path)} {
+  }
 
   /// The offending file path.
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {

@@ -7,7 +7,9 @@ private:
 
 public:
   using reframe_after_transform = std::true_type;
-  DynamicRefToStaticRef() : SchemaTransformRule{"dynamic_ref_to_static_ref"} {};
+
+  DynamicRefToStaticRef() : SchemaTransformRule{"dynamic_ref_to_static_ref"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

@@ -23,7 +23,8 @@ class SOURCEMETA_CORE_URITEMPLATE_EXPORT URITemplateParseError : public Error {
 public:
   /// Construct an error given the column number where parsing failed
   URITemplateParseError(const std::uint64_t column) noexcept
-      : Error{"The input is not a valid URI Template"}, column_{column} {}
+      : Error{"The input is not a valid URI Template"}, column_{column} {
+  }
 
   /// Get the column number of the error
   [[nodiscard]] auto column() const noexcept -> std::uint64_t {
@@ -41,7 +42,8 @@ class SOURCEMETA_CORE_URITEMPLATE_EXPORT URITemplateExpansionError
 public:
   /// Construct an error with a descriptive message
   URITemplateExpansionError(const StaticString message) noexcept
-      : Error{message} {}
+      : Error{message} {
+  }
 };
 
 /// @ingroup uritemplate
@@ -53,7 +55,8 @@ public:
   URITemplateRouterVariableMismatchError(const std::string_view left,
                                          const std::string_view right)
       : Error{"Variable name mismatch when adding route"}, left_{left},
-        right_{right} {}
+        right_{right} {
+  }
 
   /// Get the existing variable name
   [[nodiscard]] auto left() const noexcept -> const std::string & {
@@ -78,7 +81,8 @@ public:
   /// Construct an error given a descriptive message and the offending segment
   URITemplateRouterInvalidSegmentError(const StaticString message,
                                        const std::string_view segment)
-      : Error{message}, segment_{segment} {}
+      : Error{message}, segment_{segment} {
+  }
 
   /// Get the offending segment
   [[nodiscard]] auto segment() const noexcept -> const std::string & {
@@ -97,7 +101,8 @@ class SOURCEMETA_CORE_URITEMPLATE_EXPORT
 public:
   /// Construct an error given the offending operation identifier
   URITemplateRouterInvalidOperationIdError(const std::string_view operation_id)
-      : Error{"Invalid operation identifier"}, operation_id_{operation_id} {}
+      : Error{"Invalid operation identifier"}, operation_id_{operation_id} {
+  }
 
   /// Get the offending operation identifier
   [[nodiscard]] auto operation_id() const noexcept -> const std::string & {
@@ -117,7 +122,8 @@ public:
   /// Construct an error given the conflicting operation identifier
   URITemplateRouterDuplicateOperationIdError(
       const std::string_view operation_id)
-      : Error{"Duplicate operation identifier"}, operation_id_{operation_id} {}
+      : Error{"Duplicate operation identifier"}, operation_id_{operation_id} {
+  }
 
   /// Get the conflicting operation identifier
   [[nodiscard]] auto operation_id() const noexcept -> const std::string & {
@@ -136,7 +142,8 @@ public:
   /// Construct an error given a descriptive message and the target path
   URITemplateRouterSaveError(const StaticString message,
                              std::filesystem::path path)
-      : Error{message}, path_{std::move(path)} {}
+      : Error{message}, path_{std::move(path)} {
+  }
 
   /// Get the path that could not be saved
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
@@ -155,7 +162,8 @@ public:
   /// Construct an error given the target path
   URITemplateRouterReadError(std::filesystem::path path)
       : Error{"Failed to open router file for reading"},
-        path_{std::move(path)} {}
+        path_{std::move(path)} {
+  }
 
   /// Get the path that could not be read
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {

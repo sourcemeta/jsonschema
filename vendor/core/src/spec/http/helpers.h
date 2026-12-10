@@ -431,6 +431,7 @@ inline auto http_for_each_field_value(const std::string_view header,
 }
 
 } // namespace sourcemeta::core
+
 // NOLINTEND(bugprone-suspicious-stringview-data-usage)
 
 #endif

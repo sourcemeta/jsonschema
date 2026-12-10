@@ -7,7 +7,7 @@
 
 #include <chrono>   // std::chrono::nanoseconds, std::chrono::system_clock
 #include <cstdint>  // std::uint64_t
-#include <optional> // std::optional
+#include <optional> // std::optional, std::nullopt
 
 namespace sourcemeta::core {
 

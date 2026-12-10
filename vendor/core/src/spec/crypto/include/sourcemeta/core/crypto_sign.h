@@ -57,6 +57,7 @@ public:
   struct Internal;
   /// Take ownership of a parsed key. Prefer the factory function below
   explicit PrivateKey(Internal *internal) noexcept;
+
   /// Access the parsed key, which the signing functions read. The type is
   /// opaque, so there is nothing a caller can do with it
   [[nodiscard]] auto internal() const noexcept -> const Internal * {
@@ -88,7 +89,7 @@ auto SOURCEMETA_CORE_CRYPTO_EXPORT make_ec_private_key(
 
 /// @ingroup crypto
 /// Generate a new random elliptic curve private key on the given curve,
-/// returning no value when the platform cannot produce one. The generator is
+/// returning no value when the platform cannot produce one. The source is
 /// ignored on OpenSSL, Apple and Windows builds, as the provider generates the
 /// key itself and cannot be pointed at another source. Only a build without a
 /// system provider draws the scalar from it, and it answers with no value where
@@ -101,11 +102,11 @@ auto SOURCEMETA_CORE_CRYPTO_EXPORT make_ec_private_key(
 ///
 /// const auto key{sourcemeta::core::generate_ec_private_key(
 ///     sourcemeta::core::EllipticCurve::P256,
-///     sourcemeta::core::system_random_generator)};
+///     sourcemeta::core::system_random_source())};
 /// assert(key.has_value());
 /// ```
 auto SOURCEMETA_CORE_CRYPTO_EXPORT generate_ec_private_key(
-    const EllipticCurve curve, const RandomGenerator &random_generator_fallback)
+    const EllipticCurve curve, const RandomSource &random_source_fallback)
     -> std::optional<PrivateKey>;
 
 /// @ingroup crypto
@@ -178,16 +179,15 @@ auto SOURCEMETA_CORE_CRYPTO_EXPORT rsassa_pkcs1_v15_sign(
 /// assert(key.has_value());
 /// const auto signature{sourcemeta::core::rsassa_pss_sign(
 ///     key.value(), sourcemeta::core::SignatureHashFunction::SHA256, message,
-///     sourcemeta::core::system_random_generator)};
+///     sourcemeta::core::system_random_source())};
 /// assert(signature.has_value());
 /// ```
-/// On OpenSSL, Apple and Windows builds this generator is ignored, as the
+/// On OpenSSL, Apple and Windows builds this source is ignored, as the
 /// provider draws the salt itself and cannot be pointed at another source.
 /// Only a build without a system provider draws the salt from it.
-auto SOURCEMETA_CORE_CRYPTO_EXPORT
-rsassa_pss_sign(const PrivateKey &key, const SignatureHashFunction hash,
-                const std::string_view message,
-                const RandomGenerator &random_generator_fallback)
+auto SOURCEMETA_CORE_CRYPTO_EXPORT rsassa_pss_sign(
+    const PrivateKey &key, const SignatureHashFunction hash,
+    const std::string_view message, const RandomSource &random_source_fallback)
     -> std::optional<std::string>;
 
 /// @ingroup crypto
@@ -207,7 +207,7 @@ rsassa_pss_sign(const PrivateKey &key, const SignatureHashFunction hash,
 ///     key.value(), sourcemeta::core::SignatureHashFunction::SHA256, message)};
 /// assert(signature.has_value());
 /// ```
-/// This takes no generator, as a build with a system provider has it draw the
+/// This takes no source, as a build with a system provider has it draw the
 /// nonce, and a build without one derives the nonce from the key and the
 /// message (RFC 6979 Section 3.2) rather than drawing it at all.
 auto SOURCEMETA_CORE_CRYPTO_EXPORT ecdsa_sign(const PrivateKey &key,

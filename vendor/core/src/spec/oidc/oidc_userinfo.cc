@@ -1,8 +1,7 @@
-#include <sourcemeta/core/oidc_userinfo.h>
-
 #include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/jose.h>
 #include <sourcemeta/core/json.h>
+#include <sourcemeta/core/oidc_userinfo.h>
 
 #include "oidc_verify.h"
 

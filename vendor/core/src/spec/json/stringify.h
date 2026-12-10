@@ -8,9 +8,9 @@
 
 #include <array>    // std::array
 #include <cassert>  // assert
-#include <charconv> // std::to_chars
+#include <charconv> // std::to_chars, std::chars_format
 #include <cmath>    // std::signbit
-#include <cstddef>  // std::size_t
+#include <cstddef>  // std::size_t, std::nullptr_t
 #include <cstdint>  // std::int64_t
 #include <ios>      // std::streamsize
 #include <iterator> // std::next, std::cbegin, std::cend, std::back_inserter
@@ -23,7 +23,7 @@
 namespace sourcemeta::core::internal {
 constexpr auto LINE_WIDTH{80};
 
-constexpr auto &STRING_CONTROL_ESCAPES{
+inline constexpr auto &STRING_CONTROL_ESCAPES{
     CONSTANT_STRING_CONTROL_ESCAPES<JSON::Char, JSON::CharTraits>};
 
 inline auto stringify_string_size(const JSON::String &document) -> std::size_t {
@@ -342,7 +342,7 @@ stringify_decimal(const Decimal &decimal,
     -> void {
   if (!decimal.is_double()) {
     const auto plain{decimal.to_string()};
-    if (plain.find('e') == std::string::npos) {
+    if (!plain.contains('e')) {
       stream << plain;
       return;
     }

@@ -5,17 +5,17 @@
 #include <sourcemeta/core/uri.h>
 #include <sourcemeta/core/yaml.h>
 
-#include <cassert>   // assert
-#include <iostream>  // std::cout
-#include <sstream>   // std::ostringstream
-#include <stdexcept> // std::runtime_error
-#include <string>    // std::string
-
 #include "command.h"
 #include "configuration.h"
 #include "error.h"
 #include "resolver.h"
 #include "utils.h"
+
+#include <cassert>   // assert
+#include <iostream>  // std::cout
+#include <sstream>   // std::ostringstream
+#include <stdexcept> // std::runtime_error
+#include <string>    // std::string
 
 namespace {
 

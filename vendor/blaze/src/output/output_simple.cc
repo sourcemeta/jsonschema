@@ -1,5 +1,4 @@
 #include <sourcemeta/blaze/output_simple.h>
-
 #include <sourcemeta/core/jsonschema.h>
 
 #include <algorithm> // std::min, std::remove_if
@@ -14,7 +13,8 @@ SimpleOutput::SimpleOutput(const Template &schema_template,
                            const sourcemeta::core::JSON &instance,
                            sourcemeta::core::WeakPointer base)
     : schema_template_{schema_template}, instance_{instance},
-      base_{std::move(base)} {}
+      base_{std::move(base)} {
+}
 
 auto SimpleOutput::mask_kind(const Instruction &step) noexcept -> MaskKind {
   switch (step.type) {
@@ -63,7 +63,9 @@ auto SimpleOutput::begin() const -> const_iterator {
   return this->output_.begin();
 }
 
-auto SimpleOutput::end() const -> const_iterator { return this->output_.end(); }
+auto SimpleOutput::end() const -> const_iterator {
+  return this->output_.end();
+}
 
 auto SimpleOutput::cbegin() const -> const_iterator {
   return this->output_.cbegin();

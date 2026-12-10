@@ -1,10 +1,10 @@
-#include <sourcemeta/core/oidc_registration.h>
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/oauth.h>
 #include <sourcemeta/core/oidc_error.h>
+#include <sourcemeta/core/oidc_registration.h>
 #include <sourcemeta/core/uri.h>
 
+#include <cassert>     // assert
 #include <chrono>      // std::chrono::seconds
 #include <optional>    // std::optional, std::nullopt
 #include <span>        // std::span
@@ -37,11 +37,15 @@ constexpr auto HASH_INITIATE_LOGIN_URI{
 constexpr auto HASH_POST_LOGOUT_REDIRECT_URIS{
     JSON::Object::hash("post_logout_redirect_uris"sv)};
 
+// Every member read this way is one the validation below holds to being either
+// absent or a string, so a document that reaches an accessor carries no other
+// shape for one
 auto string_member(const JSON &data, const JSON::StringView name,
                    const JSON::Object::hash_type &hash)
     -> std::optional<std::string_view> {
   const auto *member{data.try_at(name, hash)};
-  if (member == nullptr || !member->is_string()) {
+  assert(member == nullptr || member->is_string());
+  if (member == nullptr) {
     return std::nullopt;
   }
 
@@ -99,7 +103,10 @@ auto is_native_redirect_uri(const URI &uri) -> bool {
     return uri.is_loopback() || uri.is_localhost();
   }
 
-  return uri.scheme().has_value() && !uri.is_https();
+  // A callback is read before it is held to the rules its application type
+  // carries, and one that names no scheme is turned away there
+  assert(uri.scheme().has_value());
+  return !uri.is_https();
 }
 
 auto validate_client_metadata(const OAuthClientMetadata &oauth) -> void {
@@ -291,7 +298,10 @@ auto OIDCClientMetadata::default_max_age() const
 auto OIDCClientMetadata::require_auth_time() const -> bool {
   const auto *member{this->oauth_.data().try_at("require_auth_time"sv,
                                                 HASH_REQUIRE_AUTH_TIME)};
-  return member != nullptr && member->is_boolean() && member->to_boolean();
+  // A present member of another type is what the validation turns the document
+  // away for, rather than something an accessor reads as its default
+  assert(member == nullptr || member->is_boolean());
+  return member != nullptr && member->to_boolean();
 }
 
 auto OIDCClientMetadata::initiate_login_uri() const

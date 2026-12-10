@@ -1,13 +1,11 @@
-#include <sourcemeta/core/oidc_authentication.h>
-
 #include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/oauth.h>
+#include <sourcemeta/core/oidc_authentication.h>
 #include <sourcemeta/core/text.h>
 
 #include <array>       // std::array
 #include <cassert>     // assert
 #include <cstddef>     // std::size_t
-#include <functional>  // std::less
 #include <optional>    // std::optional, std::nullopt
 #include <span>        // std::span
 #include <string>      // std::string
@@ -64,31 +62,17 @@ auto offline_access_is_valid(const std::string_view scope,
 // OpenID Connect Core 1.0 Section 11: when the conditions that authorize
 // issuing a refresh token are not met, the Authorization Server "MUST ignore
 // the offline_access request", so the token is dropped from the parsed scope
-// rather than the whole request being refused. A scope decoded into the arena
-// is compacted back into its own bytes, which only shrinks and so never
-// disturbs another borrowed view into the arena. A scope borrowed directly from
-// the query cannot be edited in place, so its retained tokens are compacted
-// into the arena instead. The parser reserved the whole query length up front
-// and a borrowed value consumed none of it, so this append stays within the
-// existing capacity and never reallocates a buffer that other views borrow from
+// rather than the whole request being refused. What the scope was read from may
+// be the caller's query, which cannot be edited, so the tokens that survive are
+// appended to the arena wherever the scope came from rather than written over
+// the bytes it occupies. The compaction only ever drops tokens and the parse
+// reserved the query twice over, so this append stays within the existing
+// capacity and never reallocates a buffer that other views borrow from
 auto drop_offline_access(std::string_view &scope, std::string &storage)
     -> void {
-  const auto *const arena{storage.data()};
-  const std::less<const char *> before{};
-  const bool in_arena{!before(scope.data(), arena) &&
-                      before(scope.data(), arena + storage.size())};
-
-  std::size_t offset{0};
-  if (in_arena) {
-    offset = static_cast<std::size_t>(scope.data() - arena);
-  } else {
-    // The parser reserved the whole query up front and a borrowed value took
-    // none of that room, while everything decoded into the arena is at most as
-    // long as the query it came from, so what is appended here always fits
-    assert(storage.capacity() - storage.size() >= scope.size());
-    offset = storage.size();
-    storage.resize(storage.size() + scope.size());
-  }
+  assert(storage.capacity() - storage.size() >= scope.size());
+  const auto offset{storage.size()};
+  storage.resize(storage.size() + scope.size());
 
   std::size_t length{0};
   split(scope, ' ',
@@ -243,7 +227,9 @@ auto append_extra_parameter(std::array<OAuthParameter, 11> &storage,
 
 } // namespace
 
-auto oidc_nonce() -> std::array<char, 43> { return oauth_random_token(); }
+auto oidc_nonce() -> std::array<char, 43> {
+  return oauth_random_token();
+}
 
 auto oidc_build_authentication_url(const std::string_view endpoint,
                                    const OIDCAuthenticationRequest &request,
@@ -358,6 +344,14 @@ auto oidc_parse_authentication_request(const std::string_view query,
   // when the caller reuses the result across parses
   result = OIDCAuthenticationRequest{};
 
+  // The scope is rewritten below where the request carries an offline_access
+  // it cannot be granted, and that rewrite appends what survives to the arena,
+  // so the arena is given room for the query twice over before anything views
+  // it. The reservation the parse below makes asks for less and so cannot undo
+  // this one, while growing the arena once a view exists would leave every one
+  // of those views dangling
+  storage.reserve(storage.size() + (query.size() * 2));
+
   OAuthAuthorizationRequest base;
   const auto parsed{oauth_parse_authorization_request(
       query, storage, base,
@@ -384,6 +378,10 @@ auto oidc_parse_authentication_request(const std::string_view query,
     drop_offline_access(result.scope, storage);
   }
 
+  // A refusable offline_access request was dropped above, and the compaction
+  // that dropped it keeps no token naming it, so what is left cannot be one
+  assert(offline_access_is_valid(result.scope, result.prompt));
+
   // The same OpenID Connect well-formedness the builder enforces, so parsing
   // never accepts a request the module could not build: the client identifier
   // and redirection URI are REQUIRED, the scope must contain openid, a none
@@ -398,11 +396,7 @@ auto oidc_parse_authentication_request(const std::string_view query,
          (!response_type_requires_nonce(result.response_type) ||
           !result.nonce.empty()) &&
          pkce_is_valid(result.code_challenge, result.code_challenge_method,
-                       profile) &&
-         // A refusable offline_access request must have been dropped above, so
-         // its survival means the drop could not be applied and the request
-         // fails closed rather than being accepted with the forbidden token
-         offline_access_is_valid(result.scope, result.prompt);
+                       profile);
 }
 
 } // namespace sourcemeta::core

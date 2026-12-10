@@ -1,7 +1,10 @@
 #ifndef SOURCEMETA_CORE_NUMERIC_BIG_COEFFICIENT_H_
 #define SOURCEMETA_CORE_NUMERIC_BIG_COEFFICIENT_H_
 
-#include <algorithm>   // std::max, std::copy, std::fill
+#include <sourcemeta/core/numeric_error.h>
+#include <sourcemeta/core/numeric_uint128.h>
+
+#include <algorithm>   // std::max, std::copy, std::fill, std::min
 #include <array>       // std::array
 #include <bit>         // std::endian
 #include <cassert>     // assert
@@ -12,9 +15,6 @@
 #include <string>      // std::string, std::to_string
 #include <string_view> // std::string_view
 #include <utility>     // std::cmp_less, std::pair, std::move
-
-#include <sourcemeta/core/numeric_error.h>
-#include <sourcemeta/core/numeric_uint128.h>
 
 namespace {
 
@@ -105,6 +105,7 @@ inline auto fold_digits(const char *digits, const std::uint32_t count) noexcept
 
   return value;
 }
+
 constexpr std::int64_t COMPACT_MAX =
     static_cast<std::int64_t>(BASE - 1); // 999999999999999999
 
@@ -828,13 +829,13 @@ auto digit_count(std::uint64_t value) -> std::uint32_t {
 #if defined(_MSC_VER)
   unsigned long bit_index;
   _BitScanReverse64(&bit_index, value);
-  auto const bits = static_cast<std::uint32_t>(bit_index) & 63U;
+  const auto bits = static_cast<std::uint32_t>(bit_index) & 63U;
 #else
   // The leading bit stands no higher than the sixty fourth, which is what
   // holds the approximation inside the table it reads. Masking says so where
   // the range propagation of a warnings-as-errors build can see it, which an
   // assertion would not, since the builds that need it drop assertions
-  auto const bits =
+  const auto bits =
       63U - (static_cast<std::uint32_t>(__builtin_clzll(value)) & 63U);
 #endif
   auto approximation = 1 + ((bits * 77) >> 8);

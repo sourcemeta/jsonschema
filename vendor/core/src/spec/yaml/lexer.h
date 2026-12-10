@@ -1401,6 +1401,7 @@ private:
 
     return true;
   }
+
   auto scan_block_scalar(const ScalarStyle style) -> Token {
     const auto start_line{this->line_};
     const auto start_column{this->column_};

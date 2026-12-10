@@ -1,5 +1,4 @@
 #include <sourcemeta/blaze/configuration.h>
-
 #include <sourcemeta/core/json.h>
 
 #include <algorithm> // std::ranges::sort

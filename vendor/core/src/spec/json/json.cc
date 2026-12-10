@@ -1,5 +1,4 @@
 #include <sourcemeta/core/io.h>
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/json_error.h>
 #include <sourcemeta/core/json_value.h>
@@ -8,10 +7,9 @@
 #include "parser.h"
 #include "stringify.h"
 
-#include <cstdint>     // std::uint64_t
+#include <cstdint>     // std::uint64_t, std::uint32_t
 #include <filesystem>  // std::filesystem
 #include <istream>     // std::basic_istream
-#include <limits>      // std::numeric_limits
 #include <optional>    // std::optional, std::nullopt
 #include <ostream>     // std::basic_ostream
 #include <type_traits> // std::conditional_t

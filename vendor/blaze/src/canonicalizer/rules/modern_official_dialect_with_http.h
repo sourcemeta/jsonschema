@@ -1,8 +1,10 @@
 class ModernOfficialDialectWithHttp final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   ModernOfficialDialectWithHttp()
-      : SchemaTransformRule{"modern_official_dialect_with_http"} {};
+      : SchemaTransformRule{"modern_official_dialect_with_http"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,
