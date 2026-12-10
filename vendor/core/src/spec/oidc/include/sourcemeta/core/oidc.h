@@ -5,7 +5,6 @@
 #include <sourcemeta/core/oidc_export.h>
 #endif
 
-// NOLINTBEGIN(misc-include-cleaner)
 #include <sourcemeta/core/oidc_authentication.h>
 #include <sourcemeta/core/oidc_claims.h>
 #include <sourcemeta/core/oidc_discovery.h>
@@ -20,7 +19,6 @@
 #include <sourcemeta/core/oidc_request_object.h>
 #include <sourcemeta/core/oidc_subject.h>
 #include <sourcemeta/core/oidc_userinfo.h>
-// NOLINTEND(misc-include-cleaner)
 
 /// @defgroup oidc OpenID Connect
 /// @brief A standards-driven implementation of the OpenID Connect 1.0 message

@@ -1,9 +1,7 @@
 #ifndef SOURCEMETA_CORE_PARALLEL_H_
 #define SOURCEMETA_CORE_PARALLEL_H_
 
-// NOLINTBEGIN(misc-include-cleaner)
 #include <sourcemeta/core/parallel_for_each.h>
-// NOLINTEND(misc-include-cleaner)
 
 /// @defgroup parallel Parallel
 /// @brief Growing collection of utilities for parallel computing

@@ -8,7 +8,9 @@
 #endif
 #include <windows.h> // ULONG
 
+// clang-format off
 #include <bcrypt.h> // BCrypt*, BCRYPT_*
+// clang-format on
 
 #include "crypto_windows.h"
 

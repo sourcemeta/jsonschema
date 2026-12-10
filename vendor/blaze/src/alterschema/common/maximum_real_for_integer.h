@@ -2,11 +2,13 @@ class MaximumRealForInteger final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::false_type;
+
   MaximumRealForInteger()
       : SchemaTransformRule{
             "maximum_real_for_integer",
             "If an instance is guaranteed to be an integer, setting a real "
-            "number upper bound is the same as a floor of that upper bound"} {};
+            "number upper bound is the same as a floor of that upper bound"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

@@ -23,16 +23,40 @@ namespace sourcemeta::blaze {
 class SOURCEMETA_BLAZE_EVALUATOR_EXPORT EvaluationError
     : public std::exception {
 public:
-  EvaluationError(const char *message) : message_{message} {}
+  EvaluationError(const char *message) : message_{message} {
+  }
+
   EvaluationError(std::string message) = delete;
   EvaluationError(std::string &&message) = delete;
   EvaluationError(std::string_view message) = delete;
+
   [[nodiscard]] auto what() const noexcept -> const char * override {
     return this->message_;
   }
 
 private:
   const char *message_;
+};
+
+/// @ingroup evaluator
+/// An error that represents a regular expression that ran out of a matching
+/// resource before reaching a verdict
+class SOURCEMETA_BLAZE_EVALUATOR_EXPORT EvaluationRegexExhaustedError
+    : public EvaluationError {
+public:
+  EvaluationRegexExhaustedError(const std::string_view regex)
+      : EvaluationError{"The regular expression exhausted a matching "
+                        "resource without reaching a verdict"},
+        regex_{regex} {
+  }
+
+  /// The regular expression that ran out of a matching resource
+  [[nodiscard]] auto regex() const noexcept -> const std::string & {
+    return this->regex_;
+  }
+
+private:
+  std::string regex_;
 };
 
 #if defined(_MSC_VER)

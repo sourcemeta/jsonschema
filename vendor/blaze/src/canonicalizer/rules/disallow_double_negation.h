@@ -1,7 +1,9 @@
 class DisallowDoubleNegation final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  DisallowDoubleNegation() : SchemaTransformRule{"disallow_double_negation"} {};
+
+  DisallowDoubleNegation() : SchemaTransformRule{"disallow_double_negation"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

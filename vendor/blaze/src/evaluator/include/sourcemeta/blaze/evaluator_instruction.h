@@ -6,7 +6,6 @@
 #endif
 
 #include <sourcemeta/blaze/evaluator_value.h>
-
 #include <sourcemeta/core/jsonpointer.h>
 
 #include <cstdint>     // std::uint8_t

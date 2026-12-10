@@ -1,14 +1,14 @@
+#include <sourcemeta/core/http.h>
+#include <sourcemeta/core/json.h>
+#include <sourcemeta/core/jsonrpc.h>
 #include <sourcemeta/core/mcp.h>
+#include <sourcemeta/core/unicode.h>
+#include <sourcemeta/core/uri.h>
 
 #include "helpers.h"
 #include "validation.h"
 
-#include <sourcemeta/core/http.h>
-#include <sourcemeta/core/json.h>
-#include <sourcemeta/core/jsonrpc.h>
-#include <sourcemeta/core/uri.h>
-
-#include <algorithm> // std::find
+#include <algorithm> // std::ranges::find
 #include <cassert>   // assert
 #include <cmath>     // std::isfinite
 #include <optional>  // std::optional, std::nullopt
@@ -38,7 +38,7 @@ auto apply_presentation(
   using namespace sourcemeta::core;
   if (mcp_protocol_version_at_least(version,
                                     MCPProtocolVersion::V_2025_06_18) &&
-      !presentation.title.empty()) {
+      internal::validation::reportable(presentation.title)) {
     value.assign_assume_new(JSON::String{"title"}, JSON{presentation.title},
                             MCP_HASH_TITLE);
   }
@@ -87,7 +87,7 @@ auto mcp_serialize_resource_annotations(
   }
   if (mcp_protocol_version_at_least(version,
                                     MCPProtocolVersion::V_2025_06_18) &&
-      !annotations.last_modified.empty()) {
+      internal::validation::reportable(annotations.last_modified)) {
     result.assign_assume_new("lastModified", JSON{annotations.last_modified},
                              MCP_HASH_LAST_MODIFIED);
   }
@@ -97,14 +97,36 @@ auto mcp_serialize_resource_annotations(
 namespace {
 // A resource built through one of these carries the same two fields a
 // descriptor passing through a list builder is held to, so building one
-// directly is held to them as well rather than slipping past
+// directly is held to them as well rather than slipping past. The payload is
+// the whole point of the entry and "JSON-RPC messages MUST be UTF-8 encoded",
+// so bytes no message can hold leave the entry with nothing to carry. A media
+// type the entry goes out without is not asked for a format, since the one
+// thing left to say about a member nothing reports is nothing
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
 auto require_resource_contents(const JSON::StringView uri,
-                               const JSON::StringView mime_type) -> void {
+                               const JSON::StringView mime_type,
+                               const JSON::StringView payload) -> void {
   internal::require(
       sourcemeta::core::URI::is_uri(uri) &&
-          (mime_type.empty() ||
-           sourcemeta::core::http_parse_media_type(mime_type).has_value()),
+          (!internal::validation::reportable(mime_type) ||
+           sourcemeta::core::http_parse_media_type(mime_type).has_value()) &&
+          sourcemeta::core::is_valid_utf8(payload),
       "Invalid resource contents");
+}
+
+// A cursor is what says the listing continues, so dropping one would report an
+// end that never came and leave the result saying something untrue
+// https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/pagination
+auto assign_cursor(sourcemeta::core::JSON &result,
+                   const std::optional<JSON::StringView> next_cursor) -> void {
+  if (!next_cursor.has_value()) {
+    return;
+  }
+
+  internal::require(sourcemeta::core::is_valid_utf8(*next_cursor),
+                    "Invalid result cursor");
+  result.assign_assume_new("nextCursor", sourcemeta::core::JSON{*next_cursor},
+                           MCP_HASH_NEXT_CURSOR);
 }
 
 auto media_block(const MCPProtocolVersion version, const JSON::StringView type,
@@ -132,15 +154,25 @@ auto mcp_make_image_block(const MCPProtocolVersion version,
                           const MCPResourceAnnotations &annotations) -> JSON {
   return media_block(version, "image", data, mime_type, annotations);
 }
+
 auto mcp_make_audio_block(const MCPProtocolVersion version,
                           const JSON::StringView data,
                           const JSON::StringView mime_type,
                           const MCPResourceAnnotations &annotations) -> JSON {
   return media_block(version, "audio", data, mime_type, annotations);
 }
+
 auto mcp_make_embedded_resource(const MCPProtocolVersion version, JSON resource,
                                 const MCPResourceAnnotations &annotations)
     -> JSON {
+  // The contents are the object this is given, so a media type among their
+  // members whose bytes no message can hold is left out the way the builders
+  // of those same contents leave it out. A payload is turned down instead,
+  // since it is what the entry carries and those builders refuse one they
+  // cannot send rather than report a resource the caller never gave
+  // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+  internal::validation::drop_unreportable(resource, "mimeType",
+                                          sourcemeta::core::MCP_HASH_MIME_TYPE);
   internal::require(internal::valid_resource(version, resource, true, false),
                     "Invalid embedded resource");
   auto result{JSON::make_object()};
@@ -156,13 +188,14 @@ auto mcp_make_embedded_resource(const MCPProtocolVersion version, JSON resource,
                     "Invalid resource block");
   return result;
 }
+
 auto mcp_make_resource_blob_content(const JSON::StringView uri,
                                     const JSON::StringView mime_type,
                                     const JSON::StringView blob) -> JSON {
-  require_resource_contents(uri, mime_type);
+  require_resource_contents(uri, mime_type, blob);
   auto result{JSON::make_object()};
   result.assign_assume_new("uri", JSON{uri}, MCP_HASH_URI);
-  if (!mime_type.empty()) {
+  if (internal::validation::reportable(mime_type)) {
     result.assign_assume_new("mimeType", JSON{mime_type}, MCP_HASH_MIME_TYPE);
   }
   result.assign_assume_new("blob", JSON{blob}, MCP_HASH_BLOB);
@@ -171,6 +204,10 @@ auto mcp_make_resource_blob_content(const JSON::StringView uri,
 
 auto mcp_make_text_block(const JSON::StringView text)
     -> sourcemeta::core::JSON {
+  // A block of text is the text it carries, which every revision requires of
+  // it, so bytes no message can hold leave the block nothing to say
+  // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+  internal::require(is_valid_utf8(text), "Text content must be text");
   auto block{sourcemeta::core::JSON::make_object()};
   block.assign_assume_new("type", sourcemeta::core::JSON{"text"},
                           MCP_HASH_TYPE);
@@ -192,14 +229,21 @@ auto mcp_make_resource_link(const MCPProtocolVersion version,
                           MCP_HASH_TYPE);
   block.assign_assume_new("uri", sourcemeta::core::JSON{uri}, MCP_HASH_URI);
   block.assign_assume_new("name", sourcemeta::core::JSON{name}, MCP_HASH_NAME);
-  if (!description.empty()) {
+  if (internal::validation::reportable(description)) {
     block.assign_assume_new("description", sourcemeta::core::JSON{description},
                             MCP_HASH_DESCRIPTION);
   }
-  if (!mime_type.empty()) {
+  if (internal::validation::reportable(mime_type)) {
     block.assign_assume_new("mimeType", sourcemeta::core::JSON{mime_type},
                             MCP_HASH_MIME_TYPE);
   }
+  // A link names the resource it points at, and the member carrying that name
+  // is required and declares the URI format, so a reference to resolve against
+  // something else is turned down. The media type beside it is held to the
+  // same shape every other builder here holds one to
+  // https://modelcontextprotocol.io/specification/2026-07-28/schema#resourcelink
+  internal::require(internal::valid_content(version, block),
+                    "Invalid resource link");
   return block;
 }
 
@@ -248,6 +292,11 @@ auto decorate_result(
   internal::require(internal::valid_meta(result),
                     "MCP result _meta must be an object");
   if (!mcp_requires_result_type(version)) {
+    // A result that names no type still carries metadata, and the revision
+    // that states the format of a key name asks it of that member too
+    // https://modelcontextprotocol.io/specification/2025-06-18/basic/index#_meta
+    internal::require(internal::valid_meta(version, result),
+                      "Invalid MCP result metadata");
     return;
   }
   if (const auto *meta{result.try_at("_meta", sourcemeta::core::MCP_HASH_META)};
@@ -430,12 +479,12 @@ auto mcp_make_resource(const MCPProtocolVersion version,
   resource.assign_assume_new("uri", sourcemeta::core::JSON{uri}, MCP_HASH_URI);
   resource.assign_assume_new("name", sourcemeta::core::JSON{name},
                              MCP_HASH_NAME);
-  if (!description.empty()) {
+  if (internal::validation::reportable(description)) {
     resource.assign_assume_new("description",
                                sourcemeta::core::JSON{description},
                                MCP_HASH_DESCRIPTION);
   }
-  if (!mime_type.empty()) {
+  if (internal::validation::reportable(mime_type)) {
     resource.assign_assume_new("mimeType", sourcemeta::core::JSON{mime_type},
                                MCP_HASH_MIME_TYPE);
   }
@@ -462,10 +511,10 @@ auto mcp_make_resource_text_content(const JSON::StringView uri,
                                     const JSON::StringView mime_type,
                                     const JSON::StringView text)
     -> sourcemeta::core::JSON {
-  require_resource_contents(uri, mime_type);
+  require_resource_contents(uri, mime_type, text);
   auto entry{sourcemeta::core::JSON::make_object()};
   entry.assign_assume_new("uri", sourcemeta::core::JSON{uri}, MCP_HASH_URI);
-  if (!mime_type.empty()) {
+  if (internal::validation::reportable(mime_type)) {
     entry.assign_assume_new("mimeType", sourcemeta::core::JSON{mime_type},
                             MCP_HASH_MIME_TYPE);
   }
@@ -507,11 +556,7 @@ auto mcp_make_tools_list_result(
                              MCP_HASH_RESULT_TYPE);
   }
   result.assign_assume_new("tools", std::move(tools), MCP_HASH_TOOLS);
-  if (next_cursor.has_value()) {
-    result.assign_assume_new("nextCursor",
-                             sourcemeta::core::JSON{next_cursor.value()},
-                             MCP_HASH_NEXT_CURSOR);
-  }
+  assign_cursor(result, next_cursor);
   return mcp_decorate_cacheable_result(version, std::move(result), cache_policy,
                                        MCP_METHOD_TOOLS_LIST);
 }
@@ -532,11 +577,7 @@ auto mcp_make_resources_list_result(
   }
   result.assign_assume_new("resources", std::move(resources),
                            MCP_HASH_RESOURCES);
-  if (next_cursor.has_value()) {
-    result.assign_assume_new("nextCursor",
-                             sourcemeta::core::JSON{next_cursor.value()},
-                             MCP_HASH_NEXT_CURSOR);
-  }
+  assign_cursor(result, next_cursor);
   return mcp_decorate_cacheable_result(version, std::move(result), cache_policy,
                                        MCP_METHOD_RESOURCES_LIST);
 }
@@ -557,11 +598,7 @@ auto mcp_make_resource_templates_list_result(
   }
   result.assign_assume_new("resourceTemplates", std::move(resource_templates),
                            MCP_HASH_RESOURCE_TEMPLATES);
-  if (next_cursor.has_value()) {
-    result.assign_assume_new("nextCursor",
-                             sourcemeta::core::JSON{next_cursor.value()},
-                             MCP_HASH_NEXT_CURSOR);
-  }
+  assign_cursor(result, next_cursor);
   return mcp_decorate_cacheable_result(version, std::move(result), cache_policy,
                                        MCP_METHOD_RESOURCES_TEMPLATES_LIST);
 }
@@ -581,11 +618,7 @@ auto mcp_make_prompts_list_result(
                              MCP_HASH_RESULT_TYPE);
   }
   result.assign_assume_new("prompts", std::move(prompts), MCP_HASH_PROMPTS);
-  if (next_cursor.has_value()) {
-    result.assign_assume_new("nextCursor",
-                             sourcemeta::core::JSON{next_cursor.value()},
-                             MCP_HASH_NEXT_CURSOR);
-  }
+  assign_cursor(result, next_cursor);
   return mcp_decorate_cacheable_result(version, std::move(result), cache_policy,
                                        MCP_METHOD_PROMPTS_LIST);
 }
@@ -602,11 +635,11 @@ auto mcp_make_resource_template(const MCPProtocolVersion version,
   entry.assign_assume_new("uriTemplate", sourcemeta::core::JSON{uri_template},
                           MCP_HASH_URI_TEMPLATE);
   entry.assign_assume_new("name", sourcemeta::core::JSON{name}, MCP_HASH_NAME);
-  if (!description.empty()) {
+  if (internal::validation::reportable(description)) {
     entry.assign_assume_new("description", sourcemeta::core::JSON{description},
                             MCP_HASH_DESCRIPTION);
   }
-  if (!mime_type.empty()) {
+  if (internal::validation::reportable(mime_type)) {
     entry.assign_assume_new("mimeType", sourcemeta::core::JSON{mime_type},
                             MCP_HASH_MIME_TYPE);
   }
@@ -631,7 +664,7 @@ auto mcp_make_tool_descriptor(
 
   auto entry{sourcemeta::core::JSON::make_object()};
   entry.assign_assume_new("name", sourcemeta::core::JSON{name}, MCP_HASH_NAME);
-  if (!description.empty()) {
+  if (internal::validation::reportable(description)) {
     entry.assign_assume_new("description", sourcemeta::core::JSON{description},
                             MCP_HASH_DESCRIPTION);
   }
@@ -643,7 +676,7 @@ auto mcp_make_tool_descriptor(
   }
 
   auto annotations_object{sourcemeta::core::JSON::make_object()};
-  if (!annotations.title.empty()) {
+  if (internal::validation::reportable(annotations.title)) {
     annotations_object.assign_assume_new(
         "title", sourcemeta::core::JSON{annotations.title}, MCP_HASH_TITLE);
   }
@@ -711,8 +744,8 @@ auto mcp_make_initialize_response(
   const auto requested{
       mcp_resolve_protocol_version(protocol_version_field->to_string())};
   if (requested && mcp_uses_initialization_handshake(*requested) &&
-      std::find(supported_versions.begin(), supported_versions.end(),
-                protocol_version_field->to_string()) !=
+      std::ranges::find(supported_versions,
+                        protocol_version_field->to_string()) !=
           supported_versions.end()) {
     chosen = requested;
   }
@@ -736,7 +769,7 @@ auto mcp_make_initialize_response(
                            MCP_HASH_CAPABILITIES);
   result.assign_assume_new("serverInfo", std::move(server_info),
                            MCP_HASH_SERVER_INFO);
-  if (!instructions.empty()) {
+  if (internal::validation::reportable(instructions)) {
     result.assign_assume_new("instructions",
                              sourcemeta::core::JSON{instructions},
                              MCP_HASH_INSTRUCTIONS);
@@ -755,8 +788,8 @@ auto mcp_make_server_discover_response(
   internal::require(!supported_versions.empty(),
                     "Discovery must declare supported versions");
   internal::require(
-      std::find(supported_versions.begin(), supported_versions.end(),
-                MCP_PROTOCOL_VERSION_2026_07_28) != supported_versions.end(),
+      std::ranges::find(supported_versions, MCP_PROTOCOL_VERSION_2026_07_28) !=
+          supported_versions.end(),
       "Discovery must include the serving revision");
   for (const auto wire : supported_versions) {
     internal::require(mcp_resolve_protocol_version(wire).has_value(),
@@ -785,7 +818,7 @@ auto mcp_make_server_discover_response(
                          std::move(server_info), MCP_HASH_META_SERVER_INFO);
   result.assign_assume_new("_meta", std::move(meta), MCP_HASH_META);
 
-  if (!instructions.empty()) {
+  if (internal::validation::reportable(instructions)) {
     result.assign_assume_new("instructions",
                              sourcemeta::core::JSON{instructions},
                              MCP_HASH_INSTRUCTIONS);
@@ -833,6 +866,12 @@ auto mcp_make_input_required_response(
   }
 
   if (request_state.has_value()) {
+    // The client "MUST echo back the exact value of that field when retrying
+    // the original request", and sends none at all when the result carried
+    // none, so bytes no message can hold leave nothing to continue from rather
+    // than a member to leave out
+    // https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr
+    internal::require(is_valid_utf8(*request_state), "Invalid request state");
     result.assign_assume_new("requestState",
                              sourcemeta::core::JSON{request_state.value()},
                              MCP_HASH_REQUEST_STATE);
@@ -919,7 +958,11 @@ auto mcp_make_subscription_acknowledged_notification(
   }
   if (notifications.resource_subscriptions) {
     auto resources{JSON::make_array()};
+    // The acknowledgement is the list of what the subscription carries, so a
+    // resource dropped from it reports a subscription the client never got
+    // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
     for (const auto uri : *notifications.resource_subscriptions) {
+      internal::require(is_valid_utf8(uri), "Invalid acknowledged resource");
       resources.push_back(JSON{uri});
     }
     filter.assign_assume_new("resourceSubscriptions", std::move(resources),
@@ -1048,7 +1091,7 @@ auto mcp_make_prompts_get_result(const MCPProtocolVersion version,
         "Invalid prompt message");
   }
   auto result{JSON::make_object()};
-  if (!description.empty()) {
+  if (internal::validation::reportable(description)) {
     result.assign_assume_new("description", JSON{description},
                              sourcemeta::core::MCP_HASH_DESCRIPTION);
   }
@@ -1070,6 +1113,13 @@ auto mcp_make_completion_result(const MCPProtocolVersion version, JSON values,
   internal::require(
       !total || (*total >= 0 && std::cmp_greater_equal(*total, values.size())),
       "Invalid completion total");
+  // A value is one of the choices the result offers, so bytes no message can
+  // hold would have it offer a choice the caller never gave rather than leave
+  // an entry out. This stands last, so whatever the call turns down earlier is
+  // refused on its own grounds first
+  // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+  internal::require(internal::validation::text_array(values),
+                    "Completion values must be text");
   auto completion{JSON::make_object()};
   completion.assign_assume_new("values", std::move(values),
                                sourcemeta::core::MCP_HASH_VALUES);
@@ -1100,12 +1150,12 @@ auto validate_write_result(const MCPProtocolVersion version,
                     "Writer requires a cacheable operation");
   internal::require(result.is_object() && internal::valid_meta(result),
                     "Invalid MCP result object");
+  internal::require(internal::valid_meta(version, result),
+                    "Invalid precomputed metadata");
   if (version == MCPProtocolVersion::V_2026_07_28) {
     if (const auto *meta{
             result.try_at("_meta", sourcemeta::core::MCP_HASH_META)};
         meta) {
-      internal::require(internal::valid_metadata_object(*meta, false),
-                        "Invalid precomputed metadata");
       if (const auto *info{
               meta->try_at("io.modelcontextprotocol/serverInfo",
                            sourcemeta::core::MCP_HASH_META_SERVER_INFO)};
@@ -1185,11 +1235,10 @@ auto validate_write_result(const MCPProtocolVersion version,
     internal::require(method == MCP_METHOD_SERVER_DISCOVER,
                       "Missing precomputed result entries");
   }
-  if (const auto *cursor{
-          result.try_at("nextCursor", sourcemeta::core::MCP_HASH_NEXT_CURSOR)};
-      cursor) {
-    internal::require(cursor->is_string(), "Invalid result cursor");
-  }
+  internal::require(
+      internal::validation::string_field(
+          result, "nextCursor", sourcemeta::core::MCP_HASH_NEXT_CURSOR),
+      "Invalid result cursor");
 }
 
 auto write_result_impl(std::ostream &stream, const MCPProtocolVersion version,
@@ -1204,6 +1253,15 @@ auto write_result_impl(std::ostream &stream, const MCPProtocolVersion version,
   decorate_result(version, result, server_info);
   if (cache_policy) {
     decorate_cacheable_result(version, result, *cache_policy, operation);
+  }
+  // Guidance is there to be read, so a precomputed one whose bytes no message
+  // can hold leaves this copy without the member, which is what the builder
+  // for the same result does with the same bytes. A member leaving shifts what
+  // the object holds, so everything borrowed out of it is read first, and what
+  // says which operation this is was copied for the same reason
+  if (operation == MCP_METHOD_SERVER_DISCOVER) {
+    internal::validation::drop_unreportable(
+        result, "instructions", sourcemeta::core::MCP_HASH_INSTRUCTIONS);
   }
   stringify(jsonrpc_make_success(envelope_identifier, std::move(result)),
             stream);

@@ -7,11 +7,11 @@
 
 #include <sourcemeta/core/io_fileview.h>
 
-#include <cstddef> // std::byte, std::size_t
-#include <cstdint> // std::uint8_t, std::uint16_t, std::uint32_t, std::uint64_t
-#include <istream> // std::istream
-#include <ostream> // std::ostream
-#include <string>  // std::string
+#include <cstddef>     // std::byte, std::size_t
+#include <cstdint>     // std::uint*_t, std::int*_t
+#include <istream>     // std::istream
+#include <ostream>     // std::ostream
+#include <string>      // std::string
 #include <string_view> // std::string_view
 #include <type_traits> // std::is_trivially_copyable_v
 
@@ -40,6 +40,7 @@ public:
   BinaryWriter(BinaryWriter &&) = delete;
   auto operator=(const BinaryWriter &) -> BinaryWriter & = delete;
   auto operator=(BinaryWriter &&) -> BinaryWriter & = delete;
+  ~BinaryWriter() = default;
 
   /// Write a single byte.
   auto put_byte(const std::uint8_t value) -> void;
@@ -99,6 +100,7 @@ public:
   BinaryReader(BinaryReader &&) = delete;
   auto operator=(const BinaryReader &) -> BinaryReader & = delete;
   auto operator=(BinaryReader &&) -> BinaryReader & = delete;
+  ~BinaryReader() = default;
 
   /// Read a single byte.
   [[nodiscard]] auto get_byte() -> std::uint8_t;

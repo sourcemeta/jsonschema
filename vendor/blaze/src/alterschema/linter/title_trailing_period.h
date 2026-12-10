@@ -2,11 +2,13 @@ class TitleTrailingPeriod final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::false_type;
+
   TitleTrailingPeriod()
       : SchemaTransformRule{
             "title_trailing_period",
             "Titles should not end with a period to give user interfaces "
-            "flexibility in presenting the text"} {};
+            "flexibility in presenting the text"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

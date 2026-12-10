@@ -2,11 +2,13 @@ class ConstNotInEnum final : public SchemaTransformRule {
 public:
   using mutates = std::false_type;
   using reframe_after_transform = std::false_type;
+
   ConstNotInEnum()
       : SchemaTransformRule{
             "const_not_in_enum",
             "Do not set the `const` and `enum` keyword at the same time, "
-            "mainly when their values diverge"} {};
+            "mainly when their values diverge"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

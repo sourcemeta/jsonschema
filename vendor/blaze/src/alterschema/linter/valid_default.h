@@ -2,10 +2,12 @@ class ValidDefault final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   ValidDefault(Compiler compiler = default_schema_compiler)
       : SchemaTransformRule{"valid_default", "Only set a `default` value that "
                                              "validates against the schema"},
-        compiler_{std::move(compiler)} {};
+        compiler_{std::move(compiler)} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

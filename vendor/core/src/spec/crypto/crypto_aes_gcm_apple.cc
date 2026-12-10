@@ -1,5 +1,4 @@
 #include "crypto_aes.h"
-
 #include "crypto_aes_apple.h"
 
 #include <cstddef>     // std::size_t

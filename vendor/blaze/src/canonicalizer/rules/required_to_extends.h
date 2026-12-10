@@ -1,7 +1,9 @@
 class RequiredToExtends final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  RequiredToExtends() : SchemaTransformRule{"required_to_extends"} {};
+
+  RequiredToExtends() : SchemaTransformRule{"required_to_extends"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

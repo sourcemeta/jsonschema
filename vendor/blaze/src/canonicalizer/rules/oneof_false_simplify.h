@@ -1,7 +1,9 @@
 class OneOfFalseSimplify final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  OneOfFalseSimplify() : SchemaTransformRule{"oneof_false_simplify"} {};
+
+  OneOfFalseSimplify() : SchemaTransformRule{"oneof_false_simplify"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

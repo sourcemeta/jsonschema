@@ -2,11 +2,10 @@
 #define SOURCEMETA_CORE_OPENAPI_SECURITY_H_
 
 #include <sourcemeta/core/openapi.h>
+#include <sourcemeta/core/text.h>
 
 #include "helpers.h"
 #include "reference.h"
-
-#include <sourcemeta/core/text.h>
 
 #include <array>       // std::array
 #include <cstddef>     // std::size_t

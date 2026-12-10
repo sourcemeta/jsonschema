@@ -1,26 +1,19 @@
-#include "internal_html.h"
-
 #include <sourcemeta/blaze/documentation.h>
-
 #include <sourcemeta/core/html.h>
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/text.h>
 #include <sourcemeta/core/unicode.h>
 
-#include <algorithm>   // std::any_of, std::all_of, std::find_if
-#include <array>       // std::array
-#include <cctype>      // std::toupper
-#include <cmath>       // std::floor, std::fabs, std::isfinite
+#include "internal_html.h"
+
+#include <algorithm>   // std::ranges::all_of, std::ranges::any_of
 #include <cstddef>     // std::size_t
-#include <cstdint>     // std::uint32_t, std::int64_t
-#include <cstdio>      // std::snprintf
+#include <cstdint>     // std::uint8_t
 #include <deque>       // std::deque
-#include <iterator>    // std::prev
 #include <map>         // std::map
 #include <optional>    // std::optional
 #include <set>         // std::set
-#include <sstream>     // std::ostringstream
 #include <string>      // std::string
 #include <string_view> // std::string_view
 #include <utility>     // std::move, std::pair
@@ -88,19 +81,22 @@ auto properties_in(const Rows &rows) -> std::string {
                      : plural(amount, "property", "properties", true);
 }
 
-const JSON &never_value() {
+auto never_value() -> const JSON & {
   static const JSON NEVER{sourcemeta::core::parse_json(R"({"kind":"never"})")};
   return NEVER;
 }
 
 // The lowest and highest allowed, as a sentence.
-auto range_text(const JSON *bounds, const std::string &counts) -> std::string {
+auto range_text(const JSON *bounds, const std::string_view counts)
+    -> std::string {
   const auto *minimum{at(bounds, "min")};
   const auto *maximum{at(bounds, "max")};
   const auto above{truthy(at(bounds, "minExclusive"))};
   const auto below{truthy(at(bounds, "maxExclusive"))};
   if (given(minimum) && given(maximum) && !above && !below) {
-    return "from " + plain(minimum) + " to " + plain(maximum) + counts;
+    auto result{"from " + plain(minimum) + " to " + plain(maximum)};
+    result += counts;
+    return result;
   }
 
   std::vector<std::string> sides;
@@ -112,10 +108,13 @@ auto range_text(const JSON *bounds, const std::string &counts) -> std::string {
     sides.push_back((below ? "less than " : "at most ") + plain(maximum));
   }
 
-  return sourcemeta::core::join(sides, " and ") + counts;
+  auto result{sourcemeta::core::join(sides, " and ")};
+  result += counts;
+  return result;
 }
 
-auto bar(Writer &out, const JSON *bounds, const std::string &counts) -> void {
+auto bar(Writer &out, const JSON *bounds, const std::string_view counts)
+    -> void {
   out.div().text(range_text(bounds, counts)).close();
 }
 
@@ -161,7 +160,9 @@ auto row_name(const Row &row) -> std::string {
   return row.has_name ? row.name : "undefined";
 }
 
-auto name_cell(Writer &out, const Row &row) -> void { out.text(row_name(row)); }
+auto name_cell(Writer &out, const Row &row) -> void {
+  out.text(row_name(row));
+}
 
 auto starts_with_word(const std::string &sentence,
                       const std::vector<std::string> &words) -> bool {
@@ -344,18 +345,16 @@ auto has_inside(const JSON *value, const Draw &draw,
   if (kind(value) == "array") {
     const auto slots{list(value, "slots")};
     return has_inside(at(value, "item"), draw, depth + 1) ||
-           std::any_of(slots.cbegin(), slots.cend(),
-                       [&draw, depth](const auto *slot) {
-                         return has_inside(slot, draw, depth + 1);
-                       });
+           std::ranges::any_of(slots, [&draw, depth](const auto *slot) {
+             return has_inside(slot, draw, depth + 1);
+           });
   }
 
   if (kind(value) == "choice") {
     const auto options{list(value, "options")};
-    return std::any_of(options.cbegin(), options.cend(),
-                       [&draw, depth](const auto *option) {
-                         return has_inside(option, draw, depth + 1);
-                       });
+    return std::ranges::any_of(options, [&draw, depth](const auto *option) {
+      return has_inside(option, draw, depth + 1);
+    });
   }
 
   return count(value, "conditions") > 0;
@@ -395,9 +394,9 @@ auto choice_rows(Writer &out, const JSON *choice, Draw &draw,
                  const std::string &name,
                  const std::optional<std::string> &under) -> void {
   const auto options{list(choice, "options")};
-  if (!std::any_of(
-          options.cbegin(), options.cend(),
-          [&draw](const auto *option) { return has_inside(option, draw); })) {
+  if (!std::ranges::any_of(options, [&draw](const auto *option) {
+        return has_inside(option, draw);
+      })) {
     nest(
         out,
         words(std::string{"and "} +
@@ -440,11 +439,11 @@ auto choice_rows(Writer &out, const JSON *choice, Draw &draw,
 auto only_requires(const JSON *value) -> bool {
   const auto properties{list(value, "properties")};
   return truthy(value) && kind(value) == "object" && !properties.empty() &&
-         std::all_of(properties.cbegin(), properties.cend(),
-                     [](const auto *property) {
-                       return !truthy(at(property, "value")) &&
-                              truthy(at(property, "required"));
-                     }) &&
+         std::ranges::all_of(properties,
+                             [](const auto *property) {
+                               return !truthy(at(property, "value")) &&
+                                      truthy(at(property, "required"));
+                             }) &&
          only_keys(value, {"kind", "properties"});
 }
 
@@ -621,10 +620,9 @@ auto value_kind(Writer &out, const JSON *value, const std::string &name,
       link(out, text(item, "ref"), draw);
       out.close();
     } else if (truthy(item) && kind(item) == "choice" && !options.empty() &&
-               std::all_of(options.cbegin(), options.cend(),
-                           [](const auto *option) {
-                             return truthy(option) && kind(option) == "ref";
-                           })) {
+               std::ranges::all_of(options, [](const auto *option) {
+                 return truthy(option) && kind(option) == "ref";
+               })) {
       out.div().text("a list, each entry either ");
       either(out, options, draw);
       out.close();
@@ -666,10 +664,10 @@ auto value_kind(Writer &out, const JSON *value, const std::string &name,
     const auto said{label(value, draw)};
     const auto group{as_group(value, draw)};
     if (!options.empty() &&
-        std::all_of(options.cbegin(), options.cend(),
-                    [](const auto *option) {
-                      return truthy(option) && kind(option) == "ref";
-                    }) &&
+        std::ranges::all_of(options,
+                            [](const auto *option) {
+                              return truthy(option) && kind(option) == "ref";
+                            }) &&
         !forms_say(value)) {
       out.div().text("either ");
       either(out, options, draw);
@@ -744,7 +742,7 @@ auto also_cells(Writer &out, const JSON *value, const std::string &name,
     } else if (also_kind == "choice" && count(also, "options") > 0) {
       const auto options{list(also, "options")};
       if (label(also, draw).starts_with("one of") &&
-          std::any_of(options.cbegin(), options.cend(), [](const auto *option) {
+          std::ranges::any_of(options, [](const auto *option) {
             return truthy(option) && kind(option) == "object";
           })) {
         continue;
@@ -1302,18 +1300,18 @@ auto nested_of(Writer &out, const JSON *value, Draw &draw,
          sub_table(render_group(item, draw, under)));
   } else if (kind(value) == "array" && truthy(item) && kind(item) == "choice") {
     const auto options{list(item, "options")};
-    if (std::any_of(
-            options.cbegin(), options.cend(),
-            [&draw](const auto *option) { return has_inside(option, draw); })) {
+    if (std::ranges::any_of(options, [&draw](const auto *option) {
+          return has_inside(option, draw);
+        })) {
       choice_rows(out, item, draw, "each entry of " + name, under);
     }
   }
 
   if (!group.has_value() && kind(value) == "choice") {
     const auto options{list(value, "options")};
-    if (std::any_of(
-            options.cbegin(), options.cend(),
-            [&draw](const auto *option) { return has_inside(option, draw); })) {
+    if (std::ranges::any_of(options, [&draw](const auto *option) {
+          return has_inside(option, draw);
+        })) {
       choice_rows(out, value, draw, name, under);
     }
   }

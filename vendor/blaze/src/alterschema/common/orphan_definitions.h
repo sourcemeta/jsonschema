@@ -2,11 +2,13 @@ class OrphanDefinitions final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   OrphanDefinitions()
       : SchemaTransformRule{
             "orphan_definitions",
             "Schema definitions in `$defs` or `definitions` that "
-            "are never internally referenced can be removed"} {};
+            "are never internally referenced can be removed"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

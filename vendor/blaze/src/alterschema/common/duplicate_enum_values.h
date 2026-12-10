@@ -2,10 +2,12 @@ class DuplicateEnumValues final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::false_type;
+
   DuplicateEnumValues()
       : SchemaTransformRule{"duplicate_enum_values",
                             "Setting duplicate values in `enum` is "
-                            "considered an anti-pattern"} {};
+                            "considered an anti-pattern"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

@@ -1,8 +1,10 @@
 class EqualNumericBoundsToEnum final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   EqualNumericBoundsToEnum()
-      : SchemaTransformRule{"equal_numeric_bounds_to_enum"} {};
+      : SchemaTransformRule{"equal_numeric_bounds_to_enum"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,
@@ -12,14 +14,12 @@ public:
             const sourcemeta::core::SchemaFrame::Location &,
             const sourcemeta::core::SchemaWalker &,
             const sourcemeta::core::SchemaResolver &) const -> bool override {
-    ONLY_CONTINUE_IF(vocabularies.contains_any(
-                         {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_4,
-                          SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
-                          SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER,
-                          SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_2,
-                          SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_1,
-                          SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_0}) &&
-                     schema.is_object());
+    ONLY_CONTINUE_IF(
+        vocabularies.contains_any(
+            {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_4,
+             SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
+             SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER}) &&
+        schema.is_object());
 
     // An integer only where the dialect reads one as any number whose
     // fractional part is zero. Draft 3 and Draft 4 read it as a number written
@@ -43,12 +43,6 @@ public:
     const auto *exclusive_maximum{schema.try_at("exclusiveMaximum")};
     ONLY_CONTINUE_IF(!(exclusive_maximum && exclusive_maximum->is_boolean() &&
                        exclusive_maximum->to_boolean()));
-    const auto *minimum_can_equal{schema.try_at("minimumCanEqual")};
-    ONLY_CONTINUE_IF(!(minimum_can_equal && minimum_can_equal->is_boolean() &&
-                       !minimum_can_equal->to_boolean()));
-    const auto *maximum_can_equal{schema.try_at("maximumCanEqual")};
-    ONLY_CONTINUE_IF(!(maximum_can_equal && maximum_can_equal->is_boolean() &&
-                       !maximum_can_equal->to_boolean()));
     return true;
   }
 

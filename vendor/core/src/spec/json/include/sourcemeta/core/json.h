@@ -5,18 +5,16 @@
 #include <sourcemeta/core/json_export.h>
 #endif
 
-// NOLINTBEGIN(misc-include-cleaner)
 #include <sourcemeta/core/json_auto.h>
 #include <sourcemeta/core/json_error.h>
 #include <sourcemeta/core/json_property_set.h>
 #include <sourcemeta/core/json_value.h>
-// NOLINTEND(misc-include-cleaner)
-
 #include <sourcemeta/core/preprocessor.h>
 
-#include <cstdint>    // std::uint64_t, std::uint32_t
-#include <filesystem> // std::filesystem
-#include <format> // std::formatter, std::format_context, std::format_parse_context, std::format_to
+#include <cstdint>          // std::uint64_t, std::uint32_t
+#include <filesystem>       // std::filesystem
+#include <format>           // std::formatter, std::format_context,
+                            // std::format_parse_context, std::format_to
 #include <fstream>          // std::basic_ifstream
 #include <initializer_list> // std::initializer_list
 #include <istream>          // std::basic_istream
@@ -394,6 +392,7 @@ template <> struct std::formatter<sourcemeta::core::JSON::Type> {
     return std::format_to(context.out(), "{}", stream.str());
   }
 };
+
 /// @endcond
 
 #endif

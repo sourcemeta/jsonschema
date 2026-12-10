@@ -1,8 +1,9 @@
 #include <sourcemeta/core/idna.h>
-
 #include <sourcemeta/core/punycode.h>
 #include <sourcemeta/core/text.h>
 #include <sourcemeta/core/unicode.h>
+
+#include "idna_data.h"
 
 #include <algorithm>   // std::ranges::lower_bound
 #include <cassert>     // assert
@@ -10,8 +11,6 @@
 #include <optional>    // std::optional, std::nullopt
 #include <string>      // std::string, std::u32string
 #include <string_view> // std::string_view, std::u32string_view
-
-#include "idna_data.h"
 
 namespace sourcemeta::core {
 

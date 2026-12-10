@@ -1,12 +1,20 @@
+#include <sourcemeta/blaze/compiler.h>
+#include <sourcemeta/blaze/evaluator.h>
+#include <sourcemeta/blaze/output.h>
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonl.h>
 #include <sourcemeta/core/jsonschema.h>
 #include <sourcemeta/core/yaml.h>
 
-#include <sourcemeta/blaze/compiler.h>
-#include <sourcemeta/blaze/evaluator.h>
-#include <sourcemeta/blaze/output.h>
+#include "command.h"
+#include "configuration.h"
+#include "error.h"
+#include "input.h"
+#include "logger.h"
+#include "print.h"
+#include "resolver.h"
+#include "utils.h"
 
 #include <chrono>      // std::chrono
 #include <cmath>       // std::sqrt
@@ -17,15 +25,6 @@
 #include <string>      // std::string
 #include <string_view> // std::string_view
 #include <utility>     // std::unreachable
-
-#include "command.h"
-#include "configuration.h"
-#include "error.h"
-#include "input.h"
-#include "logger.h"
-#include "print.h"
-#include "resolver.h"
-#include "utils.h"
 
 namespace {
 
@@ -365,7 +364,7 @@ auto process_instance_path(const std::filesystem::path &instance_path,
     sourcemeta::core::PointerPositionTracker tracker;
     auto property_storage = std::make_shared<std::deque<std::string>>();
     const bool track_positions{(!fast_mode && !benchmark) || trace};
-    const auto instance{[&]() -> sourcemeta::core::JSON {
+    const auto instance{[&] -> sourcemeta::core::JSON {
       if (track_positions) {
         sourcemeta::core::JSON document{sourcemeta::core::JSON{nullptr}};
         auto callback = sourcemeta::jsonschema::make_position_callback(

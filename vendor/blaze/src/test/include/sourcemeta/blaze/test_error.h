@@ -29,7 +29,9 @@ public:
   TestParseError(const char *message, sourcemeta::core::Pointer location,
                  std::uint64_t line, std::uint64_t column)
       : message_{message}, location_{std::move(location)}, line_{line},
-        column_{column} {}
+        column_{column} {
+  }
+
   TestParseError(std::string message, sourcemeta::core::Pointer location,
                  std::uint64_t line, std::uint64_t column) = delete;
   TestParseError(std::string &&message, sourcemeta::core::Pointer location,

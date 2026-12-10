@@ -2,11 +2,13 @@ class DescriptionTrailingPeriod final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::false_type;
+
   DescriptionTrailingPeriod()
       : SchemaTransformRule{
             "description_trailing_period",
             "Descriptions should not end with a period to give user interfaces "
-            "flexibility in presenting the text"} {};
+            "flexibility in presenting the text"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

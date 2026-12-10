@@ -1,4 +1,35 @@
 {
   "BasedOnStyle": "LLVM",
-  "IndentCaseLabels": true
+  "IndentCaseLabels": true,
+  "AllowShortBlocksOnASingleLine": "Never",
+  "AllowShortFunctionsOnASingleLine": "None",
+  "InsertBraces": true,
+  "InsertNewlineAtEOF": true,
+  "RemoveSemicolon": true,
+  "QualifierAlignment": "Left",
+  "SeparateDefinitionBlocks": "Always",
+  "IncludeBlocks": "Regroup",
+  "IncludeIsMainRegex": "$^",
+  "IncludeCategories": [
+    {
+      "Regex": "^<sourcemeta/",
+      "Priority": 1
+    },
+    {
+      "Regex": "^\"",
+      "Priority": 2
+    },
+    {
+      "Regex": "^<[^/>]+/",
+      "Priority": 3
+    },
+    {
+      "Regex": "^<[^/>]*\\.h>",
+      "Priority": 3
+    },
+    {
+      "Regex": ".*",
+      "Priority": 4
+    }
+  ]
 }

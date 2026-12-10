@@ -7,8 +7,9 @@
 #define NOMINMAX
 #endif
 #include <io.h>      // _isatty
-#include <utility>   // std::unreachable
 #include <windows.h> // GetStdHandle, GetConsoleMode, SetConsoleMode, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE, ENABLE_VIRTUAL_TERMINAL_PROCESSING, DWORD, HANDLE, INVALID_HANDLE_VALUE
+
+#include <utility> // std::unreachable
 
 namespace sourcemeta::core::internal {
 

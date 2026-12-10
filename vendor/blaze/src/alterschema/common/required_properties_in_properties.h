@@ -2,11 +2,13 @@ class RequiredPropertiesInProperties final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   RequiredPropertiesInProperties()
       : SchemaTransformRule{
             "required_properties_in_properties",
             "Every property listed in the `required` keyword must be "
-            "explicitly defined using the `properties` keyword"} {};
+            "explicitly defined using the `properties` keyword"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,
@@ -82,5 +84,5 @@ private:
     const auto *properties{schema.try_at("properties")};
     return (properties != nullptr) && properties->is_object() &&
            properties->defines(property);
-  };
+  }
 };

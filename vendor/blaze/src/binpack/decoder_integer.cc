@@ -1,5 +1,4 @@
 #include <sourcemeta/blaze/binpack_decoder.h>
-
 #include <sourcemeta/core/numeric.h>
 
 #include <cassert> // assert
@@ -65,18 +64,18 @@ auto BinPackDecoder::ROOF_MULTIPLE_MIRROR_ENUM_VARINT(
         static_cast<std::uint32_t>(closest_maximum) * options.multiplier};
     // We trust the encoder that the data we are seeing
     // corresponds to a valid 64-bit signed integer.
-    return sourcemeta::core::JSON{static_cast<std::int64_t>(
+    return sourcemeta::core::JSON{
         -(static_cast<std::int64_t>(this->get_varint() * options.multiplier)) +
-        static_cast<std::int64_t>(closest_maximum_multiple))};
+        static_cast<std::int64_t>(closest_maximum_multiple)};
   }
 
   const std::uint64_t closest_maximum_multiple{
       sourcemeta::core::abs(closest_maximum) * options.multiplier};
   // We trust the encoder that the data we are seeing
   // corresponds to a valid 64-bit signed integer.
-  return sourcemeta::core::JSON{static_cast<std::int64_t>(
+  return sourcemeta::core::JSON{
       -(static_cast<std::int64_t>(this->get_varint() * options.multiplier)) -
-      static_cast<std::int64_t>(closest_maximum_multiple))};
+      static_cast<std::int64_t>(closest_maximum_multiple)};
 }
 
 auto BinPackDecoder::ARBITRARY_MULTIPLE_ZIGZAG_VARINT(
@@ -85,9 +84,8 @@ auto BinPackDecoder::ARBITRARY_MULTIPLE_ZIGZAG_VARINT(
   assert(options.multiplier > 0);
   // We trust the encoder that the data we are seeing
   // corresponds to a valid 64-bit signed integer.
-  return sourcemeta::core::JSON{
-      static_cast<std::int64_t>(this->get_varint_zigzag() *
-                                static_cast<std::int64_t>(options.multiplier))};
+  return sourcemeta::core::JSON{this->get_varint_zigzag() *
+                                static_cast<std::int64_t>(options.multiplier)};
 }
 
 } // namespace sourcemeta::blaze

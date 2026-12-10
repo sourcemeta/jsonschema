@@ -44,6 +44,7 @@ using RegexTypeRange = std::pair<std::size_t, std::size_t>;
 struct RegexTypePCRE2 {
   /// The opaque handle to the compiled expression.
   std::shared_ptr<void> code;
+
   auto operator==(const RegexTypePCRE2 &other) const noexcept -> bool {
     return this->code == other.code;
   }
@@ -84,6 +85,18 @@ enum class RegexDialect : std::uint8_t {
 };
 
 /// @ingroup regex
+/// The outcomes of matching a string against a regular expression.
+enum class RegexMatchResult : std::uint8_t {
+  /// The expression matches the string
+  Match = 0,
+  /// The expression does not match the string
+  NoMatch,
+  /// The engine ran out of a matching resource before reaching a verdict, so
+  /// whether the expression matches the string is unknown
+  Exhausted
+};
+
+/// @ingroup regex
 ///
 /// Compile a regular expression from a string. If the regular expression is
 /// invalid, no value is returned. In this function:
@@ -116,45 +129,49 @@ auto to_regex(const std::string_view pattern,
 
 /// @ingroup regex
 ///
-/// Validate a string against a regular expression. For example:
+/// Validate a string against a regular expression. An expression and a string
+/// that together exhaust a matching resource reach no verdict, rather than
+/// counting as a failure to match. For example:
 ///
 /// ```cpp
 /// #include <sourcemeta/core/regex.h>
 /// #include <cassert>
 ///
-/// const sourcemeta::core::Regex regex{
-///   sourcemeta::core::to_regex("^foo")};
+/// const auto regex{sourcemeta::core::to_regex("^foo")};
 /// assert(regex.has_value());
-/// assert(sourcemeta::core::matches(regex.value(), "foo bar"));
+/// assert(sourcemeta::core::matches(regex.value(), "foo bar") ==
+///        sourcemeta::core::RegexMatchResult::Match);
 /// ```
 SOURCEMETA_CORE_REGEX_EXPORT
-auto matches(const Regex &regex, const std::string_view value) -> bool;
+auto matches(const Regex &regex, const std::string_view value)
+    -> RegexMatchResult;
 
 /// @ingroup regex
 ///
-/// Validate a string against a regular expression pattern if the pattern
-/// represents a valid regular expression, compiling it along the way. For
-/// example:
+/// Validate a string against a regular expression pattern, compiling it along
+/// the way. A pattern that is not a valid regular expression yields no result.
+/// For example:
 ///
 /// ```cpp
 /// #include <sourcemeta/core/regex.h>
 /// #include <cassert>
 ///
-/// assert(sourcemeta::core::matches_if_valid("^foo", "foo bar"));
+/// assert(sourcemeta::core::matches_if_valid("^foo", "foo bar") ==
+///        sourcemeta::core::RegexMatchResult::Match);
 /// ```
 SOURCEMETA_CORE_REGEX_EXPORT
 auto matches_if_valid(const std::string_view pattern,
                       const std::string_view value,
                       const RegexDialect dialect = RegexDialect::Permissive)
-    -> bool;
+    -> std::optional<RegexMatchResult>;
 
 /// @ingroup regex
 ///
 /// Replace every match of a regular expression with the given text, which is
 /// inserted literally. The regular expression must have been compiled without
-/// optimising for matching, and the behaviour is undefined otherwise. A subject
-/// that exhausts a matching resource is left alone, just as it would count as a
-/// failure to match. For example:
+/// optimising for matching, and the behaviour is undefined otherwise. An
+/// expression and a subject that together exhaust a matching resource yield no
+/// result, as what to rewrite stays unknown. For example:
 ///
 /// ```cpp
 /// #include <sourcemeta/core/regex.h>
@@ -168,7 +185,8 @@ auto matches_if_valid(const std::string_view pattern,
 /// ```
 SOURCEMETA_CORE_REGEX_EXPORT
 auto replace_all(const Regex &regex, const std::string_view subject,
-                 const std::string_view replacement) -> std::string;
+                 const std::string_view replacement)
+    -> std::optional<std::string>;
 
 /// @ingroup regex
 ///

@@ -5,16 +5,14 @@
 #include <sourcemeta/core/jose_export.h>
 #endif
 
-// NOLINTBEGIN(misc-include-cleaner)
 #include <sourcemeta/core/jose_algorithm.h>
 #include <sourcemeta/core/jose_jwk.h>
 #include <sourcemeta/core/jose_jwks.h>
 #include <sourcemeta/core/jose_jwt.h>
-// NOLINTEND(misc-include-cleaner)
 
 #include <chrono>      // std::chrono::seconds, std::chrono::system_clock
 #include <cstdint>     // std::uint8_t
-#include <optional>    // std::optional
+#include <optional>    // std::optional, std::nullopt
 #include <span>        // std::span
 #include <string_view> // std::string_view
 
@@ -65,14 +63,16 @@ struct JWTClockSkew {
   // uniform tolerance can keep passing plain seconds
   /// Apply the same tolerance to every time-based claim.
   JWTClockSkew(const std::chrono::seconds uniform) noexcept
-      : expiration{uniform}, not_before{uniform}, issued_at{uniform} {}
+      : expiration{uniform}, not_before{uniform}, issued_at{uniform} {
+  }
 
   /// Apply a distinct tolerance to each time-based claim.
   JWTClockSkew(const std::chrono::seconds expiration_tolerance,
                const std::chrono::seconds not_before_tolerance,
                const std::chrono::seconds issued_at_tolerance) noexcept
       : expiration{expiration_tolerance}, not_before{not_before_tolerance},
-        issued_at{issued_at_tolerance} {}
+        issued_at{issued_at_tolerance} {
+  }
 
   /// The tolerance applied to the expiration time claim.
   std::chrono::seconds expiration{0};

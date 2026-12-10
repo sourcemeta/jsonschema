@@ -9,9 +9,9 @@
 #include <cstddef>     // std::size_t
 #include <cstdint>     // std::uint64_t
 #include <istream>     // std::basic_istream
-#include <string>      // std::basic_string
+#include <string>      // std::basic_string, std::getline
 #include <string_view> // std::basic_string_view
-#include <utility>     // std::unreachable
+#include <utility>     // std::move, std::unreachable
 
 namespace sourcemeta::core {
 
@@ -81,6 +81,7 @@ auto is_self_delimiting(const JSON &document) -> bool {
 #endif
 
 auto ConstJSONLIterator::parse_next() -> JSON {
+  // NOLINTNEXTLINE(readability-trivial-switch)
   switch (this->framing_) {
     SOURCEMETA_CORE_JSONL_DELIMITED_BY_LINE_FEEDS
     case JSONLFraming::RecordSeparator:
@@ -226,9 +227,35 @@ ConstJSONLIterator::ConstJSONLIterator(
     std::basic_istream<JSON::Char, JSON::CharTraits> *stream,
     const JSONLFraming framing)
     : framing_{framing}, data_{stream},
-      internal_{new Internal({this->parse_next()})} {}
+      internal_{new Internal({this->parse_next()})} {
+}
 
 ConstJSONLIterator::~ConstJSONLIterator() = default;
+
+// Handing the state over leaves the stream pointer behind, and the comparison
+// below reads the state whenever that pointer is set, so the one left behind
+// has to be cleared for it to compare as the end
+ConstJSONLIterator::ConstJSONLIterator(ConstJSONLIterator &&other) noexcept
+    : line_{other.line_}, column_{other.column_}, framing_{other.framing_},
+      at_sequence_start_{other.at_sequence_start_}, data_{other.data_},
+      internal_{std::move(other.internal_)} {
+  other.data_ = nullptr;
+}
+
+auto ConstJSONLIterator::operator=(ConstJSONLIterator &&other) noexcept
+    -> ConstJSONLIterator & {
+  if (this != &other) {
+    this->line_ = other.line_;
+    this->column_ = other.column_;
+    this->framing_ = other.framing_;
+    this->at_sequence_start_ = other.at_sequence_start_;
+    this->data_ = other.data_;
+    this->internal_ = std::move(other.internal_);
+    other.data_ = nullptr;
+  }
+
+  return *this;
+}
 
 auto operator==(const ConstJSONLIterator &left, const ConstJSONLIterator &right)
     -> bool {
@@ -237,7 +264,7 @@ auto operator==(const ConstJSONLIterator &left, const ConstJSONLIterator &right)
   }
 
   return left.internal_->current == right.internal_->current;
-};
+}
 
 auto ConstJSONLIterator::operator*() const -> ConstJSONLIterator::reference {
   assert(this->data_);
@@ -246,7 +273,7 @@ auto ConstJSONLIterator::operator*() const -> ConstJSONLIterator::reference {
 
 auto ConstJSONLIterator::operator->() const -> ConstJSONLIterator::pointer {
   assert(this->data_);
-  return &(this->internal_->current);
+  return &this->internal_->current;
 }
 
 } // namespace sourcemeta::core

@@ -8,7 +8,7 @@
 #include <sourcemeta/core/json_value.h>
 
 #include <cstddef>  // std::ptrdiff_t
-#include <cstdint>  // std::uint64_t
+#include <cstdint>  // std::uint64_t, std::uint8_t
 #include <istream>  // std::basic_istream
 #include <iterator> // std::forward_iterator_tag
 #include <memory>   // std::unique_ptr
@@ -35,6 +35,12 @@ public:
   ConstJSONLIterator(std::basic_istream<JSON::Char, JSON::CharTraits> *stream,
                      JSONLFraming framing = JSONLFraming::LineFeed);
   ~ConstJSONLIterator();
+
+  ConstJSONLIterator(const ConstJSONLIterator &) = delete;
+  auto operator=(const ConstJSONLIterator &) -> ConstJSONLIterator & = delete;
+  /// Move constructor
+  ConstJSONLIterator(ConstJSONLIterator &&) noexcept;
+  auto operator=(ConstJSONLIterator &&) noexcept -> ConstJSONLIterator &;
   using iterator_category = std::forward_iterator_tag;
   using difference_type = std::ptrdiff_t;
   using value_type = JSON;

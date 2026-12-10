@@ -9,7 +9,6 @@
 #include <exception>     // std::rethrow_exception
 #include <functional>    // std::equal_to
 #include <memory>        // std::unique_ptr, std::make_unique
-#include <string>        // std::string
 #include <string_view>   // std::string_view
 #include <unordered_set> // std::unordered_set
 #include <utility>       // std::move
@@ -18,17 +17,6 @@
 namespace sourcemeta::core {
 
 namespace {
-
-auto is_skippable_metaschema_reference(const WeakPointer &pointer,
-                                       const std::string &destination) -> bool {
-  assert(!pointer.empty());
-  assert(pointer.back().is_property());
-  if (pointer.back().to_property() != "$schema") {
-    return false;
-  }
-
-  return schema_is_official(destination);
-}
 
 using URISet = std::unordered_set<JSON::String, URIHash, std::equal_to<>>;
 

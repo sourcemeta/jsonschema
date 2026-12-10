@@ -48,7 +48,8 @@ constexpr std::size_t JSONPATH_MAXIMUM_NESTING_DEPTH{64};
 
 class JSONPathParser {
 public:
-  JSONPathParser(const std::string_view input) : input_{input} {}
+  JSONPathParser(const std::string_view input) : input_{input} {
+  }
 
   auto parse() -> JSONPath::Query {
     // jsonpath-query = root-identifier segments

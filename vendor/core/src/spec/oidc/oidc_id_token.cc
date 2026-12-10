@@ -1,12 +1,12 @@
-#include <sourcemeta/core/oidc_id_token.h>
-
 #include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/jose.h>
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/numeric.h>
 #include <sourcemeta/core/oidc_hash.h>
+#include <sourcemeta/core/oidc_id_token.h>
 #include <sourcemeta/core/time.h>
 
+#include <cassert> // assert
 #include <chrono> // std::chrono::system_clock, std::chrono::seconds, std::chrono::duration, std::chrono::duration_cast
 #include <cstdint>     // std::int64_t
 #include <optional>    // std::optional, std::nullopt
@@ -55,18 +55,13 @@ auto oidc_id_token_checks(const JWT &token, const std::string_view issuer,
     return std::nullopt;
   }
 
-  // OpenID Connect Core 1.0 Section 3.1.3.7 step 3: the audience must name the
-  // client, and a token naming other parties as well is only accepted where
-  // those are trusted
+  // The base verification reached this token through an audience that names
+  // the client, which neither a token without the claim nor one whose claim is
+  // an array holding a member that is not a string can carry (RFC 7519 Section
+  // 4.1.3)
   const auto *audience{payload.try_at("aud"sv, HASH_AUD)};
-
-  // A malformed audience array, one carrying a non-string member, is rejected
-  // rather than accepted because one member happened to match the client
-  // (OpenID Connect Core 1.0 Section 2)
-  if (audience != nullptr && audience->is_array() &&
-      !audience->is_array_of_strings()) {
-    return std::nullopt;
-  }
+  assert(audience != nullptr);
+  assert(!audience->is_array() || audience->is_array_of_strings());
 
   // OpenID Connect Core 1.0 Section 3.1.3.7 step 3: "The ID Token MUST be
   // rejected if the ID Token does not list the Client as a valid audience, or
@@ -76,7 +71,7 @@ auto oidc_id_token_checks(const JWT &token, const std::string_view issuer,
   // empty trusted set any audience beyond the client is rejected, the strict
   // default. A single-string audience carries no additional audience, so it is
   // unaffected
-  if (audience != nullptr && audience->is_array()) {
+  if (audience->is_array()) {
     for (const auto &element : audience->as_array()) {
       const auto &value{element.to_string()};
       if (value == client_id) {
@@ -103,8 +98,7 @@ auto oidc_id_token_checks(const JWT &token, const std::string_view issuer,
   // relying party to check. Nothing there asks for it once the audience names
   // more than one party, so requiring it below is a deliberate tightening
   // rather than something the specification demands
-  const bool multiple_audiences{audience != nullptr && audience->is_array() &&
-                                audience->size() > 1};
+  const bool multiple_audiences{audience->is_array() && audience->size() > 1};
   const auto *authorized_party{payload.try_at("azp"sv, HASH_AZP)};
   if (multiple_audiences) {
     if (authorized_party == nullptr || !authorized_party->is_string() ||
@@ -183,15 +177,15 @@ auto oidc_id_token_checks(const JWT &token, const std::string_view issuer,
     }
   }
 
-  if (options.maximum_authentication_age.has_value()) {
-    // An authentication time in the future has not happened yet, so it cannot
-    // satisfy a freshness window and is rejected before the age comparison
-    if (!authentication_time.has_value() || authentication_time.value() > now ||
-        authentication_time.value() <
-            clock_shift_backward(now,
-                                 options.maximum_authentication_age.value())) {
-      return std::nullopt;
-    }
+  if (options.maximum_authentication_age.has_value() &&
+      (!authentication_time.has_value() || authentication_time.value() > now ||
+       authentication_time.value() <
+           clock_shift_backward(now,
+                                options.maximum_authentication_age.value())))
+  // An authentication time in the future has not happened yet, so it cannot
+  // satisfy a freshness window and is rejected before the age comparison
+  {
+    return std::nullopt;
   }
 
   // OpenID Connect Core 1.0 Sections 3.1.3.6, 3.2.2.10, and 3.3.2.11: the
@@ -200,19 +194,23 @@ auto oidc_id_token_checks(const JWT &token, const std::string_view issuer,
   // non-string claim, or a missing token to verify against, all fail. When it
   // is not required, a present claim is still verified whenever the token is
   // given
+  // The base verification pinned the algorithm to the allow-list, which a
+  // token whose header names one this library has no implementation of could
+  // not have come through (RFC 8725 Section 3.1)
+  assert(token.algorithm().has_value());
+  const auto algorithm{token.algorithm().value()};
+
   const auto *at_hash{payload.try_at("at_hash"sv, HASH_AT_HASH)};
   if (options.require_access_token_hash) {
     if (at_hash == nullptr || !at_hash->is_string() ||
-        !options.access_token.has_value() || !token.algorithm().has_value() ||
-        !oidc_verify_token_hash(options.access_token.value(),
-                                token.algorithm().value(),
+        !options.access_token.has_value() ||
+        !oidc_verify_token_hash(options.access_token.value(), algorithm,
                                 at_hash->to_string())) {
       return std::nullopt;
     }
   } else if (at_hash != nullptr && options.access_token.has_value() &&
-             (!at_hash->is_string() || !token.algorithm().has_value() ||
-              !oidc_verify_token_hash(options.access_token.value(),
-                                      token.algorithm().value(),
+             (!at_hash->is_string() ||
+              !oidc_verify_token_hash(options.access_token.value(), algorithm,
                                       at_hash->to_string()))) {
     return std::nullopt;
   }
@@ -220,15 +218,14 @@ auto oidc_id_token_checks(const JWT &token, const std::string_view issuer,
   const auto *code_hash{payload.try_at("c_hash"sv, HASH_C_HASH)};
   if (options.require_code_hash) {
     if (code_hash == nullptr || !code_hash->is_string() ||
-        !options.code.has_value() || !token.algorithm().has_value() ||
-        !oidc_verify_token_hash(options.code.value(), token.algorithm().value(),
+        !options.code.has_value() ||
+        !oidc_verify_token_hash(options.code.value(), algorithm,
                                 code_hash->to_string())) {
       return std::nullopt;
     }
   } else if (code_hash != nullptr && options.code.has_value() &&
-             (!code_hash->is_string() || !token.algorithm().has_value() ||
-              !oidc_verify_token_hash(options.code.value(),
-                                      token.algorithm().value(),
+             (!code_hash->is_string() ||
+              !oidc_verify_token_hash(options.code.value(), algorithm,
                                       code_hash->to_string()))) {
     return std::nullopt;
   }

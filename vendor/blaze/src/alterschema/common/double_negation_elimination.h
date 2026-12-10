@@ -2,11 +2,13 @@ class DoubleNegationElimination final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   DoubleNegationElimination()
       : SchemaTransformRule{
             "double_negation_elimination",
             "A `not` whose value is a schema containing only another "
-            "`not` is equivalent to the inner value"} {};
+            "`not` is equivalent to the inner value"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

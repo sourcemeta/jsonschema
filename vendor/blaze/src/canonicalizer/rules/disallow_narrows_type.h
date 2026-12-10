@@ -1,7 +1,9 @@
 class DisallowNarrowsType final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  DisallowNarrowsType() : SchemaTransformRule{"disallow_narrows_type"} {};
+
+  DisallowNarrowsType() : SchemaTransformRule{"disallow_narrows_type"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

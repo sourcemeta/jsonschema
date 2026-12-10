@@ -2,11 +2,12 @@ class DescriptionTrim final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::false_type;
+
   DescriptionTrim()
       : SchemaTransformRule{
             "description_trim",
             "Descriptions should not contain leading or trailing whitespace"} {
-        };
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

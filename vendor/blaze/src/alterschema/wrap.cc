@@ -1,12 +1,9 @@
 #include <sourcemeta/blaze/alterschema.h>
-
-#include <sourcemeta/core/jsonschema.h>
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
+#include <sourcemeta/core/jsonschema.h>
 #include <sourcemeta/core/uri.h>
 
-#include <algorithm>   // std::any_of
 #include <cassert>     // assert
 #include <functional>  // std::cref
 #include <string_view> // std::string_view

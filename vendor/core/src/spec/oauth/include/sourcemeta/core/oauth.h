@@ -5,7 +5,6 @@
 #include <sourcemeta/core/oauth_export.h>
 #endif
 
-// NOLINTBEGIN(misc-include-cleaner)
 #include <sourcemeta/core/oauth_assertion.h>
 #include <sourcemeta/core/oauth_authorization.h>
 #include <sourcemeta/core/oauth_bearer.h>
@@ -26,7 +25,6 @@
 #include <sourcemeta/core/oauth_token.h>
 #include <sourcemeta/core/oauth_token_exchange.h>
 #include <sourcemeta/core/oauth_transaction.h>
-// NOLINTEND(misc-include-cleaner)
 
 /// @defgroup oauth OAuth
 /// @brief A standards-driven implementation of the OAuth 2.0 and 2.1 message

@@ -30,7 +30,8 @@ struct GZIPStreamBuffer::Internal {
 
   Internal(std::istream &source)
       : stream{source}, input(GZIP_INPUT_BUFFER_SIZE),
-        output(GZIP_OUTPUT_BUFFER_SIZE) {}
+        output(GZIP_OUTPUT_BUFFER_SIZE) {
+  }
 
   // The bytes the decoder already moved into its bit buffer stay in place, as
   // the decoder may hand them back to the input
@@ -51,7 +52,8 @@ struct GZIPStreamBuffer::Internal {
 };
 
 GZIPStreamBuffer::GZIPStreamBuffer(std::istream &compressed_stream)
-    : internal_{new Internal{compressed_stream}} {}
+    : internal_{new Internal{compressed_stream}} {
+}
 
 GZIPStreamBuffer::~GZIPStreamBuffer() = default;
 

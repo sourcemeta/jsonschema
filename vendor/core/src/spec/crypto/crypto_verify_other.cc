@@ -341,9 +341,12 @@ auto verify_ecdsa(const EllipticCurve curve, const SignatureHashFunction hash,
 
 } // namespace
 
-PublicKey::PublicKey(Internal *internal) noexcept : internal_{internal} {}
+PublicKey::PublicKey(Internal *internal) noexcept : internal_{internal} {
+}
 
-PublicKey::~PublicKey() { delete internal_; }
+PublicKey::~PublicKey() {
+  delete internal_;
+}
 
 PublicKey::PublicKey(PublicKey &&other) noexcept : internal_{other.internal_} {
   other.internal_ = nullptr;

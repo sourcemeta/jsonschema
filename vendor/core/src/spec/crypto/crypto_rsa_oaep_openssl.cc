@@ -37,7 +37,7 @@ auto configure(EVP_PKEY_CTX *context, const RSAOAEPHash hash) -> bool {
 } // namespace
 
 auto rsa_oaep_encrypt(const PublicKey &key, const RSAOAEPHash hash,
-                      const std::string_view plaintext, const RandomGenerator &)
+                      const std::string_view plaintext, const RandomSource &)
     -> std::optional<std::string> {
   const auto *const internal{key.internal()};
   if (internal == nullptr || internal->kind != PublicKey::Type::RSA) {

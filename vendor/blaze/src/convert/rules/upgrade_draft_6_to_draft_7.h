@@ -1,7 +1,7 @@
 class UpgradeDraft6ToDraft7 final : public SchemaTransformRule {
 public:
-  UpgradeDraft6ToDraft7()
-      : SchemaTransformRule{"upgrade_draft_6_to_draft_7"} {};
+  UpgradeDraft6ToDraft7() : SchemaTransformRule{"upgrade_draft_6_to_draft_7"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

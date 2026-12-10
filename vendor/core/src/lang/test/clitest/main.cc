@@ -1,9 +1,9 @@
-#include "clitest.h"
-#include "help.h"
-
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/options.h>
 #include <sourcemeta/core/text.h>
+
+#include "clitest.h"
+#include "help.h"
 
 #include <cstdlib>    // EXIT_FAILURE, EXIT_SUCCESS
 #include <exception>  // std::exception

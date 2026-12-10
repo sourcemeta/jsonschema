@@ -16,7 +16,6 @@
 
 #include <sourcemeta/blaze/alterschema_error.h>
 #include <sourcemeta/blaze/alterschema_transformer.h>
-
 #include <sourcemeta/blaze/compiler.h>
 #include <sourcemeta/core/jsonschema.h>
 

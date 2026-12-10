@@ -5,7 +5,6 @@
 #include <sourcemeta/core/mcp_export.h>
 #endif
 
-// NOLINTBEGIN(misc-include-cleaner)
 #include <sourcemeta/core/jsonrpc.h>
 #include <sourcemeta/core/mcp_capabilities.h>
 #include <sourcemeta/core/mcp_error.h>
@@ -13,7 +12,6 @@
 #include <sourcemeta/core/mcp_logging.h>
 #include <sourcemeta/core/mcp_protocol.h>
 #include <sourcemeta/core/mcp_results.h>
-// NOLINTEND(misc-include-cleaner)
 
 /// @defgroup mcp MCP
 /// @brief Helpers for building Model Context Protocol (MCP) envelopes.

@@ -31,13 +31,17 @@ public:
                                  sourcemeta::core::Pointer pointer,
                                  std::string keyword, const char *message)
       : json_{std::move(json)}, pointer_{std::move(pointer)},
-        keyword_{std::move(keyword)}, message_{message} {}
+        keyword_{std::move(keyword)}, message_{message} {
+  }
+
   CodegenUnsupportedKeywordError(sourcemeta::core::JSON json,
                                  const sourcemeta::core::WeakPointer &pointer,
                                  std::string keyword, const char *message)
       : CodegenUnsupportedKeywordError{std::move(json),
                                        sourcemeta::core::to_pointer(pointer),
-                                       std::move(keyword), message} {}
+                                       std::move(keyword), message} {
+  }
+
   CodegenUnsupportedKeywordError(sourcemeta::core::JSON json,
                                  sourcemeta::core::Pointer pointer,
                                  std::string keyword,
@@ -84,13 +88,17 @@ public:
                                       sourcemeta::core::Pointer pointer,
                                       std::string keyword, const char *message)
       : json_{std::move(json)}, pointer_{std::move(pointer)},
-        keyword_{std::move(keyword)}, message_{message} {}
+        keyword_{std::move(keyword)}, message_{message} {
+  }
+
   CodegenUnsupportedKeywordValueError(
       sourcemeta::core::JSON json, const sourcemeta::core::WeakPointer &pointer,
       std::string keyword, const char *message)
       : CodegenUnsupportedKeywordValueError{
             std::move(json), sourcemeta::core::to_pointer(pointer),
-            std::move(keyword), message} {}
+            std::move(keyword), message} {
+  }
+
   CodegenUnsupportedKeywordValueError(sourcemeta::core::JSON json,
                                       sourcemeta::core::Pointer pointer,
                                       std::string keyword,
@@ -137,12 +145,16 @@ public:
                                sourcemeta::core::Pointer pointer,
                                const char *message)
       : json_{std::move(json)}, pointer_{std::move(pointer)},
-        message_{message} {}
+        message_{message} {
+  }
+
   CodegenUnexpectedSchemaError(sourcemeta::core::JSON json,
                                const sourcemeta::core::WeakPointer &pointer,
                                const char *message)
       : CodegenUnexpectedSchemaError{
-            std::move(json), sourcemeta::core::to_pointer(pointer), message} {}
+            std::move(json), sourcemeta::core::to_pointer(pointer), message} {
+  }
+
   CodegenUnexpectedSchemaError(sourcemeta::core::JSON json,
                                sourcemeta::core::Pointer pointer,
                                std::string message) = delete;

@@ -2,11 +2,13 @@ class TitleDescriptionEqual final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   TitleDescriptionEqual()
       : SchemaTransformRule{
             "title_description_equal",
             "The title and description metadata keywords should not be set to "
-            "the same value"} {};
+            "the same value"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

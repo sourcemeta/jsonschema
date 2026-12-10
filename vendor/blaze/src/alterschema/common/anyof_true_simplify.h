@@ -2,10 +2,12 @@ class AnyOfTrueSimplify final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   AnyOfTrueSimplify()
       : SchemaTransformRule{
             "anyof_true_simplify",
-            "An `anyOf` with a `true` or `{}` branch always succeeds"} {};
+            "An `anyOf` with a `true` or `{}` branch always succeeds"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

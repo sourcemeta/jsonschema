@@ -12,7 +12,8 @@ public:
   // is what the driver's own guard is there to protect
   using writes_outside_itself = std::true_type;
 
-  SanitizeDraft4Anchors() : SchemaTransformRule{"sanitize_draft_4_anchors"} {};
+  SanitizeDraft4Anchors() : SchemaTransformRule{"sanitize_draft_4_anchors"} {
+  }
 
   auto plan(const sourcemeta::core::JSON &schema,
             const sourcemeta::core::JSON &,

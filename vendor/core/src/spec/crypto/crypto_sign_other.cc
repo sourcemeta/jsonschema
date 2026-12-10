@@ -96,7 +96,7 @@ auto mask_generation(const SignatureHashFunction hash,
 
 // EMSA-PSS encoding (RFC 8017 Section 9.1.1), with the salt length fixed to the
 // hash function output as RFC 7518 Section 3.5 requires
-auto emsa_pss_encode(const RandomGenerator &generator,
+auto emsa_pss_encode(const RandomSource &source,
                      const SignatureHashFunction hash,
                      const std::string_view message,
                      const std::size_t encoded_bits)
@@ -109,7 +109,7 @@ auto emsa_pss_encode(const RandomGenerator &generator,
     return std::nullopt;
   }
 
-  const auto salt{random_bytes(salt_length, generator)};
+  const auto salt{random_bytes(salt_length, source)};
   std::string primed(8, '\x00');
   primed.append(message_digest);
   primed.append(salt);
@@ -383,54 +383,10 @@ auto ec_public_from_scalar(const EllipticCurve curve,
           bignum_to_bytes(coordinate_y, parameters.field_bytes)};
 }
 
-// The CRT components of a two-prime RSAPrivateKey (RFC 8017 Appendix A.1.2),
-// viewing the canonical magnitudes that follow the private exponent
-struct RSACRTComponents {
-  std::string_view prime1;
-  std::string_view prime2;
-  std::string_view exponent1;
-  std::string_view exponent2;
-  std::string_view coefficient;
-};
-
-// Read the CRT components that follow the private exponent, returning no value
-// for the multi-prime form (version one), whose private operation needs the
-// further primes, or for components that are not canonical non-negative DER
-// INTEGERs within the key size limit
-auto read_rsa_crt_components(const std::string_view version,
-                             std::string_view rest)
-    -> std::optional<RSACRTComponents> {
-  if (version.size() != 1 || version.front() != '\x00') {
-    return std::nullopt;
-  }
-
-  std::array<std::string_view, 5> components;
-  for (auto &component : components) {
-    const auto element{der_read(rest)};
-    if (!element.has_value() || element->tag != 0x02) {
-      return std::nullopt;
-    }
-
-    const auto magnitude{der_unsigned_integer(element->content)};
-    if (!magnitude.has_value() || magnitude->empty() ||
-        magnitude->size() > MAXIMUM_KEY_BYTES) {
-      return std::nullopt;
-    }
-
-    component = magnitude.value();
-    rest = element->rest;
-  }
-
-  return RSACRTComponents{.prime1 = components[0],
-                          .prime2 = components[1],
-                          .exponent1 = components[2],
-                          .exponent2 = components[3],
-                          .coefficient = components[4]};
-}
-
 } // namespace
 
-PrivateKey::PrivateKey(Internal *internal) noexcept : internal_{internal} {}
+PrivateKey::PrivateKey(Internal *internal) noexcept : internal_{internal} {
+}
 
 PrivateKey::~PrivateKey() {
   if (internal_ != nullptr) {
@@ -499,24 +455,26 @@ auto make_private_key(const std::string_view pem) -> std::optional<PrivateKey> {
       // it again here would only repeat checks already made, which left this
       // arm unable to turn anything away and the tests that name it covering
       // the gate rather than the arm
-      // RFC 8017 Appendix A.1.2: the two-prime form carries the CRT components
-      // after the private exponent, which the private operation uses to take
-      // the cheaper path of RFC 8017 Section 5.1.2 step 2.b
-      const auto crt{
-          read_rsa_crt_components(parsed->rsa.version, parsed->rsa.rest)};
+      // RFC 8017 Appendix A.1.2: only the two-prime form, which is the one
+      // version zero names, can have its private operation taken through those
+      // primes by the cheaper path of RFC 8017 Section 5.1.2 step 2.b, as the
+      // multi-prime form needs the further primes that follow them and this
+      // backend has no use for the five on their own
+      const auto two_prime{parsed->rsa.version.size() == 1 &&
+                           parsed->rsa.version.front() == '\x00'};
       return PrivateKey{new PrivateKey::Internal{
           .kind = PrivateKey::Type::RSA,
           .modulus = std::string{parsed->rsa.modulus},
           .public_exponent = std::string{parsed->rsa.public_exponent},
           .private_exponent = std::string{parsed->rsa.private_exponent},
-          .prime1 = crt.has_value() ? std::string{crt->prime1} : std::string{},
-          .prime2 = crt.has_value() ? std::string{crt->prime2} : std::string{},
+          .prime1 = two_prime ? std::string{parsed->rsa.prime1} : std::string{},
+          .prime2 = two_prime ? std::string{parsed->rsa.prime2} : std::string{},
           .exponent1 =
-              crt.has_value() ? std::string{crt->exponent1} : std::string{},
+              two_prime ? std::string{parsed->rsa.exponent1} : std::string{},
           .exponent2 =
-              crt.has_value() ? std::string{crt->exponent2} : std::string{},
+              two_prime ? std::string{parsed->rsa.exponent2} : std::string{},
           .coefficient =
-              crt.has_value() ? std::string{crt->coefficient} : std::string{},
+              two_prime ? std::string{parsed->rsa.coefficient} : std::string{},
           .scalar = {},
           .elliptic_curve = {},
           .edwards_seed = {},
@@ -642,7 +600,7 @@ auto make_ec_private_key(const EllipticCurve curve,
 }
 
 auto generate_ec_private_key(const EllipticCurve curve,
-                             const RandomGenerator &random_generator_fallback)
+                             const RandomSource &random_source_fallback)
     -> std::optional<PrivateKey> {
   const auto parameters{to_curve_parameters(curve)};
   const auto order_bits{bignum_bit_length(parameters.order)};
@@ -660,7 +618,7 @@ auto generate_ec_private_key(const EllipticCurve curve,
   bool in_range{false};
   for (std::size_t attempt = 0; attempt < 256 && !in_range; ++attempt) {
     try {
-      random_generator_fallback(std::span<std::uint8_t>{
+      random_source_fallback.fill(std::span<std::uint8_t>{
           reinterpret_cast<std::uint8_t *>(scalar.data()), width});
     } catch (const std::exception &) {
       return std::nullopt;
@@ -746,7 +704,7 @@ auto rsassa_pkcs1_v15_sign(const PrivateKey &key,
 
 auto rsassa_pss_sign(const PrivateKey &key, const SignatureHashFunction hash,
                      const std::string_view message,
-                     const RandomGenerator &random_generator_fallback)
+                     const RandomSource &random_source_fallback)
     -> std::optional<std::string> {
   const auto *internal{key.internal()};
   if (internal == nullptr || internal->kind != PrivateKey::Type::RSA) {
@@ -756,7 +714,7 @@ auto rsassa_pss_sign(const PrivateKey &key, const SignatureHashFunction hash,
   const auto encoded_bits{
       bignum_bit_length(bignum_from_bytes(internal->modulus)) - 1};
   const auto encoded{
-      emsa_pss_encode(random_generator_fallback, hash, message, encoded_bits)};
+      emsa_pss_encode(random_source_fallback, hash, message, encoded_bits)};
   if (!encoded.has_value()) {
     return std::nullopt;
   }

@@ -1,6 +1,7 @@
 class EnumToConst final : public SchemaTransformRule {
 public:
-  EnumToConst() : SchemaTransformRule{"enum_to_const"} {};
+  EnumToConst() : SchemaTransformRule{"enum_to_const"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

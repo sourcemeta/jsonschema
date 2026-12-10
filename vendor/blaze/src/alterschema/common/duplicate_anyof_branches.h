@@ -2,13 +2,15 @@ class DuplicateAnyOfBranches final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   DuplicateAnyOfBranches()
       : SchemaTransformRule{
             "duplicate_anyof_branches",
             "Setting duplicate subschemas in `anyOf` is redundant, as it "
             "produces "
             "unnecessary additional validation that is guaranteed to not "
-            "affect the validation result"} {};
+            "affect the validation result"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

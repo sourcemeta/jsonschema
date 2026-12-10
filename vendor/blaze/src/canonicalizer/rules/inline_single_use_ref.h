@@ -1,7 +1,9 @@
 class InlineSingleUseRef final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  InlineSingleUseRef() : SchemaTransformRule{"inline_single_use_ref"} {};
+
+  InlineSingleUseRef() : SchemaTransformRule{"inline_single_use_ref"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

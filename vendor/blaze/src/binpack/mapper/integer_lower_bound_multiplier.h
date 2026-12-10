@@ -3,9 +3,11 @@ class IntegerLowerBoundMultiplier final
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   IntegerLowerBoundMultiplier()
       : sourcemeta::blaze::SchemaTransformRule{"integer_lower_bound_multiplier",
-                                               ""} {};
+                                               ""} {
+  }
 
   [[nodiscard]] auto condition(
       const sourcemeta::core::JSON &schema,

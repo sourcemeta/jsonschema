@@ -1,7 +1,6 @@
-#include <sourcemeta/core/oauth_token_exchange.h>
-
 #include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/json.h>
+#include <sourcemeta/core/oauth_token_exchange.h>
 #include <sourcemeta/core/uri.h>
 
 #include "oauth_json.h"

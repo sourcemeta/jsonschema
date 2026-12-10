@@ -6,11 +6,13 @@ private:
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   NotFalse()
       : SchemaTransformRule{"not_false",
                             "Setting the `not` keyword to `false` imposes no "
                             "constraints. Negating `false` yields the "
-                            "always-true schema"} {};
+                            "always-true schema"} {
+  }
 
   [[nodiscard]] auto
   condition(const JSON &schema, const JSON &,

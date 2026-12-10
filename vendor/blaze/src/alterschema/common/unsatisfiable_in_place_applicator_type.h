@@ -2,11 +2,13 @@ class UnsatisfiableInPlaceApplicatorType final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   UnsatisfiableInPlaceApplicatorType()
       : SchemaTransformRule{
             "unsatisfiable_in_place_applicator_type",
             "An in-place applicator branch that defines a `type` with no "
-            "overlap with the parent `type` can never be satisfied"} {};
+            "overlap with the parent `type` can never be satisfied"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

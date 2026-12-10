@@ -1,8 +1,10 @@
 class ExclusiveMaximumNumberAndMaximum final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   ExclusiveMaximumNumberAndMaximum()
-      : SchemaTransformRule{"exclusive_maximum_number_and_maximum"} {};
+      : SchemaTransformRule{"exclusive_maximum_number_and_maximum"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

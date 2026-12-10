@@ -1,5 +1,4 @@
 #include <sourcemeta/core/jose_jwks_provider.h>
-
 #include <sourcemeta/core/json.h> // sourcemeta::core::try_parse_json
 
 #include <algorithm> // std::max, std::min
@@ -38,12 +37,14 @@ namespace sourcemeta::core {
 
 JWKSProvider::JWKSProvider(std::string jwks_uri, Fetcher fetcher)
     : JWKSProvider{std::move(jwks_uri), std::move(fetcher), Options{},
-                   system_now} {}
+                   system_now} {
+}
 
 JWKSProvider::JWKSProvider(std::string jwks_uri, Fetcher fetcher,
                            Options options)
     : JWKSProvider{std::move(jwks_uri), std::move(fetcher), options,
-                   system_now} {}
+                   system_now} {
+}
 
 JWKSProvider::JWKSProvider(std::string jwks_uri, Fetcher fetcher,
                            Options options, Clock clock)
@@ -51,7 +52,8 @@ JWKSProvider::JWKSProvider(std::string jwks_uri, Fetcher fetcher,
       options_{options},
       // An empty clock falls back to the system clock so that a default
       // constructed one cannot make verification throw
-      clock_{clock ? std::move(clock) : Clock{system_now}} {}
+      clock_{clock ? std::move(clock) : Clock{system_now}} {
+}
 
 auto JWKSProvider::fetch_and_install_locked(
     const std::chrono::system_clock::time_point now) -> bool {
@@ -92,14 +94,13 @@ auto JWKSProvider::refresh_locked(
     // Cold start: keep attempting on every call until a set is obtained, so the
     // provider recovers the instant the issuer becomes reachable
     this->fetch_and_install_locked(now);
-  } else if (now >= this->next_refresh_) {
-    if (!this->fetch_and_install_locked(now)) {
-      // A failed refresh of a set we already hold serves the stale keys and
-      // backs off, so a persistently unreachable issuer is not refetched on
-      // every request. Only the ability to validate a freshly rotated key is
-      // delayed, and that is separately bounded by the cooldown
-      this->next_refresh_ = now + this->options_.minimum_ttl;
-    }
+  } else if ((now >= this->next_refresh_) &&
+             (!this->fetch_and_install_locked(now))) {
+    // A failed refresh of a set we already hold serves the stale keys and
+    // backs off, so a persistently unreachable issuer is not refetched on
+    // every request. Only the ability to validate a freshly rotated key is
+    // delayed, and that is separately bounded by the cooldown
+    this->next_refresh_ = now + this->options_.minimum_ttl;
   }
 
   return this->keys_;

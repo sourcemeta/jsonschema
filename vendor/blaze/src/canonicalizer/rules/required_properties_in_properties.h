@@ -1,8 +1,10 @@
 class RequiredPropertiesInProperties final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   RequiredPropertiesInProperties()
-      : SchemaTransformRule{"required_properties_in_properties"} {};
+      : SchemaTransformRule{"required_properties_in_properties"} {
+  }
 
   [[nodiscard]] auto condition(
       const sourcemeta::core::JSON &schema, const sourcemeta::core::JSON &root,
@@ -79,7 +81,7 @@ private:
     const auto *properties{schema.try_at("properties")};
     return (properties != nullptr) && properties->is_object() &&
            properties->defines(property);
-  };
+  }
 
   mutable std::vector<sourcemeta::core::Pointer> locations_;
 };

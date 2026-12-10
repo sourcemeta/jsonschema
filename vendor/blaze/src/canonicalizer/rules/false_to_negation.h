@@ -1,7 +1,9 @@
 class FalseToNegation final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  FalseToNegation() : SchemaTransformRule{"false_to_negation"} {};
+
+  FalseToNegation() : SchemaTransformRule{"false_to_negation"} {
+  }
 
   // Draft 6 can spell the schema nothing satisfies in two ways: the boolean
   // `false`, and the negation of the schema everything satisfies. A canonical

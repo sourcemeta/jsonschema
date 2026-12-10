@@ -135,10 +135,12 @@ public:
       -> bool {
     return !(other < *this);
   }
+
   auto operator>(const JSONObject<Key, Value, Hash> &other) const noexcept
       -> bool {
     return other < *this;
   }
+
   auto operator>=(const JSONObject<Key, Value, Hash> &other) const noexcept
       -> bool {
     return !(*this < other);
@@ -166,14 +168,17 @@ public:
   [[nodiscard]] auto begin() const noexcept -> const_iterator {
     return this->data_.begin();
   }
+
   /// Get a constant end iterator on the object
   [[nodiscard]] auto end() const noexcept -> const_iterator {
     return this->data_.end();
   }
+
   /// Get a constant begin iterator on the object
   [[nodiscard]] auto cbegin() const noexcept -> const_iterator {
     return this->data_.cbegin();
   }
+
   /// Get a constant end iterator on the object
   [[nodiscard]] auto cend() const noexcept -> const_iterator {
     return this->data_.cend();
@@ -342,10 +347,14 @@ public:
   }
 
   /// Check the size of the object
-  [[nodiscard]] auto size() const -> std::size_t { return this->data_.size(); }
+  [[nodiscard]] auto size() const -> std::size_t {
+    return this->data_.size();
+  }
 
   /// Check if the object is empty
-  [[nodiscard]] auto empty() const -> bool { return this->data_.empty(); }
+  [[nodiscard]] auto empty() const -> bool {
+    return this->data_.empty();
+  }
 
   /// Reserve capacity for a given number of entries
   auto reserve(const size_type capacity) -> void {
@@ -792,7 +801,9 @@ public:
   }
 
   /// Remove every property in the object
-  auto clear() noexcept -> void { this->data_.clear(); }
+  auto clear() noexcept -> void {
+    this->data_.clear();
+  }
 
   /// Rename an object property in place
   // Both hashes come in by value, as dropping the target property first can

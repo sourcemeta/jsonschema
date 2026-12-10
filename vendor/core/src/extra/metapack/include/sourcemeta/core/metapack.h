@@ -5,12 +5,10 @@
 #include <sourcemeta/core/metapack_export.h>
 #endif
 
-// NOLINTBEGIN(misc-include-cleaner)
 #include <sourcemeta/core/metapack_error.h>
 #include <sourcemeta/core/metapack_format.h>
 #include <sourcemeta/core/metapack_read.h>
 #include <sourcemeta/core/metapack_write.h>
-// NOLINTEND(misc-include-cleaner)
 
 /// @defgroup metapack Metapack
 /// @brief A file format that puts a memory-mappable metadata header in front

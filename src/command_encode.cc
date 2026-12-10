@@ -1,14 +1,9 @@
+#include <sourcemeta/blaze/binpack.h>
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonl.h>
 #include <sourcemeta/core/jsonschema.h>
 #include <sourcemeta/core/yaml.h>
-
-#include <sourcemeta/blaze/binpack.h>
-
-#include <filesystem> // std::filesystem
-#include <fstream>    // std::ofstream
-#include <print>      // std::println
 
 #include "command.h"
 #include "configuration.h"
@@ -17,6 +12,10 @@
 #include "logger.h"
 #include "resolver.h"
 #include "utils.h"
+
+#include <filesystem> // std::filesystem
+#include <fstream>    // std::ofstream
+#include <print>      // std::println
 
 auto sourcemeta::jsonschema::encode(const sourcemeta::core::Options &options)
     -> void {

@@ -7,7 +7,6 @@
 
 #include <sourcemeta/core/jose_algorithm.h>
 #include <sourcemeta/core/jose_jwk_private.h>
-
 #include <sourcemeta/core/json.h>
 
 #include <array>       // std::array
@@ -16,7 +15,7 @@
 #include <cstdint>     // std::uint8_t
 #include <map>         // std::map
 #include <mutex>       // std::mutex
-#include <optional>    // std::optional
+#include <optional>    // std::optional, std::nullopt
 #include <span>        // std::span
 #include <string>      // std::string
 #include <string_view> // std::string_view
@@ -268,7 +267,8 @@ public:
   /// beyond which a new identifier is rejected until a slot frees on expiry.
   explicit OAuthDPoPReplayStore(
       const std::size_t capacity = DEFAULT_CAPACITY) noexcept
-      : capacity_{capacity == 0 ? DEFAULT_CAPACITY : capacity} {}
+      : capacity_{capacity == 0 ? DEFAULT_CAPACITY : capacity} {
+  }
 
   /// A store owns a mutex, so it is neither copied nor moved.
   OAuthDPoPReplayStore(const OAuthDPoPReplayStore &) = delete;

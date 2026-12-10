@@ -2,11 +2,13 @@ class InvalidExternalRef final : public SchemaTransformRule {
 public:
   using mutates = std::false_type;
   using reframe_after_transform = std::false_type;
+
   InvalidExternalRef()
       : SchemaTransformRule{
             "invalid_external_ref",
             "External references must point to schemas that can be "
-            "resolved"} {};
+            "resolved"} {
+  }
 
   [[nodiscard]] auto
   condition(const JSON &schema, const JSON &,

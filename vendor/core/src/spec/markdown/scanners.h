@@ -7,7 +7,7 @@
 
 #include "characters.h"
 
-#include <algorithm>   // std::binary_search
+#include <algorithm>   // std::ranges::binary_search
 #include <array>       // std::array
 #include <cassert>     // assert
 #include <cstddef>     // std::size_t
@@ -420,8 +420,7 @@ inline auto scan_html_block_start(const std::string_view input,
 
   const auto block_name{lowercase_tag_name(input, position, buffer)};
   if (block_name.empty() ||
-      !std::binary_search(BLOCK_TAG_NAMES.cbegin(), BLOCK_TAG_NAMES.cend(),
-                          block_name)) {
+      !std::ranges::binary_search(BLOCK_TAG_NAMES, block_name)) {
     return 0;
   }
 
@@ -496,17 +495,17 @@ inline auto scan_html_block_end(const std::string_view input,
     }
 
     case 2:
-      return line.find("-->") != std::string_view::npos;
+      return line.contains("-->");
     case 3:
-      return line.find("?>") != std::string_view::npos;
+      return line.contains("?>");
     case 4:
-      return line.find('>') != std::string_view::npos;
+      return line.contains('>');
     // The fifth condition is the last one the caller asks about, as the blocks
     // of the two after it only end on a blank line, which it settles without
     // asking here
     default:
       assert(condition == 5);
-      return line.find("]]>") != std::string_view::npos;
+      return line.contains("]]>");
   }
 }
 

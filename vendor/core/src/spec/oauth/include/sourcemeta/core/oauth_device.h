@@ -11,7 +11,7 @@
 #include <sourcemeta/core/oauth_error.h>
 
 #include <array>       // std::array
-#include <chrono>      // std::chrono::seconds, std::chrono::system_clock
+#include <chrono>      // std::chrono
 #include <cstdint>     // std::uint8_t
 #include <optional>    // std::optional
 #include <span>        // std::span
@@ -231,8 +231,8 @@ auto oauth_make_device_authorization_response(
 /// assert(code.size() == 8);
 /// ```
 SOURCEMETA_CORE_OAUTH_EXPORT
-auto oauth_device_user_code(const RandomGenerator &generator =
-                                system_random_generator) -> std::array<char, 8>;
+auto oauth_device_user_code(const RandomSource &source = system_random_source())
+    -> std::array<char, 8>;
 
 /// @ingroup oauth
 /// Whether a user code the end user typed matches a stored one, comparing after

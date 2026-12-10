@@ -5,11 +5,10 @@
 #include <sourcemeta/blaze/output_export.h>
 #endif
 
+#include <sourcemeta/blaze/evaluator.h>
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/jsonschema.h>
-
-#include <sourcemeta/blaze/evaluator.h>
 
 #include <cstddef>    // std::size_t
 #include <cstdint>    // std::uint8_t
@@ -75,6 +74,9 @@ public:
   // Prevent accidental copies
   SimpleOutput(const SimpleOutput &) = delete;
   auto operator=(const SimpleOutput &) -> SimpleOutput & = delete;
+  SimpleOutput(SimpleOutput &&) = delete;
+  auto operator=(SimpleOutput &&) -> SimpleOutput & = delete;
+  ~SimpleOutput() = default;
 
   struct Entry {
     std::string message;

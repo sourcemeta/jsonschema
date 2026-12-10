@@ -1,5 +1,4 @@
 #include <sourcemeta/blaze/binpack_encoder.h>
-
 #include <sourcemeta/core/numeric.h>
 
 #include <cassert> // assert

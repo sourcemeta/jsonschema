@@ -1,8 +1,7 @@
-#include <sourcemeta/core/oidc_metadata.h>
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/oauth.h>
 #include <sourcemeta/core/oidc_error.h>
+#include <sourcemeta/core/oidc_metadata.h>
 #include <sourcemeta/core/uri.h>
 
 #include <cassert>     // assert
@@ -67,7 +66,10 @@ auto string_member(const JSON &data, const JSON::StringView name,
     -> std::optional<std::string_view> {
   assert(data.is_object());
   const auto *member{data.try_at(name, hash)};
-  if (member == nullptr || !member->is_string()) {
+  // Each of these is an endpoint the validation holds to being either absent
+  // or a string, so a document that reaches an accessor carries no other shape
+  assert(member == nullptr || member->is_string());
+  if (member == nullptr) {
     return std::nullopt;
   }
 

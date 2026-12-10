@@ -1,9 +1,8 @@
+#include <sourcemeta/core/json.h>
 #include <sourcemeta/core/mcp.h>
 
 #include "helpers.h"
 #include "validation.h"
-
-#include <sourcemeta/core/json.h>
 
 #include <cassert> // assert
 #include <utility> // std::move, std::pair
@@ -25,6 +24,7 @@ auto capability_settings(const Capabilities &capabilities,
 
   return *value;
 }
+
 auto capability_flag(
     const sourcemeta::core::JSON &capabilities,
     const sourcemeta::core::JSON::StringView parent,
@@ -76,6 +76,34 @@ auto emit_capability(
     }
   }
   result.assign_assume_new(JSON::String{name}, std::move(settings), hash);
+}
+
+// "For backwards compatibility, an empty capabilities object is equivalent to
+// declaring support for form mode only", so a revision from before the modes
+// existed reads a bare declaration as the form kind, which is also how a bare
+// declaration reads everywhere else here. A client that only takes the url
+// kind therefore declares nothing to such a peer, since the declaration it
+// would otherwise carry claims the one kind that client cannot do, and
+// "servers MUST NOT send elicitation requests with modes that are not
+// supported by the client"
+// https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation#capabilities
+// https://modelcontextprotocol.io/specification/2025-06-18/schema#clientcapabilities
+auto declares_elicitation(
+    const sourcemeta::core::MCPProtocolVersion version,
+    const sourcemeta::core::MCPClientCapabilities &capabilities) -> bool {
+  if (!sourcemeta::core::mcp_protocol_version_at_least(
+          version, sourcemeta::core::MCPProtocolVersion::V_2025_06_18)) {
+    return false;
+  }
+
+  if (sourcemeta::core::mcp_protocol_version_at_least(
+          version, sourcemeta::core::MCPProtocolVersion::V_2025_11_25)) {
+    return capabilities.elicitation || capabilities.elicitation_form ||
+           capabilities.elicitation_url;
+  }
+
+  return capabilities.elicitation_form ||
+         (capabilities.elicitation && !capabilities.elicitation_url);
 }
 } // namespace
 
@@ -231,29 +259,25 @@ auto mcp_serialize_client_capabilities(
     }
     if (mcp_protocol_version_at_least(version,
                                       MCPProtocolVersion::V_2025_11_25)) {
-      if (capabilities.sampling_context) {
-        if (!sampling_object.defines("context",
-                                     sourcemeta::core::MCP_HASH_CONTEXT)) {
-          sampling_object.assign_assume_new("context", JSON::make_object(),
-                                            sourcemeta::core::MCP_HASH_CONTEXT);
-        }
+      if (capabilities.sampling_context &&
+          (!sampling_object.defines("context",
+                                    sourcemeta::core::MCP_HASH_CONTEXT))) {
+        sampling_object.assign_assume_new("context", JSON::make_object(),
+                                          sourcemeta::core::MCP_HASH_CONTEXT);
       }
-      if (capabilities.sampling_tools) {
-        if (!sampling_object.defines("tools",
-                                     sourcemeta::core::MCP_HASH_TOOLS)) {
-          sampling_object.assign_assume_new("tools", JSON::make_object(),
-                                            sourcemeta::core::MCP_HASH_TOOLS);
-        }
+
+      if (capabilities.sampling_tools &&
+          (!sampling_object.defines("tools",
+                                    sourcemeta::core::MCP_HASH_TOOLS))) {
+        sampling_object.assign_assume_new("tools", JSON::make_object(),
+                                          sourcemeta::core::MCP_HASH_TOOLS);
       }
     }
     result.assign_assume_new("sampling", std::move(sampling_object),
                              sourcemeta::core::MCP_HASH_SAMPLING);
   }
 
-  if (mcp_protocol_version_at_least(version,
-                                    MCPProtocolVersion::V_2025_06_18) &&
-      (capabilities.elicitation || capabilities.elicitation_form ||
-       capabilities.elicitation_url)) {
+  if (declares_elicitation(version, capabilities)) {
     auto elicitation_object{capability_settings(
         capabilities, "elicitation", sourcemeta::core::MCP_HASH_ELICITATION)};
     if (!mcp_protocol_version_at_least(version,
@@ -268,19 +292,18 @@ auto mcp_serialize_client_capabilities(
     }
     if (mcp_protocol_version_at_least(version,
                                       MCPProtocolVersion::V_2025_11_25)) {
-      if (capabilities.elicitation_form) {
-        if (!elicitation_object.defines("form",
-                                        sourcemeta::core::MCP_HASH_FORM)) {
-          elicitation_object.assign_assume_new("form", JSON::make_object(),
-                                               sourcemeta::core::MCP_HASH_FORM);
-        }
+      if (capabilities.elicitation_form &&
+          (!elicitation_object.defines("form",
+                                       sourcemeta::core::MCP_HASH_FORM))) {
+        elicitation_object.assign_assume_new("form", JSON::make_object(),
+                                             sourcemeta::core::MCP_HASH_FORM);
       }
-      if (capabilities.elicitation_url) {
-        if (!elicitation_object.defines("url",
-                                        sourcemeta::core::MCP_HASH_URL)) {
-          elicitation_object.assign_assume_new("url", JSON::make_object(),
-                                               sourcemeta::core::MCP_HASH_URL);
-        }
+
+      if (capabilities.elicitation_url &&
+          (!elicitation_object.defines("url",
+                                       sourcemeta::core::MCP_HASH_URL))) {
+        elicitation_object.assign_assume_new("url", JSON::make_object(),
+                                             sourcemeta::core::MCP_HASH_URL);
       }
     }
     result.assign_assume_new("elicitation", std::move(elicitation_object),

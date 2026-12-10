@@ -1,8 +1,9 @@
 class DuplicateRequiredValues final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::false_type;
-  DuplicateRequiredValues()
-      : SchemaTransformRule{"duplicate_required_values"} {};
+
+  DuplicateRequiredValues() : SchemaTransformRule{"duplicate_required_values"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

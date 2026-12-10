@@ -1,8 +1,10 @@
 class ExclusiveMinimumBooleanIntegerFold final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   ExclusiveMinimumBooleanIntegerFold()
-      : SchemaTransformRule{"exclusive_minimum_boolean_integer_fold"} {};
+      : SchemaTransformRule{"exclusive_minimum_boolean_integer_fold"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

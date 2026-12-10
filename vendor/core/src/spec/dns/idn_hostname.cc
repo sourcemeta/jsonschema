@@ -1,5 +1,4 @@
 #include <sourcemeta/core/dns.h>
-
 #include <sourcemeta/core/idna.h>
 #include <sourcemeta/core/punycode.h>
 #include <sourcemeta/core/unicode.h>

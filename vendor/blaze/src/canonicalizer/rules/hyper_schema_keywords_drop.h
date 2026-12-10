@@ -1,8 +1,10 @@
 class HyperSchemaKeywordsDrop final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   HyperSchemaKeywordsDrop()
-      : SchemaTransformRule{"hyper_schema_keywords_drop"} {};
+      : SchemaTransformRule{"hyper_schema_keywords_drop"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

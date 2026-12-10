@@ -5,8 +5,10 @@ private:
 
 public:
   using reframe_after_transform = std::true_type;
+
   NonApplicableAdditionalItems()
-      : SchemaTransformRule{"non_applicable_additional_items"} {};
+      : SchemaTransformRule{"non_applicable_additional_items"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

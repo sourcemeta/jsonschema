@@ -2,11 +2,13 @@ class ConstWithType final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   ConstWithType()
       : SchemaTransformRule{
             "const_with_type",
             "Setting `type` alongside `const` is considered an anti-pattern, "
-            "as the constant already implies its respective type"} {};
+            "as the constant already implies its respective type"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

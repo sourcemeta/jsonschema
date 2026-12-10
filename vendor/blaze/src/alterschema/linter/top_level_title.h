@@ -2,11 +2,13 @@ class TopLevelTitle final : public SchemaTransformRule {
 public:
   using mutates = std::false_type;
   using reframe_after_transform = std::false_type;
+
   TopLevelTitle()
       : SchemaTransformRule{
             "top_level_title",
             "Set a concise non-empty title at the top level of the "
-            "schema to explain what the definition is about"} {};
+            "schema to explain what the definition is about"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

@@ -7,7 +7,7 @@
 
 #include <array>       // std::array
 #include <cassert>     // assert
-#include <chrono>      // std::chrono::system_clock::time_point
+#include <chrono>      // std::chrono
 #include <cstdint>     // std::uint8_t, std::uint16_t
 #include <optional>    // std::optional
 #include <string>      // std::string
@@ -413,6 +413,46 @@ constexpr auto max_day_in_month(const std::uint8_t month,
     return 29;
   }
   return DAYS[month];
+}
+
+/// @ingroup time
+/// Check whether the system clock can represent a given UTC instant, stated as
+/// a calendar date and a count of seconds into that date. The range of the
+/// clock is a property of the standard library in use, narrow enough to exclude
+/// a four digit year at either end where the clock counts in nanoseconds and
+/// wide enough to hold every one of them where it counts in something coarser,
+/// so a caller that cares which instants exist has to ask rather than assume.
+/// The bounds are the clock's own, rounded inwards, so an instant this admits
+/// survives conversion to the resolution the clock counts in. For example:
+///
+/// ```cpp
+/// #include <sourcemeta/core/time.h>
+///
+/// #include <chrono>
+/// #include <cassert>
+///
+/// assert(sourcemeta::core::clock_holds(
+///     std::chrono::year{1970} / std::chrono::January / 1,
+///     std::chrono::seconds{0}));
+/// ```
+constexpr auto clock_holds(const std::chrono::year_month_day date,
+                           const std::chrono::seconds time_of_day) -> bool {
+  // Every term is widened to seconds before any of them are added. A day count
+  // and an hour count share a representation as narrow as the narrower of the
+  // two, which is 32 bits wide on some implementations, and a far future
+  // instant overflows it at minute precision before the bounds below are
+  // tested, turning into a past instant that those bounds then admit
+  const auto since_epoch{
+      std::chrono::seconds{std::chrono::sys_days{date}.time_since_epoch()} +
+      time_of_day};
+  using TimePoint = std::chrono::system_clock::time_point;
+  // The bounds round inwards so a value cast to the finer duration of the clock
+  // stays within range
+  constexpr auto MINIMUM{std::chrono::ceil<std::chrono::seconds>(
+      TimePoint::min().time_since_epoch())};
+  constexpr auto MAXIMUM{std::chrono::floor<std::chrono::seconds>(
+      TimePoint::max().time_since_epoch())};
+  return since_epoch >= MINIMUM && since_epoch <= MAXIMUM;
 }
 
 } // namespace sourcemeta::core

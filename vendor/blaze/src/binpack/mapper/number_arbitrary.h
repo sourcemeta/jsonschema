@@ -2,8 +2,10 @@ class NumberArbitrary final : public sourcemeta::blaze::SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   NumberArbitrary()
-      : sourcemeta::blaze::SchemaTransformRule{"number_arbitrary", ""} {};
+      : sourcemeta::blaze::SchemaTransformRule{"number_arbitrary", ""} {
+  }
 
   [[nodiscard]] auto condition(
       const sourcemeta::core::JSON &schema,

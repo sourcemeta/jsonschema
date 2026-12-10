@@ -1,18 +1,15 @@
+#include <sourcemeta/core/jsonschema_error.h>
 #include <sourcemeta/core/jsonschema_vocabularies.h>
 
 #include "helpers.h"
-
-#include <sourcemeta/core/jsonschema_error.h>
 
 #include <algorithm>   // std::ranges::none_of
 #include <array>       // std::array
 #include <cassert>     // assert
 #include <cstddef>     // std::size_t
-#include <optional>    // std::optional
-#include <string>      // std::string
+#include <optional>    // std::optional, std::nullopt
 #include <string_view> // std::string_view
 #include <utility>     // std::pair, std::to_underlying
-#include <vector>      // std::vector
 
 // X-macro defining all known vocabulary mappings (enum, URI)
 // Ordered from most recent/common to oldest for faster short-circuiting
@@ -134,10 +131,8 @@ sourcemeta::core::SchemaVocabularies::SchemaVocabularies(
 // NOLINTNEXTLINE(bugprone-exception-escape)
 auto sourcemeta::core::SchemaVocabularies::contains(
     const sourcemeta::core::JSON::String &uri) const noexcept -> bool {
-  if (this->unknown_.has_value()) {
-    if (this->unknown_->contains(uri)) {
-      return true;
-    }
+  if (this->unknown_.has_value() && this->unknown_->contains(uri)) {
+    return true;
   }
 
   const auto maybe_known{uri_to_known_vocabulary(uri)};

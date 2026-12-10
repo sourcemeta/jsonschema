@@ -1,7 +1,7 @@
 class DependenciesToDependent final : public SchemaTransformRule {
 public:
-  DependenciesToDependent()
-      : SchemaTransformRule{"dependencies_to_dependent"} {};
+  DependenciesToDependent() : SchemaTransformRule{"dependencies_to_dependent"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

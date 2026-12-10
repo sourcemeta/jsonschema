@@ -90,6 +90,7 @@ public:
   auto operator=(const JWKSProvider &) -> JWKSProvider & = delete;
   JWKSProvider(JWKSProvider &&) = delete;
   auto operator=(JWKSProvider &&) -> JWKSProvider & = delete;
+  ~JWKSProvider() = default;
 
   /// Verify a token against the provider's key set, fetching or refreshing the
   /// keys as needed. Returns no value when the token is fully valid, otherwise

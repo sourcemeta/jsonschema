@@ -2,11 +2,13 @@ class FlattenNestedAnyOf final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   FlattenNestedAnyOf()
       : SchemaTransformRule{
             "flatten_nested_anyof",
             "An `anyOf` branch that only contains another `anyOf` can "
-            "be flattened into the parent `anyOf`"} {};
+            "be flattened into the parent `anyOf`"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

@@ -6,11 +6,23 @@
 #endif
 
 #include <cassert>     // assert
+#include <cstdint>     // std::uint32_t, std::int32_t
+#include <limits>      // std::numeric_limits
 #include <optional>    // std::optional
 #include <string>      // std::string
 #include <string_view> // std::string_view
 
 namespace sourcemeta::core {
+
+/// @ingroup crypto
+/// The largest input, in bytes, that AES-CBC-HMAC will hand a provider, which
+/// takes its lengths as a signed 32-bit count and so cannot be given more
+/// without narrowing. Encryption pads the plaintext up to a whole block before
+/// handing it over, so the largest plaintext it accepts is a block smaller than
+/// this. A caller working on input it does not trust may pass a tighter bound
+/// of its own, and one wider than this is held to this.
+inline constexpr std::uint32_t AES_CBC_HMAC_MAXIMUM_INPUT_BYTES{
+    static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max())};
 
 /// @ingroup crypto
 /// The output of an AES-CBC-HMAC encryption, a single owned buffer holding the
@@ -56,7 +68,8 @@ struct AESCBCHMACCiphertext {
 /// ```
 auto SOURCEMETA_CORE_CRYPTO_EXPORT aes_cbc_hmac_encrypt(
     const std::string_view key, const std::string_view iv,
-    const std::string_view associated_data, const std::string_view plaintext)
+    const std::string_view associated_data, const std::string_view plaintext,
+    const std::uint32_t maximum_input_bytes = AES_CBC_HMAC_MAXIMUM_INPUT_BYTES)
     -> std::optional<AESCBCHMACCiphertext>;
 
 /// @ingroup crypto
@@ -80,7 +93,9 @@ auto SOURCEMETA_CORE_CRYPTO_EXPORT aes_cbc_hmac_encrypt(
 auto SOURCEMETA_CORE_CRYPTO_EXPORT aes_cbc_hmac_decrypt(
     const std::string_view key, const std::string_view iv,
     const std::string_view associated_data, const std::string_view ciphertext,
-    const std::string_view tag) -> std::optional<std::string>;
+    const std::string_view tag,
+    const std::uint32_t maximum_input_bytes = AES_CBC_HMAC_MAXIMUM_INPUT_BYTES)
+    -> std::optional<std::string>;
 
 } // namespace sourcemeta::core
 

@@ -1,12 +1,11 @@
 #include <sourcemeta/blaze/documentation.h>
-
-#include "internal.h"
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/jsonschema.h>
 
-#include <algorithm>   // std::sort
+#include "internal.h"
+
+#include <algorithm>   // std::find, std::ranges::find, std::ranges::sort
 #include <cassert>     // assert
 #include <cstddef>     // std::size_t
 #include <exception>   // std::exception
@@ -120,8 +119,7 @@ auto name_of(const Pointer &pointer, const std::string &identifier)
     }
 
     const auto &name{token.to_property()};
-    if (std::find(KEYWORDS.cbegin(), KEYWORDS.cend(), name) ==
-        KEYWORDS.cend()) {
+    if (std::ranges::find(KEYWORDS, name) == KEYWORDS.cend()) {
       // The deepest such name is the one a reader knows the shape by.
       result = name;
     }
@@ -345,14 +343,13 @@ auto to_documentation(const sourcemeta::core::JSON &schema,
   }
 
   // Most used first, so a reader meets the common ones early.
-  std::sort(shapes.begin(), shapes.end(),
-            [](const auto &left, const auto &right) {
-              if (left.uses != right.uses) {
-                return left.uses > right.uses;
-              }
+  std::ranges::sort(shapes, [](const auto &left, const auto &right) {
+    if (left.uses != right.uses) {
+      return left.uses > right.uses;
+    }
 
-              return left.identifier < right.identifier;
-            });
+    return left.identifier < right.identifier;
+  });
 
   if (!shapes.empty()) {
     auto entries{sourcemeta::core::JSON::make_array()};

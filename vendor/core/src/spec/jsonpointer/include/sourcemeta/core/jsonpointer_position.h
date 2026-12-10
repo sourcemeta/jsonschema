@@ -6,7 +6,6 @@
 #endif
 
 #include <sourcemeta/core/json.h>
-
 #include <sourcemeta/core/jsonpointer_pointer.h>
 
 #include <cstddef>       // std::size_t

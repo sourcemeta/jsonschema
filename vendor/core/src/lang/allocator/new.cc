@@ -1,9 +1,10 @@
-#include <mimalloc.h>
-
 #include "entrypoint.h"
 
+#include <mimalloc.h> // mi_malloc*, mi_free*
+
 #include <cstddef> // std::size_t
-#include <new> // std::align_val_t, std::nothrow_t, std::bad_alloc, std::get_new_handler
+#include <new>     // std::align_val_t, std::nothrow_t, std::bad_alloc,
+                   // std::get_new_handler
 
 namespace {
 
@@ -129,10 +130,14 @@ auto operator new[](std::size_t size, const std::nothrow_t &) noexcept
 }
 
 SOURCEMETA_CORE_ALLOCATOR_ENTRYPOINT
-auto operator delete(void *pointer) noexcept -> void { mi_free(pointer); }
+auto operator delete(void *pointer) noexcept -> void {
+  mi_free(pointer);
+}
 
 SOURCEMETA_CORE_ALLOCATOR_ENTRYPOINT
-auto operator delete[](void *pointer) noexcept -> void { mi_free(pointer); }
+auto operator delete[](void *pointer) noexcept -> void {
+  mi_free(pointer);
+}
 
 SOURCEMETA_CORE_ALLOCATOR_ENTRYPOINT
 auto operator delete(void *pointer, std::size_t size) noexcept -> void {

@@ -4,18 +4,17 @@
 // The content encryption and key-management dispatch shared by the JWE
 // encryption and decryption paths (RFC 7516, RFC 7518)
 
-#include "jose_switch.h"
-
 #include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/jose_algorithm.h>
-
 #include <sourcemeta/core/json.h>
+
+#include "jose_switch.h"
 
 #include <cstddef>     // std::size_t
 #include <optional>    // std::optional, std::nullopt
 #include <string>      // std::string
 #include <string_view> // std::string_view
-#include <utility>     // std::move, std::unreachable
+#include <utility>     // std::move
 
 namespace sourcemeta::core {
 

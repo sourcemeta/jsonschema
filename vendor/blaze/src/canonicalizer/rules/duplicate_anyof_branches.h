@@ -1,7 +1,9 @@
 class DuplicateAnyOfBranches final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  DuplicateAnyOfBranches() : SchemaTransformRule{"duplicate_anyof_branches"} {};
+
+  DuplicateAnyOfBranches() : SchemaTransformRule{"duplicate_anyof_branches"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

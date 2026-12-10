@@ -4,7 +4,7 @@
 
 #include <algorithm> // std::min, std::ranges::sort
 #include <cassert>   // assert
-#include <cstddef>   // std::size_t
+#include <cstddef>   // std::size_t, std::ptrdiff_t
 #include <cstdint>   // std::uint32_t, std::uint64_t
 #include <limits>    // std::numeric_limits
 #include <vector>    // std::vector

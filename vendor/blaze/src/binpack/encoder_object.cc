@@ -11,8 +11,8 @@ auto BinPackEncoder::FIXED_TYPED_ARBITRARY_OBJECT(
   assert(document.size() == options.size);
 
   for (const auto &entry : document.as_object()) {
-    this->write(sourcemeta::core::JSON{entry.first}, *(options.key_encoding));
-    this->write(entry.second, *(options.encoding));
+    this->write(sourcemeta::core::JSON{entry.first}, *options.key_encoding);
+    this->write(entry.second, *options.encoding);
   }
 }
 
@@ -24,8 +24,8 @@ auto BinPackEncoder::VARINT_TYPED_ARBITRARY_OBJECT(
   this->put_varint(size);
 
   for (const auto &entry : document.as_object()) {
-    this->write(sourcemeta::core::JSON{entry.first}, *(options.key_encoding));
-    this->write(entry.second, *(options.encoding));
+    this->write(sourcemeta::core::JSON{entry.first}, *options.key_encoding);
+    this->write(entry.second, *options.encoding);
   }
 }
 

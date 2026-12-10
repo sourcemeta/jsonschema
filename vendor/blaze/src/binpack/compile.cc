@@ -1,8 +1,6 @@
-#include <sourcemeta/blaze/binpack.h>
-
 #include <sourcemeta/blaze/alterschema.h>
+#include <sourcemeta/blaze/binpack.h>
 #include <sourcemeta/blaze/canonicalizer.h>
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/jsonschema.h>

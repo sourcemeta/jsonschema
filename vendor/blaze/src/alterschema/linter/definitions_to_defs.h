@@ -2,10 +2,12 @@ class DefinitionsToDefs final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   DefinitionsToDefs()
       : SchemaTransformRule{"definitions_to_defs",
                             "`definitions` was superseded by `$defs` in "
-                            "2019-09 and later versions"} {};
+                            "2019-09 and later versions"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

@@ -1,8 +1,10 @@
 class MaxContainsWithoutContains final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   MaxContainsWithoutContains()
-      : SchemaTransformRule{"max_contains_without_contains"} {};
+      : SchemaTransformRule{"max_contains_without_contains"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

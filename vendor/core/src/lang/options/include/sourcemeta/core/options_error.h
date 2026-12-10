@@ -19,7 +19,8 @@ SOURCEMETA_CORE_ERROR_WARNINGS_PUSH
 class SOURCEMETA_CORE_OPTIONS_EXPORT OptionsError : public Error {
 public:
   /// Construct the error given a message.
-  OptionsError(const StaticString message) noexcept : Error{message} {}
+  OptionsError(const StaticString message) noexcept : Error{message} {
+  }
 };
 
 /// @ingroup options
@@ -29,7 +30,8 @@ class SOURCEMETA_CORE_OPTIONS_EXPORT OptionsUnknownOptionError
 public:
   /// Construct the error given the offending option.
   OptionsUnknownOptionError(const std::string_view option)
-      : OptionsError{"Unknown option"}, option_{option} {}
+      : OptionsError{"Unknown option"}, option_{option} {
+  }
 
   /// The offending option.
   [[nodiscard]] auto option() const noexcept -> std::string_view {
@@ -47,7 +49,8 @@ class SOURCEMETA_CORE_OPTIONS_EXPORT OptionsUnexpectedValueFlagError
 public:
   /// Construct the error given the offending option.
   OptionsUnexpectedValueFlagError(const std::string_view option)
-      : OptionsError{"This flag cannot take a value"}, option_{option} {}
+      : OptionsError{"This flag cannot take a value"}, option_{option} {
+  }
 
   /// The offending option.
   [[nodiscard]] auto option() const noexcept -> std::string_view {
@@ -65,7 +68,8 @@ class SOURCEMETA_CORE_OPTIONS_EXPORT OptionsMissingOptionValueError
 public:
   /// Construct the error given the offending option.
   OptionsMissingOptionValueError(const std::string_view option)
-      : OptionsError{"This option must take a value"}, option_{option} {}
+      : OptionsError{"This option must take a value"}, option_{option} {
+  }
 
   /// The offending option.
   [[nodiscard]] auto option() const noexcept -> std::string_view {

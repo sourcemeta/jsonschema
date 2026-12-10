@@ -1,7 +1,8 @@
 class PrefixPromotedOpenAPI31Keywords final : public SchemaTransformRule {
 public:
   PrefixPromotedOpenAPI31Keywords()
-      : SchemaTransformRule{"prefix_promoted_openapi_3_1_keywords"} {};
+      : SchemaTransformRule{"prefix_promoted_openapi_3_1_keywords"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

@@ -2,11 +2,13 @@ class OneOfToAnyOfDisjointTypes final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   OneOfToAnyOfDisjointTypes()
       : SchemaTransformRule{
             "oneof_to_anyof_disjoint_types",
             "A `oneOf` where all branches have disjoint types can be safely "
-            "converted to `anyOf`"} {};
+            "converted to `anyOf`"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

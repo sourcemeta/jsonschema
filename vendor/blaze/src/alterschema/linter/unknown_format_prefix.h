@@ -2,13 +2,15 @@ class UnknownFormatPrefix final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   UnknownFormatPrefix()
       : SchemaTransformRule{
             "unknown_format_prefix",
             "For interoperability purposes, the JSON Schema specification "
             "advises against the use of "
             "`format` values that are not explicitly defined by the "
-            "specification"} {};
+            "specification"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

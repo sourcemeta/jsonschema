@@ -1,7 +1,9 @@
 class IgnoredMetaschema final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  IgnoredMetaschema() : SchemaTransformRule{"ignored_metaschema"} {};
+
+  IgnoredMetaschema() : SchemaTransformRule{"ignored_metaschema"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

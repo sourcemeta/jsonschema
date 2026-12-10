@@ -2,11 +2,13 @@ class IgnoredMetaschema final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   IgnoredMetaschema()
       : SchemaTransformRule{
             "ignored_metaschema",
             "A `$schema` declaration without a sibling identifier (or with a "
-            "sibling `$ref` in Draft 7 and older dialects), is ignored"} {};
+            "sibling `$ref` in Draft 7 and older dialects), is ignored"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

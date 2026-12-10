@@ -6,11 +6,13 @@ private:
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   PropertyNamesDefault()
       : SchemaTransformRule{
             "property_names_default",
             "Setting the `propertyNames` keyword to the empty object "
-            "does not add any further constraint"} {};
+            "does not add any further constraint"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

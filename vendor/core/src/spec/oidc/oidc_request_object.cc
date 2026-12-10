@@ -1,7 +1,6 @@
-#include <sourcemeta/core/oidc_request_object.h>
-
 #include <sourcemeta/core/jose.h>
 #include <sourcemeta/core/json.h>
+#include <sourcemeta/core/oidc_request_object.h>
 
 #include "oidc_verify.h"
 

@@ -1,6 +1,5 @@
-#include <sourcemeta/core/oidc_claims.h>
-
 #include <sourcemeta/core/json.h>
+#include <sourcemeta/core/oidc_claims.h>
 
 #include <array>       // std::array
 #include <cstddef>     // std::size_t
@@ -181,7 +180,7 @@ auto oidc_scope_to_claims(const std::string_view scopes,
   bool has_phone{false};
 
   std::size_t position{0};
-  while (position <= scopes.size()) {
+  while (position != std::string_view::npos) {
     const auto space{scopes.find(' ', position)};
     const auto value{space == std::string_view::npos
                          ? scopes.substr(position)
@@ -198,11 +197,9 @@ auto oidc_scope_to_claims(const std::string_view scopes,
       has_phone = true;
     }
 
-    if (space == std::string_view::npos) {
-      break;
-    }
-
-    position = space + 1;
+    // The last token of the list runs to its end, which the search answers for
+    // with the position no token starts at, so that is what ends the scan
+    position = space == std::string_view::npos ? space : space + 1;
   }
 
   // OpenID Connect Core 1.0 Section 5.4: each claim-requesting scope yields

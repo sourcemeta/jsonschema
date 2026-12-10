@@ -2,8 +2,10 @@ class IntegerUnbound final : public sourcemeta::blaze::SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   IntegerUnbound()
-      : sourcemeta::blaze::SchemaTransformRule{"integer_unbound", ""} {};
+      : sourcemeta::blaze::SchemaTransformRule{"integer_unbound", ""} {
+  }
 
   [[nodiscard]] auto condition(
       const sourcemeta::core::JSON &schema,

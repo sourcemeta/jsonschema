@@ -117,11 +117,10 @@ auto http_challenge_valid(const HTTPChallenge &challenge) -> bool {
 
   // RFC 9110 §11.3: challenge = auth-scheme [ 1*SP ( token68 / #auth-param ) ],
   // so the two alternatives are exclusive
-  if (challenge.token68.has_value()) {
-    if (!challenge.parameters.empty() ||
-        !http_is_b64token(challenge.token68.value())) {
-      return false;
-    }
+  if (challenge.token68.has_value() &&
+      (!challenge.parameters.empty() ||
+       !http_is_b64token(challenge.token68.value()))) {
+    return false;
   }
 
   // RFC 6750 §3: "All challenges defined by this specification MUST use the

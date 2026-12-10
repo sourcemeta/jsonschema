@@ -6,7 +6,7 @@
 
 #include <cstddef>     // std::size_t
 #include <cstdint>     // std::uint16_t
-#include <cstring>     // std::strlen
+#include <cstring>     // std::strlen, std::memcpy
 #include <optional>    // std::optional
 #include <string>      // std::string
 #include <string_view> // std::string_view
@@ -16,7 +16,7 @@
 
 #include <array>   // std::array
 #include <cstdlib> // std::getenv
-#include <cstring> // std::memcpy
+#include <cstring> // std::memcpy, std::strlen
 #include <vector>  // std::vector
 
 // When cURL is not linked at build time, we load it at runtime via dlopen
@@ -103,7 +103,9 @@ struct CurlApi {
 class CurlHandle {
 public:
   explicit CurlHandle(const CurlApi &api)
-      : api_{api}, handle_{api.easy_init()} {}
+      : api_{api}, handle_{api.easy_init()} {
+  }
+
   ~CurlHandle() {
     if (this->handle_) {
       this->api_.easy_cleanup(this->handle_);
@@ -115,8 +117,13 @@ public:
   CurlHandle(CurlHandle &&) = delete;
   auto operator=(CurlHandle &&) -> CurlHandle & = delete;
 
-  [[nodiscard]] auto get() const -> CURL * { return this->handle_; }
-  explicit operator bool() const { return this->handle_ != nullptr; }
+  [[nodiscard]] auto get() const -> CURL * {
+    return this->handle_;
+  }
+
+  explicit operator bool() const {
+    return this->handle_ != nullptr;
+  }
 
 private:
   const CurlApi &api_;
@@ -125,7 +132,9 @@ private:
 
 class CurlHeaderList {
 public:
-  explicit CurlHeaderList(const CurlApi &api) : api_{api} {}
+  explicit CurlHeaderList(const CurlApi &api) : api_{api} {
+  }
+
   ~CurlHeaderList() {
     if (this->list_) {
       // libcurl duplicates every appended line and does not clear its copy
@@ -153,7 +162,9 @@ public:
     }
   }
 
-  [[nodiscard]] auto get() const -> curl_slist * { return this->list_; }
+  [[nodiscard]] auto get() const -> curl_slist * {
+    return this->list_;
+  }
 
 private:
   const CurlApi &api_;

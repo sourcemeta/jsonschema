@@ -24,7 +24,8 @@ namespace sourcemeta::blaze {
 class SOURCEMETA_BLAZE_BINPACK_EXPORT BinPackEncodingError
     : public std::exception {
 public:
-  BinPackEncodingError(std::string name) : name_{std::move(name)} {}
+  BinPackEncodingError(std::string name) : name_{std::move(name)} {
+  }
 
   [[nodiscard]] auto what() const noexcept -> const char * override {
     return "The encoding is not recognized";

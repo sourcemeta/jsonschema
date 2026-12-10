@@ -2,8 +2,10 @@ class EnumSingleton final : public sourcemeta::blaze::SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   EnumSingleton()
-      : sourcemeta::blaze::SchemaTransformRule{"enum_singleton", ""} {};
+      : sourcemeta::blaze::SchemaTransformRule{"enum_singleton", ""} {
+  }
 
   [[nodiscard]] auto condition(
       const sourcemeta::core::JSON &schema,

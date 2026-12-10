@@ -2,11 +2,13 @@ class IncoherentMinMaxContains final : public SchemaTransformRule {
 public:
   using mutates = std::false_type;
   using reframe_after_transform = std::false_type;
+
   IncoherentMinMaxContains()
       : SchemaTransformRule{
             "incoherent_min_max_contains",
             "`minContains` greater than `maxContains` makes the schema "
-            "unsatisfiable"} {};
+            "unsatisfiable"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

@@ -1,8 +1,10 @@
 class ExclusiveMinimumIntegerToMinimum final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   ExclusiveMinimumIntegerToMinimum()
-      : SchemaTransformRule{"exclusive_minimum_integer_to_minimum"} {};
+      : SchemaTransformRule{"exclusive_minimum_integer_to_minimum"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

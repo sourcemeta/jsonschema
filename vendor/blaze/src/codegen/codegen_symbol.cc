@@ -1,6 +1,5 @@
 #include <sourcemeta/blaze/codegen.h>
 #include <sourcemeta/core/jsonschema.h>
-
 #include <sourcemeta/core/uri.h>
 
 #include <algorithm>  // std::ranges::reverse

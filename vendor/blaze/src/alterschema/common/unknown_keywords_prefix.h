@@ -2,12 +2,14 @@ class UnknownKeywordsPrefix final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   UnknownKeywordsPrefix()
       : SchemaTransformRule{
             "unknown_keywords_prefix",
             "Future versions of JSON Schema will refuse to evaluate unknown "
             "keywords or custom keywords from optional vocabularies that don't "
-            "have an x- prefix"} {};
+            "have an x- prefix"} {
+  }
 
   [[nodiscard]] auto
   condition(const JSON &schema, const JSON &,

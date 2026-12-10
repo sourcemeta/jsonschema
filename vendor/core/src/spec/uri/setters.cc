@@ -6,7 +6,7 @@
 
 #include <cassert>     // assert
 #include <cstddef>     // std::size_t
-#include <optional>    // std::optional
+#include <optional>    // std::optional, std::nullopt
 #include <string>      // std::string
 #include <string_view> // std::string_view
 #include <utility>     // std::move
@@ -22,7 +22,7 @@ auto apply_leading_slash_transform(std::optional<std::string> parsed_path,
   const auto &path_value = parsed_path.value();
   assert(!path_value.empty());
 
-  if (needs_leading_slash && !path_value.starts_with("/")) {
+  if (needs_leading_slash && !path_value.starts_with('/')) {
     return "/" + path_value;
   }
 
@@ -99,7 +99,7 @@ auto URI::path(const std::string &path) -> URI & {
     return *this;
   }
 
-  if (path.starts_with(".") && this->is_absolute()) {
+  if (path.starts_with('.') && this->is_absolute()) {
     throw URIError{"You cannot set a relative path to an absolute URI"};
   }
 
@@ -118,7 +118,7 @@ auto URI::path(std::string &&path) -> URI & {
     return *this;
   }
 
-  if (path.starts_with(".") && this->is_absolute()) {
+  if (path.starts_with('.') && this->is_absolute()) {
     throw URIError{"You cannot set a relative path to an absolute URI"};
   }
 

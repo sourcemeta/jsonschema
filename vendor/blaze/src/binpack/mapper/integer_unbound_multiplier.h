@@ -3,9 +3,11 @@ class IntegerUnboundMultiplier final
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   IntegerUnboundMultiplier()
       : sourcemeta::blaze::SchemaTransformRule{"integer_unbound_multiplier",
-                                               ""} {};
+                                               ""} {
+  }
 
   [[nodiscard]] auto condition(
       const sourcemeta::core::JSON &schema,

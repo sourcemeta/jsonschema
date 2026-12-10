@@ -1,16 +1,14 @@
-#include <sourcemeta/core/jose_decrypt.h>
-
-#include "jose_switch.h"
-
 #include <sourcemeta/core/crypto.h>
+#include <sourcemeta/core/jose_decrypt.h>
 #include <sourcemeta/core/jose_jwk.h>
 #include <sourcemeta/core/json.h>
 
 #include "jose_jwe_internal.h"
+#include "jose_switch.h"
 
 #include <optional>    // std::optional, std::nullopt
 #include <string>      // std::string
-#include <string_view> // std::string_view
+#include <string_view> // std::string_view, std::string_view_literals
 #include <utility>     // std::move
 
 namespace {
@@ -93,8 +91,7 @@ auto ecdh_content_key(const sourcemeta::core::JWE &jwe,
 namespace sourcemeta::core {
 
 auto jwe_decrypt(const JWE &jwe, const JWKPrivate &key,
-                 const RandomGenerator &generator)
-    -> std::optional<std::string> {
+                 const RandomSource &source) -> std::optional<std::string> {
   const auto algorithm{jwe.algorithm()};
   const auto encryption{jwe.encryption()};
   if (!algorithm.has_value() || !encryption.has_value()) {
@@ -172,7 +169,7 @@ auto jwe_decrypt(const JWE &jwe, const JWKPrivate &key,
       content_key.value().size() == content_key_bytes) {
     effective_key = std::move(content_key).value();
   } else {
-    effective_key = random_bytes(content_key_bytes, generator);
+    effective_key = random_bytes(content_key_bytes, source);
   }
 
   return jwe_content_decrypt(

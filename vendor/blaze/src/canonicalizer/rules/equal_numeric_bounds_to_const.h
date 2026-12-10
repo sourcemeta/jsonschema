@@ -1,8 +1,10 @@
 class EqualNumericBoundsToConst final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   EqualNumericBoundsToConst()
-      : SchemaTransformRule{"equal_numeric_bounds_to_const"} {};
+      : SchemaTransformRule{"equal_numeric_bounds_to_const"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

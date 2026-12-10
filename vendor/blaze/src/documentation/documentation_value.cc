@@ -1,20 +1,20 @@
-#include "internal.h"
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/jsonschema.h>
 #include <sourcemeta/core/regex.h>
 
-#include <algorithm>   // std::sort, std::any_of, std::find, std::max
+#include "internal.h"
+
+#include <algorithm>   // std::any_of, std::count_if, std::ranges::find
 #include <cassert>     // assert
 #include <cstddef>     // std::size_t
-#include <cstdint>     // std::int64_t, std::uint8_t, std::uint32_t
+#include <cstdint>     // std::uint8_t
 #include <map>         // std::map
 #include <optional>    // std::optional
 #include <set>         // std::set
 #include <string>      // std::string
 #include <string_view> // std::string_view
-#include <utility>     // std::move, std::pair
+#include <utility>     // std::move
 #include <vector>      // std::vector
 
 // Turning one subschema into one value of the table format. Every rule it
@@ -99,10 +99,9 @@ auto is_type_name(const JSON::String &name) -> bool {
 // Whether a subschema uses any of the given keywords.
 auto defines_any(const JSON &subschema,
                  const std::vector<std::string> &keywords) -> bool {
-  return std::any_of(keywords.cbegin(), keywords.cend(),
-                     [&subschema](const auto &keyword) {
-                       return defines(subschema, keyword);
-                     });
+  return std::ranges::any_of(keywords, [&subschema](const auto &keyword) {
+    return defines(subschema, keyword);
+  });
 }
 
 auto inferred_kinds(const JSON &subschema, const Rank rank)
@@ -158,8 +157,8 @@ auto inferred_kinds(const JSON &subschema, const Rank rank)
       "int32", "int64", "float", "double", "integer", "number"};
   const auto labelled_number{
       defines(subschema, "format") && subschema.at("format").is_string() &&
-      std::find(NUMBER_FORMATS.cbegin(), NUMBER_FORMATS.cend(),
-                subschema.at("format").to_string()) != NUMBER_FORMATS.cend()};
+      std::ranges::find(NUMBER_FORMATS, subschema.at("format").to_string()) !=
+          NUMBER_FORMATS.cend()};
   const auto labelled_text{defines(subschema, "format") &&
                            subschema.at("format").is_string() &&
                            !labelled_number};
@@ -310,8 +309,7 @@ auto branches(DocumentationContext &context, JSON &value, const JSON &subschema,
           return !only_null(option) && accepts_null(option);
         })};
     if (nulls == 1 && others == 0) {
-      options.erase(std::remove_if(options.begin(), options.end(), only_null),
-                    options.end());
+      std::erase_if(options, only_null);
       value.assign("nullable", JSON{true});
     }
   }
@@ -548,7 +546,7 @@ auto describe_subschema(DocumentationContext &context, const JSON &subschema,
 
   auto nullable{false};
   if (kinds.size() > 1 && !can_narrow) {
-    const auto null{std::find(kinds.begin(), kinds.end(), "null")};
+    const auto null{std::ranges::find(kinds, "null")};
     if (null != kinds.end()) {
       kinds.erase(null);
       nullable = true;
@@ -672,8 +670,8 @@ auto describe_subschema(DocumentationContext &context, const JSON &subschema,
     value = make_value("choice");
     value.assign("options", std::move(options));
     // A whole number is a number too, so those two forms overlap.
-    if (std::find(kinds.cbegin(), kinds.cend(), "number") != kinds.cend() &&
-        std::find(kinds.cbegin(), kinds.cend(), "integer") != kinds.cend()) {
+    if (std::ranges::find(kinds, "number") != kinds.cend() &&
+        std::ranges::find(kinds, "integer") != kinds.cend()) {
       value.assign("overlap", JSON{true});
     }
   }

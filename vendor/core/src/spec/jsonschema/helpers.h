@@ -2,22 +2,21 @@
 #define SOURCEMETA_CORE_JSONSCHEMA_HELPERS_H
 
 #include <sourcemeta/core/jsonschema.h>
-
 #include <sourcemeta/core/text.h>
 #include <sourcemeta/core/uri.h>
 
 #include <algorithm>     // std::equal
-#include <array>         // std::array
+#include <array>         // std::array, std::to_array
 #include <cassert>       // assert
 #include <deque>         // std::deque
-#include <exception>     // std::exception_ptr, std::current_exception
+#include <exception>     // std::exception, std::exception_ptr,
+                         // std::current_exception
 #include <functional>    // std::equal_to, std::hash
-#include <optional>      // std::optional
-#include <string_view>   // std::string_view
+#include <optional>      // std::optional, std::nullopt
+#include <string_view>   // std::string_view, std::string_view_literals
 #include <unordered_map> // std::unordered_map
 #include <unordered_set> // std::unordered_set
-#include <utility>       // std::pair, std::move, std::forward,
-                         // std::unreachable
+#include <utility>       // std::pair, std::move, std::forward, std::unreachable
 #include <vector>        // std::vector
 
 namespace sourcemeta::core {
@@ -175,6 +174,26 @@ inline auto falls_within(const WeakPointer &pointer, const WeakPointer &path)
 
   return std::equal(path.cbegin(), path.cend(), pointer.cbegin(),
                     names_the_same_place);
+}
+
+// Whether a reference is the one a document makes by declaring the dialect it
+// is written against, which framing records at the keyword that declares it
+// rather than anywhere else
+inline auto declares_a_dialect(const WeakPointer &pointer) -> bool {
+  assert(!pointer.empty());
+  assert(pointer.back().is_property());
+  return pointer.back().to_property() == "$schema";
+}
+
+// Naming an official dialect to declare one asks nothing of whoever reads the
+// document, as every reader of those specifications is expected to know them
+// already, while naming one by reference asks for the document itself. Any
+// other dialect counts like every other destination, as a reader that does not
+// have it cannot tell what the document means without fetching it first
+inline auto
+is_skippable_metaschema_reference(const WeakPointer &pointer,
+                                  const JSON::StringView destination) -> bool {
+  return declares_a_dialect(pointer) && schema_is_official(destination);
 }
 
 // Asking whether a URI is already known happens from whatever view the caller
@@ -487,16 +506,22 @@ inline auto embedded_metaschema_link_valid(
 // the way out is what holds an operation's handlers to failures of the
 // library's own making, and the boundary that unwraps this rethrows the very
 // exception that was thrown, dynamic type and all. This carries no error of
-// its own, so it deliberately derives from nothing: a handler that means to
-// catch what the caller threw unwraps this rather than naming a base of it
-struct ForeignError {
+// its own, and a handler that means to catch what the caller threw unwraps
+// this rather than reading anything out of it
+struct ForeignError : public std::exception {
+  explicit ForeignError(const std::exception_ptr &value) : error{value} {
+  }
+
   std::exception_ptr error;
 };
 
+// ClangTidy 23 reports the pack this forwards as never forwarded, as it does
+// not see through a generic lambda that spells out its template parameters
 // The result borrows the function, so it must not outlive it
 template <typename Function>
 inline auto guard_foreign(const Function &function) {
   return [&function]<typename... Arguments>(
+             // NOLINTNEXTLINE(cppcoreguidelines-missing-std-forward)
              Arguments &&...arguments) -> decltype(auto) {
     try {
       return function(std::forward<Arguments>(arguments)...);

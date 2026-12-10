@@ -35,7 +35,8 @@ public:
   DocumentationError(const char *message, sourcemeta::core::Pointer location,
                      std::string subject = "")
       : message_{message}, location_{std::move(location)},
-        subject_{std::move(subject)} {}
+        subject_{std::move(subject)} {
+  }
 
   [[nodiscard]] auto what() const noexcept -> const char * override {
     return this->message_;

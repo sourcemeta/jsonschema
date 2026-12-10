@@ -6,15 +6,12 @@
 #endif
 
 #include <sourcemeta/core/text.h>
-
-// NOLINTBEGIN(misc-include-cleaner)
 #include <sourcemeta/core/uri_error.h>
-// NOLINTEND(misc-include-cleaner)
 
 #include <array>       // std::array
 #include <concepts>    // std::convertible_to, std::same_as
 #include <cstddef>     // std::size_t, std::ptrdiff_t
-#include <cstdint>     // std::uint8_t, std::uint32_t
+#include <cstdint>     // std::uint8_t, std::uint32_t, std::int8_t
 #include <filesystem>  // std::filesystem
 #include <istream>     // std::istream
 #include <iterator>    // std::forward_iterator_tag
@@ -23,7 +20,7 @@
 #include <span>        // std::span
 #include <string>      // std::string
 #include <string_view> // std::string_view
-#include <type_traits> // std::is_same_v, std::remove_cvref_t
+#include <type_traits> // std::is_same_v, std::remove_cvref_t, std::decay_t
 #include <utility>     // std::pair, std::forward
 #include <vector>      // std::vector
 
@@ -57,6 +54,9 @@ public:
 
   /// Move assignment operator
   auto operator=(URI &&) noexcept -> URI & = default;
+
+  /// Destructor
+  ~URI() = default;
 
   /// This constructor creates a URI from a string. For example:
   ///

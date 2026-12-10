@@ -1,8 +1,10 @@
 class MaxContainsCoveredByMaxItems final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::false_type;
+
   MaxContainsCoveredByMaxItems()
-      : SchemaTransformRule{"max_contains_covered_by_max_items"} {};
+      : SchemaTransformRule{"max_contains_covered_by_max_items"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

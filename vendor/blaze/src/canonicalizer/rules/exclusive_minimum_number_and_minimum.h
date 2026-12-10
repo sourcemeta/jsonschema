@@ -1,8 +1,10 @@
 class ExclusiveMinimumNumberAndMinimum final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   ExclusiveMinimumNumberAndMinimum()
-      : SchemaTransformRule{"exclusive_minimum_number_and_minimum"} {};
+      : SchemaTransformRule{"exclusive_minimum_number_and_minimum"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

@@ -1,7 +1,9 @@
 class TypeInheritInPlace final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  TypeInheritInPlace() : SchemaTransformRule{"type_inherit_in_place"} {};
+
+  TypeInheritInPlace() : SchemaTransformRule{"type_inherit_in_place"} {
+  }
 
   [[nodiscard]] auto condition(
       const sourcemeta::core::JSON &schema, const sourcemeta::core::JSON &root,
@@ -18,10 +20,7 @@ public:
          SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_6,
          SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_4,
          SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
-         SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER,
-         SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_2,
-         SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_1,
-         SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_0}));
+         SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER}));
     ONLY_CONTINUE_IF(!schema.defines("type"));
     ONLY_CONTINUE_IF(!schema.defines("enum"));
     ONLY_CONTINUE_IF(
@@ -153,7 +152,7 @@ public:
 
 private:
   static auto infer_type_from_enum(const sourcemeta::core::JSON &enum_array)
-      -> sourcemeta::core::JSON::String {
+      -> std::string_view {
     using Type = sourcemeta::core::JSON::Type;
     bool all_null{true};
     bool all_boolean{true};

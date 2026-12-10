@@ -5,7 +5,9 @@ private:
 
 public:
   using reframe_after_transform = std::true_type;
-  UnknownLocalRef() : SchemaTransformRule{"unknown_local_ref"} {};
+
+  UnknownLocalRef() : SchemaTransformRule{"unknown_local_ref"} {
+  }
 
   [[nodiscard]] auto condition(const sourcemeta::core::JSON &schema,
                                const sourcemeta::core::JSON &,

@@ -21,7 +21,8 @@ class SOURCEMETA_CORE_IO_EXPORT FileViewError : public Error {
 public:
   /// Construct the error given a message and the offending path.
   FileViewError(const StaticString message, std::filesystem::path path)
-      : Error{message}, path_{std::move(path)} {}
+      : Error{message}, path_{std::move(path)} {
+  }
 
   /// The offending path.
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
@@ -38,7 +39,8 @@ class SOURCEMETA_CORE_IO_EXPORT IOFileNotFoundError : public Error {
 public:
   /// Construct the error given the offending path.
   IOFileNotFoundError(std::filesystem::path path)
-      : Error{"File not found"}, path_{std::move(path)} {}
+      : Error{"File not found"}, path_{std::move(path)} {
+  }
 
   /// The offending path.
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
@@ -55,7 +57,8 @@ class SOURCEMETA_CORE_IO_EXPORT IOFilePermissionError : public Error {
 public:
   /// Construct the error given the offending path.
   IOFilePermissionError(std::filesystem::path path)
-      : Error{"Permission denied"}, path_{std::move(path)} {}
+      : Error{"Permission denied"}, path_{std::move(path)} {
+  }
 
   /// The offending path.
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
@@ -72,7 +75,8 @@ class SOURCEMETA_CORE_IO_EXPORT IOIsADirectoryError : public Error {
 public:
   /// Construct the error given the offending path.
   IOIsADirectoryError(std::filesystem::path path)
-      : Error{"Expected a file but got a directory"}, path_{std::move(path)} {}
+      : Error{"Expected a file but got a directory"}, path_{std::move(path)} {
+  }
 
   /// The offending path.
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
@@ -89,7 +93,8 @@ class SOURCEMETA_CORE_IO_EXPORT IONotADirectoryError : public Error {
 public:
   /// Construct the error given the offending path.
   IONotADirectoryError(std::filesystem::path path)
-      : Error{"Expected a directory but got a file"}, path_{std::move(path)} {}
+      : Error{"Expected a directory but got a file"}, path_{std::move(path)} {
+  }
 
   /// The offending path.
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
@@ -106,7 +111,8 @@ class SOURCEMETA_CORE_IO_EXPORT IOFileAlreadyExistsError : public Error {
 public:
   /// Construct the error given the offending path.
   IOFileAlreadyExistsError(std::filesystem::path path)
-      : Error{"File already exists"}, path_{std::move(path)} {}
+      : Error{"File already exists"}, path_{std::move(path)} {
+  }
 
   /// The offending path.
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
@@ -125,14 +131,16 @@ public:
   /// platform reported.
   IOFilesystemError(const StaticString message, std::filesystem::path path,
                     const std::error_code code)
-      : Error{message}, path_{std::move(path)}, code_{code} {}
+      : Error{message}, path_{std::move(path)}, code_{code} {
+  }
 
   /// Construct the error given a message, the two paths the operation names,
   /// and the code the platform reported.
   IOFilesystemError(const StaticString message, std::filesystem::path path,
                     std::filesystem::path other, const std::error_code code)
       : Error{message}, path_{std::move(path)}, other_{std::move(other)},
-        code_{code} {}
+        code_{code} {
+  }
 
   /// The offending path.
   [[nodiscard]] auto path() const noexcept -> const std::filesystem::path & {
@@ -161,14 +169,16 @@ private:
 class SOURCEMETA_CORE_IO_EXPORT IOReadOutOfBoundsError : public Error {
 public:
   IOReadOutOfBoundsError() noexcept
-      : Error{"Read past the end of the underlying data"} {}
+      : Error{"Read past the end of the underlying data"} {
+  }
 };
 
 /// @ingroup io
 /// A write to the underlying stream failed.
 class SOURCEMETA_CORE_IO_EXPORT IOStreamWriteError : public Error {
 public:
-  IOStreamWriteError() noexcept : Error{"Failed to write to stream"} {}
+  IOStreamWriteError() noexcept : Error{"Failed to write to stream"} {
+  }
 };
 
 SOURCEMETA_CORE_ERROR_WARNINGS_POP

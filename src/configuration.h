@@ -40,7 +40,7 @@ inline auto configuration_override(const sourcemeta::core::Options &options)
 inline auto find_configuration(const sourcemeta::core::Options &options,
                                const std::filesystem::path &path)
     -> std::optional<std::filesystem::path> {
-  const auto given{configuration_override(options)};
+  auto given{configuration_override(options)};
   if (given.has_value()) {
     if (!std::filesystem::is_regular_file(given.value())) {
       throw ConfigurationFileNotFoundError{given.value()};

@@ -1,0 +1,222 @@
+# ClangTidy reads this file as YAML, so the check list is a sequence with
+# one entry per line rather than one long string
+Checks:
+  - "-*"
+  - "bugprone-*"
+  - "cert-*"
+  - "concurrency-*"
+  - "cppcoreguidelines-*"
+  - "google-*"
+  - "misc-*"
+  - "modernize-*"
+  - "performance-*"
+  - "portability-*"
+  - "readability-*"
+  - "llvm-namespace-comment"
+  # A by-value parameter is spelled const in the declaration too, so that a
+  # declaration reads exactly like the definition below it
+  - "-readability-avoid-const-params-in-decls"
+  # This rule and the one further down that prefers an unnamed namespace over
+  # static ask for opposite things, so at most one of the two can ever be on
+  - "-llvm-prefer-static-over-anonymous-namespace"
+  # Wants every index to go through the checked accessor, which costs a bounds
+  # test on each one where the surrounding code has already established the
+  # index is in range
+  - "-cppcoreguidelines-pro-bounds-avoid-unchecked-container-access"
+  # These three want every pointer walk to go through a checked view type that
+  # this project does not have, and introducing one would cost a check on each
+  # access
+  - "-cppcoreguidelines-pro-bounds-pointer-arithmetic"
+  - "-cppcoreguidelines-pro-bounds-constant-array-index"
+  - "-cppcoreguidelines-pro-bounds-array-to-pointer-decay"
+  # The same rule under two names, and a name that is not listed is a rule
+  # that is on. Implementing a specification means writing the constants it
+  # states, and giving each one a name buys nothing
+  - "-readability-magic-numbers"
+  - "-cppcoreguidelines-avoid-magic-numbers"
+  # Generated code and compile-time lists are macro-driven here by design
+  - "-cppcoreguidelines-macro-usage"
+  # Walking a document tree is recursive by nature
+  - "-misc-no-recursion"
+  # Reading a typed value out of a byte buffer is ordinary work here
+  - "-cppcoreguidelines-pro-type-reinterpret-cast"
+  # A tagged union reads the member its tag names, which is the design rather
+  # than a mistake
+  - "-cppcoreguidelines-pro-type-union-access"
+  # What it flags are calls into platform interfaces that are variadic by
+  # definition, so there is nothing to change, and any further platform call
+  # would need an exemption of its own
+  - "-cppcoreguidelines-pro-type-vararg"
+  # Wants an ownership annotation layer that this project does not have
+  - "-cppcoreguidelines-owning-memory"
+  # The same rule under two names. A public type is an aggregate on purpose,
+  # so that callers can name its fields when they build one
+  - "-misc-non-private-member-variables-in-classes"
+  - "-cppcoreguidelines-non-private-member-variables-in-classes"
+  # Wants include guards named after the path within LLVM's own tree
+  - "-llvm-header-guard"
+  # Asks for an algorithm call where a plain loop reads better and leaves the
+  # early exit visible
+  - "-readability-use-anyofallof"
+  # The long spelling of a conditional directive is used throughout, and it
+  # states what is being tested rather than only that something is defined
+  - "-readability-use-concise-preprocessor-directives"
+  # Bit manipulation on values this project has already
+  # checked, where the operand type is incidental
+  - "-bugprone-signed-bitwise"
+  # Fires on any two neighbouring parameters that share a type, which here is
+  # most of them
+  - "-bugprone-easily-swappable-parameters"
+  # Wants a name recorded against every note left in the source
+  - "-google-readability-todo"
+  # Written for a different test framework, so its premise does not hold, and
+  # the names read better with the separators
+  - "-google-readability-avoid-underscore-in-googletest-name"
+  # Disagrees with the include convention that the formatter enforces
+  - "-misc-include-cleaner"
+  # Mistakes a sample number in a test for an approximation of a
+  # mathematical constant, and replacing it would change the input
+  - "-modernize-use-std-numbers"
+  # Reports a throw that a size test above the call has already ruled out,
+  # and treats an entry point as a function that must not throw, where
+  # stopping on an unexpected throw is the wanted behaviour
+  - "-bugprone-exception-escape"
+  # The accessor in use throws on an empty value rather than reading past
+  # it, and what it flags is guaranteed set either by an assertion just
+  # above the access or by an invariant established earlier in the walk,
+  # neither of which the analysis follows
+  - "-bugprone-unchecked-optional-access"
+  # The same rule under two names, and a definition does sit in an unnamed
+  # namespace in a header on purpose in a few places
+  - "-cert-dcl59-cpp"
+  - "-google-build-namespaces"
+  # Matches on the name alone, so a function of this project's own that
+  # shares a name with a legacy platform one is flagged for good
+  - "-concurrency-mt-unsafe"
+  # A C array is what deduces a literal's length at compile time, and what
+  # an entry point taking a command line is handed
+  - "-cppcoreguidelines-avoid-c-arrays"
+  # A fixed description that is built once and never reassigned holds its
+  # fields const on purpose, and losing assignment is the whole objection
+  - "-cppcoreguidelines-avoid-const-or-ref-data-members"
+  # The variable it flags is filled by the call on the line below it, so
+  # giving it a value first costs a store that is then thrown away
+  - "-cppcoreguidelines-init-variables"
+  # Handing out memory, and reporting on what has been handed out, works
+  # in raw blocks by nature, and that is the layer a container sits on
+  - "-cppcoreguidelines-no-malloc"
+  # It flags three deliberate patterns here: a tagged union sets only the
+  # member its tag names, a stack buffer is filled by the call on the line
+  # below it, and an aggregate is brace-initialised at every use. Honouring
+  # it would cost a store in each case
+  - "-cppcoreguidelines-pro-type-member-init"
+  # Looks for a move of the parameter itself, so a function that instead
+  # moves the parameter's members one by one is reported even though nothing
+  # is left behind. The rest of what it flags binds a caller's temporary on
+  # purpose, either so that a wipe lands on the only buffer the value ever
+  # occupied, or so that a call reads the same whether it is handed a name or
+  # a temporary, where the work it does builds fresh storage anyway
+  - "-cppcoreguidelines-rvalue-reference-param-not-moved"
+  # A test opens the namespace so that the expectations below read as prose
+  # instead of repeating a long prefix on every line
+  - "-google-build-using-namespace"
+  # Three names for one rule. A converting constructor is deliberate where a
+  # type is meant to read as the thing it wraps
+  - "-google-explicit-constructor"
+  - "-cppcoreguidelines-explicit-constructor"
+  - "-misc-explicit-constructor"
+  # The widths it objects to are the ones the platform interfaces state,
+  # so restating them as fixed-width types would describe them wrongly
+  - "-google-runtime-int"
+  # Every header it flags is the private implementation of one translation
+  # unit and is included by that unit alone, so the unnamed namespace it
+  # objects to has exactly one copy, which is the point of writing it
+  - "-misc-anonymous-namespace-in-header"
+  # Asks for const on a local that is then returned, where const is
+  # precisely what stops that return from moving, which another rule in
+  # force here reports
+  - "-misc-const-correctness"
+  # What it flags is a comparison written that way on purpose, to hold an
+  # operator to agreeing with itself
+  - "-misc-redundant-expression"
+  # Paired with the rule above that prefers static over an unnamed namespace,
+  # which asks for the opposite
+  - "-misc-use-anonymous-namespace"
+  # Part of what it flags is in a generated translation unit, and for the
+  # rest it asks for the spelling that the two rules here already
+  # disagreeing about internal linkage cannot settle
+  - "-misc-use-internal-linkage"
+  # A nested conditional is how a short table of cases is written here,
+  # where unpacking it into statements is longer without being clearer
+  - "-readability-avoid-nested-conditional-operator"
+  # What it flags is public API, so taking it up would change how every
+  # caller outside this project spells the call
+  - "-readability-convert-member-functions-to-static"
+  # Same shape as the rule above: it strips an empty brace initializer that a
+  # field needs in order to have a default
+  - "-readability-redundant-member-init"
+  # Its automatic fix spells a template parameter the way the compiler names
+  # it internally, which does not compile
+  - "-readability-static-accessed-through-instance"
+  # An empty brace initializer is written on purpose here, and on a field it
+  # is what gives that field its default, so taking it off turns every
+  # designated initializer leaving the field out into a warning
+  - "-readability-redundant-string-init"
+  # Leaving a parameter unnamed is how a signature says it ignores that
+  # argument, and naming it to satisfy this rule trips the one that
+  # reports a parameter nothing reads
+  - "-readability-named-parameter"
+  # Its rewrite turns a test for membership of a character range inside
+  # out, which reads worse than the negation it replaces
+  - "-readability-simplify-boolean-expr"
+  # Matches on parameter names alone, and handing a pair of operands over
+  # in the other order is how a comparison is inverted here
+  - "-readability-suspicious-call-argument"
+  # Wants a trailing comma on every multi-line braced initializer, which is
+  # almost every initializer in the tree, and its automatic fix puts the comma
+  # after a preprocessor directive when the last element comes out of a macro,
+  # which does not compile
+  - "-readability-trailing-comma"
+  # The confusion it guards against is between a lowercase letter l and
+  # the digit one, and no suffix written here carries that letter
+  - "-readability-uppercase-literal-suffix"
+WarningsAsErrors: "*"
+FormatStyle: "none"
+UseColor: true
+CheckOptions:
+  bugprone-empty-catch.IgnoreCatchWithKeywords: "@TODO;@FIXME;expected"
+  portability-restrict-system-includes.Includes: "*,-expected"
+  readability-function-cognitive-complexity.IgnoreMacros: "true"
+  readability-function-cognitive-complexity.Threshold: "100"
+  modernize-use-trailing-return-type.TransformLambdas: "none"
+  readability-identifier-length.IgnoredVariableNames: "^([a-h]|[x-z]|r|s|iv|IV)$"
+  readability-identifier-length.IgnoredParameterNames: "^(iv|n|x|y)$"
+  readability-identifier-naming.NamespaceCase: "lower_case"
+  readability-identifier-naming.ClassCase: "CamelCase"
+  readability-identifier-naming.ClassIgnoredRegexp: "^const_iterator$"
+  readability-identifier-naming.StructCase: "CamelCase"
+  readability-identifier-naming.UnionCase: "CamelCase"
+  readability-identifier-naming.EnumCase: "CamelCase"
+  readability-identifier-naming.EnumConstantCase: "CamelCase"
+  readability-identifier-naming.EnumConstantIgnoredRegexp: "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+  readability-identifier-naming.TypeAliasCase: "CamelCase"
+  readability-identifier-naming.TypeAliasIgnoredRegexp: "^[a-z][a-z0-9_]*$"
+  readability-identifier-naming.TypedefCase: "CamelCase"
+  readability-identifier-naming.TypeTemplateParameterCase: "CamelCase"
+  readability-identifier-naming.ValueTemplateParameterCase: "CamelCase"
+  readability-identifier-naming.FunctionCase: "lower_case"
+  readability-identifier-naming.VariableCase: "lower_case"
+  readability-identifier-naming.ParameterCase: "lower_case"
+  readability-identifier-naming.PublicMemberCase: "lower_case"
+  readability-identifier-naming.PrivateMemberCase: "lower_case"
+  readability-identifier-naming.PrivateMemberSuffix: "_"
+  readability-identifier-naming.ProtectedMemberCase: "lower_case"
+  readability-identifier-naming.ProtectedMemberSuffix: "_"
+  readability-identifier-naming.GlobalConstantCase: "UPPER_CASE"
+  readability-identifier-naming.StaticConstantCase: "UPPER_CASE"
+  readability-identifier-naming.ClassConstantCase: "UPPER_CASE"
+  readability-identifier-naming.ConstexprVariableCase: "UPPER_CASE"
+  readability-identifier-naming.LocalConstantCase: "lower_case"
+  readability-identifier-naming.LocalVariableCase: "lower_case"
+  readability-identifier-naming.MacroDefinitionCase: "UPPER_CASE"
+  readability-identifier-naming.MacroDefinitionIgnoredRegexp: "^[A-Z][A-Z0-9_]*_$"

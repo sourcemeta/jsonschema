@@ -3,17 +3,16 @@
 
 #include <sourcemeta/blaze/compiler.h>
 
-#include <utility> // std::to_underlying
-
 #include "compile_helpers.h"
 #include "default_compiler_draft4.h"
 #include "upstream.h"
 
+#include <utility> // std::to_underlying
+
 namespace sourcemeta::blaze {
 
-auto compiler_2019_09_applicator_dependentschemas(const KeywordContext &context,
-                                                  const Instructions &)
-    -> Instructions {
+inline auto compiler_2019_09_applicator_dependentschemas(
+    const KeywordContext &context, const Instructions &) -> Instructions {
   if (!context.value().is_object()) {
     throw_keyword_error(context, EXPECTED_OBJECT);
   }
@@ -65,7 +64,7 @@ auto compiler_2019_09_applicator_dependentschemas(const KeywordContext &context,
                sourcemeta::core::JSON::Type::Object, std::move(children))};
 }
 
-auto compiler_2019_09_validation_dependentrequired(
+inline auto compiler_2019_09_validation_dependentrequired(
     const KeywordContext &context, const Instructions &) -> Instructions {
   if (!context.value().is_object()) {
     throw_keyword_error(context, EXPECTED_OBJECT);
@@ -112,13 +111,14 @@ auto compiler_2019_09_validation_dependentrequired(
                std::move(dependencies))};
 }
 
-auto compiler_2019_09_core_annotation(const KeywordContext &context,
-                                      const Instructions &) -> Instructions {
+inline auto compiler_2019_09_core_annotation(const KeywordContext &context,
+                                             const Instructions &)
+    -> Instructions {
   return {make(InstructionIndex::AnnotationEmit, context,
                sourcemeta::core::JSON{context.value()})};
 }
 
-auto compiler_2019_09_applicator_contains_with_options(
+inline auto compiler_2019_09_applicator_contains_with_options(
     const KeywordContext &context, const Instructions &, const bool annotate,
     const bool track_evaluation) -> Instructions {
   if (context.local.is_property_name) {
@@ -210,15 +210,16 @@ auto compiler_2019_09_applicator_contains_with_options(
                std::move(children))};
 }
 
-auto compiler_2019_09_applicator_contains(const KeywordContext &context,
-                                          const Instructions &current)
+inline auto compiler_2019_09_applicator_contains(const KeywordContext &context,
+                                                 const Instructions &current)
     -> Instructions {
   return compiler_2019_09_applicator_contains_with_options(
       context, current, context.global.collects_annotations, false);
 }
 
-auto compiler_2019_09_applicator_additionalproperties(
-    const KeywordContext &context, const Instructions &)
+inline auto
+compiler_2019_09_applicator_additionalproperties(const KeywordContext &context,
+                                                 const Instructions &)
 
     -> Instructions {
   return compiler_draft3_applicator_additionalproperties_with_options(
@@ -226,8 +227,9 @@ auto compiler_2019_09_applicator_additionalproperties(
       requires_evaluation(context));
 }
 
-auto compiler_2019_09_applicator_items(const KeywordContext &context,
-                                       const Instructions &) -> Instructions {
+inline auto compiler_2019_09_applicator_items(const KeywordContext &context,
+                                              const Instructions &)
+    -> Instructions {
   const auto track{context.global.defines_unevaluated_items};
 
   if (context.value().is_array()) {
@@ -240,9 +242,8 @@ auto compiler_2019_09_applicator_items(const KeywordContext &context,
       track && !context.schema().defines("unevaluatedItems"));
 }
 
-auto compiler_2019_09_applicator_additionalitems(const KeywordContext &context,
-                                                 const Instructions &)
-    -> Instructions {
+inline auto compiler_2019_09_applicator_additionalitems(
+    const KeywordContext &context, const Instructions &) -> Instructions {
   const auto track{context.global.defines_unevaluated_items};
 
   return compiler_draft3_applicator_additionalitems_with_options(
@@ -250,9 +251,8 @@ auto compiler_2019_09_applicator_additionalitems(const KeywordContext &context,
       track && !context.schema().defines("unevaluatedItems"));
 }
 
-auto compiler_2019_09_applicator_unevaluateditems(const KeywordContext &context,
-                                                  const Instructions &)
-    -> Instructions {
+inline auto compiler_2019_09_applicator_unevaluateditems(
+    const KeywordContext &context, const Instructions &) -> Instructions {
   if (context.schema().defines("type") &&
       context.schema().at("type").is_string() &&
       context.schema().at("type").to_string() != "array") {
@@ -310,7 +310,7 @@ auto compiler_2019_09_applicator_unevaluateditems(const KeywordContext &context,
                std::move(children))};
 }
 
-auto compiler_2019_09_applicator_unevaluatedproperties(
+inline auto compiler_2019_09_applicator_unevaluatedproperties(
     const KeywordContext &context, const Instructions &) -> Instructions {
   if (context.schema().defines("type") &&
       context.schema().at("type").is_string() &&
@@ -408,8 +408,8 @@ auto compiler_2019_09_applicator_unevaluatedproperties(
                ValueNone{}, std::move(children))};
 }
 
-auto compiler_2019_09_core_recursiveref(const KeywordContext &context,
-                                        const Instructions &current)
+inline auto compiler_2019_09_core_recursiveref(const KeywordContext &context,
+                                               const Instructions &current)
     -> Instructions {
   const auto entry_pointer{absolute_schema_pointer(context)};
   // In this case, just behave as a normal static reference
@@ -430,24 +430,25 @@ auto compiler_2019_09_core_recursiveref(const KeywordContext &context,
                context.base().recompose_without_fragment().value_or(""), ""))};
 }
 
-auto compiler_2019_09_applicator_properties(const KeywordContext &context,
-                                            const Instructions &current)
+inline auto
+compiler_2019_09_applicator_properties(const KeywordContext &context,
+                                       const Instructions &current)
     -> Instructions {
   return compiler_draft3_applicator_properties_with_options(
       context, current, context.global.collects_annotations,
       requires_evaluation(context));
 }
 
-auto compiler_2019_09_applicator_patternproperties(
+inline auto compiler_2019_09_applicator_patternproperties(
     const KeywordContext &context, const Instructions &) -> Instructions {
   return compiler_draft3_applicator_patternproperties_with_options(
       context, context.global.collects_annotations,
       requires_evaluation(context));
 }
 
-auto compiler_2019_09_content_contentencoding(const KeywordContext &context,
-                                              const Instructions &)
-    -> Instructions {
+inline auto
+compiler_2019_09_content_contentencoding(const KeywordContext &context,
+                                         const Instructions &) -> Instructions {
   if (!annotations_enabled(context)) {
     return {};
   }
@@ -460,9 +461,8 @@ auto compiler_2019_09_content_contentencoding(const KeywordContext &context,
                ValueType::String, std::move(children))};
 }
 
-auto compiler_2019_09_content_contentmediatype(const KeywordContext &context,
-                                               const Instructions &)
-    -> Instructions {
+inline auto compiler_2019_09_content_contentmediatype(
+    const KeywordContext &context, const Instructions &) -> Instructions {
   if (!annotations_enabled(context)) {
     return {};
   }
@@ -475,9 +475,9 @@ auto compiler_2019_09_content_contentmediatype(const KeywordContext &context,
                ValueType::String, std::move(children))};
 }
 
-auto compiler_2019_09_content_contentschema(const KeywordContext &context,
-                                            const Instructions &)
-    -> Instructions {
+inline auto
+compiler_2019_09_content_contentschema(const KeywordContext &context,
+                                       const Instructions &) -> Instructions {
   if (!annotations_enabled(context)) {
     return {};
   }

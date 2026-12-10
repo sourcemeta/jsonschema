@@ -4,16 +4,22 @@
 #include <sourcemeta/core/stacktrace.h>
 
 // clang-format off
+// HANDLE, USHORT, LONG, WINAPI, TRUE, FALSE, MAX_PATH, EXCEPTION_POINTERS,
+// EXCEPTION_CONTINUE_SEARCH, SetUnhandledExceptionFilter, GetCurrentProcess,
+// GetModuleFileNameA
 #include <windows.h>
+// DWORD64, SYMBOL_INFO, SymInitialize, SymSetOptions, SymFromAddr,
+// SYMOPT_DEFERRED_LOADS, SYMOPT_UNDNAME
 #include <dbghelp.h>
 // clang-format on
 
-#include <atomic>    // std::atomic
-#include <cstdio>    // std::snprintf
-#include <cstring>   // std::strlen
 #include <io.h>      // _write
-#include <mutex>     // std::mutex, std::lock_guard
 #include <process.h> // _getpid
+
+#include <atomic>  // std::atomic, std::memory_order_*
+#include <cstdio>  // std::snprintf
+#include <cstring> // std::strlen
+#include <mutex>   // std::mutex, std::lock_guard
 
 namespace {
 

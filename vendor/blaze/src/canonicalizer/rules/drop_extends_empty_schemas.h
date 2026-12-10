@@ -1,8 +1,10 @@
 class DropExtendsEmptySchemas final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   DropExtendsEmptySchemas()
-      : SchemaTransformRule{"drop_extends_empty_schemas"} {};
+      : SchemaTransformRule{"drop_extends_empty_schemas"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

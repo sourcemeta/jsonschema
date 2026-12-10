@@ -3,14 +3,14 @@
 #include <sourcemeta/core/jsonschema.h>
 #include <sourcemeta/core/uri.h>
 
+#include "codegen_default_compiler.h"
+
 #include <algorithm>     // std::ranges::sort
 #include <cassert>       // assert
 #include <functional>    // std::reference_wrapper
 #include <unordered_map> // std::unordered_map
 #include <unordered_set> // std::unordered_set
 #include <vector>        // std::vector
-
-#include "codegen_default_compiler.h"
 
 namespace {
 

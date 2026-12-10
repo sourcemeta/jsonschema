@@ -24,7 +24,8 @@ class SOURCEMETA_CORE_PROCESS_EXPORT ProcessProgramNotFoundError
 public:
   /// Construct the error given the offending program.
   ProcessProgramNotFoundError(const std::string_view program)
-      : Error{"Could not locate the requested program"}, program_{program} {}
+      : Error{"Could not locate the requested program"}, program_{program} {
+  }
 
   /// The offending program.
   [[nodiscard]] auto program() const noexcept -> std::string_view {
@@ -43,13 +44,15 @@ public:
   ProcessSpawnError(const std::string_view program,
                     std::initializer_list<std::string_view> arguments)
       : Error{"Process terminated abnormally"}, program_{program},
-        arguments_{arguments.begin(), arguments.end()} {}
+        arguments_{arguments.begin(), arguments.end()} {
+  }
 
   /// Construct the error given the offending program and its arguments.
   ProcessSpawnError(const std::string_view program,
                     std::span<const std::string_view> arguments)
       : Error{"Process terminated abnormally"}, program_{program},
-        arguments_{arguments.begin(), arguments.end()} {}
+        arguments_{arguments.begin(), arguments.end()} {
+  }
 
   /// The offending program.
   [[nodiscard]] auto program() const noexcept -> std::string_view {

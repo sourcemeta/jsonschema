@@ -56,6 +56,7 @@ enum class MCPCacheScope : std::uint8_t {
 /// ```
 [[nodiscard]] constexpr auto
 mcp_cache_scope_string(const MCPCacheScope scope) noexcept -> JSON::StringView {
+  // NOLINTNEXTLINE(readability-trivial-switch)
   switch (scope) {
     SOURCEMETA_CORE_MCP_FIRST_CACHE_SCOPE
     return "public";
@@ -1397,10 +1398,13 @@ mcp_validate_continuation(MCPProtocolVersion version, const JSON &parameters,
 /// 2026-07-28 logging/progress require the current validated request context.
 /// Logging must meet the requested severity and cannot use a subscription ID.
 /// The caller must route it on the response stream of that same request.
-/// For 2026-07-28 server list/resource updates, subscription_id and the already
-/// acknowledged filter are mandatory. A server cancellation must name that
-/// subscription. Runtime code owns acknowledgment ordering, token activity,
-/// increasing progress, authorization and stream lifetime. For example:
+/// For 2026-07-28 server list/resource updates, `subscription_id` and the
+/// already acknowledged filter are mandatory. A server cancellation must name
+/// that subscription. Both rules are about the subscription the notification
+/// goes out naming, which is `subscription_id` when given and otherwise
+/// whatever the caller's own metadata already named. Runtime code owns
+/// acknowledgment ordering, token activity, increasing progress, authorization
+/// and stream lifetime. For example:
 ///
 /// ```cpp
 /// #include <sourcemeta/core/mcp.h>

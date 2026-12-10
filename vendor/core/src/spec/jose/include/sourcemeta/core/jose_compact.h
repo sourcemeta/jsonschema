@@ -51,7 +51,7 @@ auto jose_compact_segments(const std::string_view input) noexcept
     rest.remove_prefix(separator + 1);
   }
 
-  if (rest.find('.') != std::string_view::npos) {
+  if (rest.contains('.')) {
     return std::nullopt;
   }
 

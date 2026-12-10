@@ -3,10 +3,12 @@ class DraftOfficialDialectWithoutEmptyFragment final
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   DraftOfficialDialectWithoutEmptyFragment()
       : SchemaTransformRule{"draft_official_dialect_without_empty_fragment",
                             "The official dialect URI of Draft 7 and older "
-                            "versions must contain the empty fragment"} {};
+                            "versions must contain the empty fragment"} {
+  }
 
   [[nodiscard]] auto condition(const sourcemeta::core::JSON &schema,
                                const sourcemeta::core::JSON &,
@@ -41,7 +43,7 @@ public:
   auto transform(sourcemeta::core::JSON &schema, const Result &) const
       -> void override {
     auto dialect{std::move(schema.at("$schema")).to_string()};
-    dialect += "#";
+    dialect += '#';
     schema.at("$schema").into(sourcemeta::core::JSON{dialect});
   }
 };

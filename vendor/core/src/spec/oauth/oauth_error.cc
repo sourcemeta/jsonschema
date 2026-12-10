@@ -5,9 +5,23 @@
 
 namespace sourcemeta::core {
 
+// Clang reads an exhaustive switch as carrying an arm for the value that never
+// arrives, which this fold closes by labelling as the default the one arm that
+// leaves the switch for the answer below it, so every compiler answers a value
+// no enumerator names the same way. The directives sit at file scope, since one
+// inside a function takes a region nothing reaches
+#if defined(__clang__)
+#define SOURCEMETA_CORE_OAUTH_LEAVING_CASE(value) default:
+#else
+#define SOURCEMETA_CORE_OAUTH_LEAVING_CASE(value) case value:
+#endif
+
 auto oauth_error_code(const OAuthAuthorizationError error) noexcept
     -> std::string_view {
   switch (error) {
+    SOURCEMETA_CORE_OAUTH_LEAVING_CASE(
+        OAuthAuthorizationError::TemporarilyUnavailable)
+    break;
     case OAuthAuthorizationError::InvalidRequest:
       return "invalid_request";
     case OAuthAuthorizationError::UnauthorizedClient:
@@ -20,8 +34,6 @@ auto oauth_error_code(const OAuthAuthorizationError error) noexcept
       return "invalid_scope";
     case OAuthAuthorizationError::ServerError:
       return "server_error";
-    case OAuthAuthorizationError::TemporarilyUnavailable:
-      break;
   }
 
   return "temporarily_unavailable";
@@ -30,6 +42,8 @@ auto oauth_error_code(const OAuthAuthorizationError error) noexcept
 auto oauth_error_code(const OAuthTokenError error) noexcept
     -> std::string_view {
   switch (error) {
+    SOURCEMETA_CORE_OAUTH_LEAVING_CASE(OAuthTokenError::UnsupportedTokenType)
+    break;
     case OAuthTokenError::InvalidRequest:
       return "invalid_request";
     case OAuthTokenError::InvalidClient:
@@ -56,8 +70,6 @@ auto oauth_error_code(const OAuthTokenError error) noexcept
       return "invalid_dpop_proof";
     case OAuthTokenError::UseDPoPNonce:
       return "use_dpop_nonce";
-    case OAuthTokenError::UnsupportedTokenType:
-      break;
   }
 
   return "unsupported_token_type";
@@ -66,6 +78,8 @@ auto oauth_error_code(const OAuthTokenError error) noexcept
 auto oauth_error_code(const OAuthBearerError error) noexcept
     -> std::string_view {
   switch (error) {
+    SOURCEMETA_CORE_OAUTH_LEAVING_CASE(OAuthBearerError::UseDPoPNonce)
+    break;
     case OAuthBearerError::InvalidRequest:
       return "invalid_request";
     case OAuthBearerError::InvalidToken:
@@ -74,8 +88,6 @@ auto oauth_error_code(const OAuthBearerError error) noexcept
       return "insufficient_scope";
     case OAuthBearerError::InvalidDPoPProof:
       return "invalid_dpop_proof";
-    case OAuthBearerError::UseDPoPNonce:
-      break;
   }
 
   return "use_dpop_nonce";
@@ -84,14 +96,15 @@ auto oauth_error_code(const OAuthBearerError error) noexcept
 auto oauth_error_code(const OAuthRegistrationError error) noexcept
     -> std::string_view {
   switch (error) {
+    SOURCEMETA_CORE_OAUTH_LEAVING_CASE(
+        OAuthRegistrationError::UnapprovedSoftwareStatement)
+    break;
     case OAuthRegistrationError::InvalidRedirectURI:
       return "invalid_redirect_uri";
     case OAuthRegistrationError::InvalidClientMetadata:
       return "invalid_client_metadata";
     case OAuthRegistrationError::InvalidSoftwareStatement:
       return "invalid_software_statement";
-    case OAuthRegistrationError::UnapprovedSoftwareStatement:
-      break;
   }
 
   return "unapproved_software_statement";
@@ -226,17 +239,19 @@ auto oauth_bearer_error_status(const OAuthBearerError error) noexcept
   // RFC 6750 Section 3.1 SHOULD-level status mapping, with the DPoP resource
   // codes accompanying a 401 (RFC 9449 Section 7)
   switch (error) {
+    SOURCEMETA_CORE_OAUTH_LEAVING_CASE(OAuthBearerError::InsufficientScope)
+    break;
     case OAuthBearerError::InvalidRequest:
       return HTTP_STATUS_BAD_REQUEST;
     case OAuthBearerError::InvalidToken:
     case OAuthBearerError::InvalidDPoPProof:
     case OAuthBearerError::UseDPoPNonce:
       return HTTP_STATUS_UNAUTHORIZED;
-    case OAuthBearerError::InsufficientScope:
-      break;
   }
 
   return HTTP_STATUS_FORBIDDEN;
 }
+
+#undef SOURCEMETA_CORE_OAUTH_LEAVING_CASE
 
 } // namespace sourcemeta::core

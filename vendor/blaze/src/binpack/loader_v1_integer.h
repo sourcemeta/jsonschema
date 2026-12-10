@@ -2,7 +2,6 @@
 #define SOURCEMETA_BLAZE_BINPACK_LOADER_V1_INTEGER_H_
 
 #include <sourcemeta/blaze/binpack.h>
-
 #include <sourcemeta/core/json.h>
 
 #include <cassert> // assert
@@ -14,7 +13,8 @@ namespace sourcemeta::blaze::v1 {
 // they keep their casing rather than following the C++ naming convention
 // NOLINTBEGIN(readability-identifier-naming)
 
-auto BOUNDED_MULTIPLE_8BITS_ENUM_FIXED(const sourcemeta::core::JSON &options)
+inline auto
+BOUNDED_MULTIPLE_8BITS_ENUM_FIXED(const sourcemeta::core::JSON &options)
     -> BinPackEncoding {
   assert(options.defines("minimum"));
   assert(options.defines("maximum"));
@@ -32,7 +32,7 @@ auto BOUNDED_MULTIPLE_8BITS_ENUM_FIXED(const sourcemeta::core::JSON &options)
       .multiplier = static_cast<std::uint64_t>(multiplier.to_integer())};
 }
 
-auto FLOOR_MULTIPLE_ENUM_VARINT(const sourcemeta::core::JSON &options)
+inline auto FLOOR_MULTIPLE_ENUM_VARINT(const sourcemeta::core::JSON &options)
     -> BinPackEncoding {
   assert(options.defines("minimum"));
   assert(options.defines("multiplier"));
@@ -46,7 +46,8 @@ auto FLOOR_MULTIPLE_ENUM_VARINT(const sourcemeta::core::JSON &options)
       .multiplier = static_cast<std::uint64_t>(multiplier.to_integer())};
 }
 
-auto ROOF_MULTIPLE_MIRROR_ENUM_VARINT(const sourcemeta::core::JSON &options)
+inline auto
+ROOF_MULTIPLE_MIRROR_ENUM_VARINT(const sourcemeta::core::JSON &options)
     -> BinPackEncoding {
   assert(options.defines("maximum"));
   assert(options.defines("multiplier"));
@@ -60,7 +61,8 @@ auto ROOF_MULTIPLE_MIRROR_ENUM_VARINT(const sourcemeta::core::JSON &options)
       .multiplier = static_cast<std::uint64_t>(multiplier.to_integer())};
 }
 
-auto ARBITRARY_MULTIPLE_ZIGZAG_VARINT(const sourcemeta::core::JSON &options)
+inline auto
+ARBITRARY_MULTIPLE_ZIGZAG_VARINT(const sourcemeta::core::JSON &options)
     -> BinPackEncoding {
   assert(options.defines("multiplier"));
   const auto &multiplier{options.at("multiplier")};

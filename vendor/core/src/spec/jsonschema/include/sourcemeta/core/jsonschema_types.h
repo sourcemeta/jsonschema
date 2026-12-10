@@ -242,7 +242,8 @@ struct SchemaWalkerResult {
       : type{keyword_type}, vocabulary{keyword_vocabulary},
         dependencies{keyword_dependencies},
         order_dependencies{keyword_order_dependencies},
-        instances{keyword_instances} {}
+        instances{keyword_instances} {
+  }
 };
 
 /// @ingroup jsonschema
@@ -270,6 +271,7 @@ template <> struct std::formatter<sourcemeta::core::SchemaBaseDialect> {
     return std::format_to(context.out(), "{}", stream.str());
   }
 };
+
 /// @endcond
 
 #endif

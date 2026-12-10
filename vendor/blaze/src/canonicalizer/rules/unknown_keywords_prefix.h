@@ -1,7 +1,9 @@
 class UnknownKeywordsPrefix final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  UnknownKeywordsPrefix() : SchemaTransformRule{"unknown_keywords_prefix"} {};
+
+  UnknownKeywordsPrefix() : SchemaTransformRule{"unknown_keywords_prefix"} {
+  }
 
   [[nodiscard]] auto condition(const sourcemeta::core::JSON &schema,
                                const sourcemeta::core::JSON &,

@@ -2,13 +2,12 @@
 #define SOURCEMETA_CORE_OPENAPI_SERVER_H_
 
 #include <sourcemeta/core/openapi.h>
-
-#include "helpers.h"
-
 #include <sourcemeta/core/text.h>
 #include <sourcemeta/core/unicode.h>
 #include <sourcemeta/core/uri.h>
 #include <sourcemeta/core/uritemplate.h>
+
+#include "helpers.h"
 
 #include <algorithm>   // std::ranges::any_of
 #include <array>       // std::array
@@ -397,8 +396,7 @@ inline auto openapi_is_server_url_template(const JSON::StringView address)
     if (address[cursor] == '{') {
       const auto close{address.find('}', cursor + 1)};
       if (close == JSON::StringView::npos || close == cursor + 1 ||
-          address.substr(cursor + 1, close - cursor - 1).find('{') !=
-              JSON::StringView::npos) {
+          address.substr(cursor + 1, close - cursor - 1).contains('{')) {
         return false;
       }
 
@@ -462,8 +460,7 @@ inline auto openapi_check_server(const JSON &value, const Pointer &base,
   // character in the template starts one, whether or not it sits inside a
   // variable expression. A percent-encoded one is neither and is left alone
   if (walk.version >= OpenAPIVersion::OPENAPI_3_1 &&
-      (address.find('?') != JSON::StringView::npos ||
-       address.find('#') != JSON::StringView::npos)) {
+      (address.contains('?') || address.contains('#'))) {
     throw OpenAPIError{
         "The Server Object URL must carry no query and no fragment",
         openapi_child(base, "url"sv)};

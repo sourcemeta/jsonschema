@@ -8,8 +8,9 @@
 namespace sourcemeta::blaze {
 
 // TODO: Don't generate `if` if neither `then` nor `else` is defined
-auto compiler_draft7_applicator_if(const KeywordContext &context,
-                                   const Instructions &) -> Instructions {
+inline auto compiler_draft7_applicator_if(const KeywordContext &context,
+                                          const Instructions &)
+    -> Instructions {
   // `if`
   Instructions children{compile(context.relative(),
                                 sourcemeta::core::EMPTY_WEAK_POINTER,
@@ -95,16 +96,18 @@ auto compiler_draft7_applicator_if(const KeywordContext &context,
 // We handle `then` as part of `if`
 // TODO: Stop collapsing this keyword on exhaustive mode for debuggability
 // purposes
-auto compiler_draft7_applicator_then(const KeywordContext &,
-                                     const Instructions &) -> Instructions {
+inline auto compiler_draft7_applicator_then(const KeywordContext &,
+                                            const Instructions &)
+    -> Instructions {
   return {};
 }
 
 // We handle `else` as part of `if`
 // TODO: Stop collapsing this keyword on exhaustive mode for debuggability
 // purposes
-auto compiler_draft7_applicator_else(const KeywordContext &,
-                                     const Instructions &) -> Instructions {
+inline auto compiler_draft7_applicator_else(const KeywordContext &,
+                                            const Instructions &)
+    -> Instructions {
   return {};
 }
 

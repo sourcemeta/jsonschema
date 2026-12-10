@@ -5,11 +5,8 @@
 #include <sourcemeta/core/jsonpath_export.h>
 #endif
 
-// NOLINTBEGIN(misc-include-cleaner)
-#include <sourcemeta/core/jsonpath_error.h>
-// NOLINTEND(misc-include-cleaner)
-
 #include <sourcemeta/core/json.h>
+#include <sourcemeta/core/jsonpath_error.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/regex.h>
 

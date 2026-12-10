@@ -1,18 +1,19 @@
 #ifndef SOURCEMETA_CORE_YAML_PARSER_H_
 #define SOURCEMETA_CORE_YAML_PARSER_H_
 
-#include "lexer.h"
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/numeric.h>
 #include <sourcemeta/core/yaml_error.h>
 #include <sourcemeta/core/yaml_roundtrip.h>
 
-#include <algorithm>     // std::max, std::find_if
+#include "lexer.h"
+
+#include <algorithm>     // std::ranges::find_if, std::max
 #include <cassert>       // assert
 #include <cstdint>       // std::uint64_t, std::int64_t
-#include <optional>      // std::optional
+#include <optional>      // std::optional, std::nullopt
+#include <ranges>        // std::views::reverse
 #include <sstream>       // std::ostringstream
 #include <string>        // std::string
 #include <string_view>   // std::string_view
@@ -75,7 +76,8 @@ class Parser {
 public:
   Parser(Lexer *lexer, const JSON::ParseCallback *callback,
          YAMLRoundTrip *roundtrip = nullptr)
-      : lexer_{lexer}, callback_{callback}, roundtrip_{roundtrip} {}
+      : lexer_{lexer}, callback_{callback}, roundtrip_{roundtrip} {
+  }
 
   auto parse() -> JSON {
     bool empty_document{false};
@@ -369,10 +371,15 @@ private:
 
   struct DepthScope {
     std::size_t &counter;
+
     explicit DepthScope(std::size_t &value) : counter{value} {
       this->counter += 1;
     }
-    ~DepthScope() { this->counter -= 1; }
+
+    ~DepthScope() {
+      this->counter -= 1;
+    }
+
     DepthScope(const DepthScope &) = delete;
     auto operator=(const DepthScope &) -> DepthScope & = delete;
     DepthScope(DepthScope &&) = delete;
@@ -422,18 +429,18 @@ private:
     auto &comments{this->roundtrip_->explicit_document_start
                        ? this->roundtrip_->post_start_comments
                        : this->roundtrip_->leading_comments};
-    const auto blank{
-        std::find_if(comments.crbegin(), comments.crend(),
-                     [](const auto &comment) { return comment.empty(); })};
-    if (blank == comments.crbegin()) {
+    const auto blank{std::ranges::find_if(
+        std::views::reverse(comments),
+        [](const auto &comment) { return comment.empty(); })};
+    if (blank == comments.rbegin()) {
       return;
     }
 
     const auto first{blank.base()};
     Pointer pointer{result.as_object().cbegin()->first};
     auto &attached{this->roundtrip_->styles[pointer].comments_before};
-    attached.insert(attached.cbegin(), first, comments.cend());
-    comments.erase(first, comments.cend());
+    attached.insert(attached.cbegin(), first, comments.end());
+    comments.erase(first, comments.end());
   }
 
   // A flow collection may be written with a space just inside its delimiters,
@@ -942,6 +949,7 @@ private:
                              current_token.column};
     }
   }
+
   auto parse_value(const Token &token, const JSON::ParseContext context,
                    const std::size_t index, const std::string &property,
                    const std::uint64_t key_line = 0,
@@ -1297,10 +1305,9 @@ private:
     // YAML 1.2.2 Section 10.3.2: the hexadecimal and octal integer forms carry
     // no sign and use a lowercase indicator, so a preceding sign or an
     // uppercase indicator makes the value a plain string rather than an integer
-    if (start == 0 && value.size() > 1 && value[0] == '0') {
-      if (value[1] == 'x' || value[1] == 'o') {
-        return true;
-      }
+    if ((start == 0 && value.size() > 1 && value[0] == '0') &&
+        (value[1] == 'x' || value[1] == 'o')) {
+      return true;
     }
 
     bool has_digit{false};
@@ -1381,7 +1388,7 @@ private:
   }
 
   auto parse_integer(const std::string_view value) -> JSON {
-    const auto result{to_int64_t(std::string{value})};
+    const auto result{to_int64_t(value)};
     return result.has_value() ? JSON{result.value()} : JSON{Decimal{value}};
   }
 
@@ -1389,7 +1396,7 @@ private:
       -> JSON {
     // YAML 1.2.2 Section 10.3.2: the base indicator is two characters and no
     // sign precedes it, so parsing starts at the third character
-    const auto result{to_int64_t(std::string{value.substr(2)}, base)};
+    const auto result{to_int64_t(value.substr(2), base)};
     if (result.has_value()) {
       return JSON{result.value()};
     }
@@ -1400,11 +1407,10 @@ private:
     std::size_t significant_digits{0};
     bool seen_nonzero{false};
     for (const char character : value) {
-      if (character >= '0' && character <= '9') {
-        if (character != '0' || seen_nonzero) {
-          seen_nonzero = true;
-          significant_digits++;
-        }
+      if ((character >= '0' && character <= '9') &&
+          (character != '0' || seen_nonzero)) {
+        seen_nonzero = true;
+        significant_digits++;
       }
     }
 
@@ -2363,6 +2369,7 @@ private:
     }
     return true;
   }
+
   auto parse_block_mapping_from_first_key(
       const Token &key_token, const JSON::ParseContext context,
       const std::size_t index, const std::string &property,
@@ -2887,8 +2894,7 @@ private:
     // it would put a line break inside a key that nothing marks as explicit,
     // which is not a document that can be read again, where writing the key
     // out afresh keeps it to one line
-    if (!quoted_original.empty() &&
-        quoted_original.find('\n') == std::string_view::npos) {
+    if (!quoted_original.empty() && !quoted_original.contains('\n')) {
       this->roundtrip_->key_quoted_contents[this->pointer_stack_] =
           std::string{quoted_original};
     }

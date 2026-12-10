@@ -31,27 +31,39 @@ struct uint128_t {
   /// The upper 64 bits of the value.
   std::uint64_t high;
 
-  constexpr uint128_t() noexcept : low{0}, high{0} {}
+  constexpr uint128_t() noexcept : low{0}, high{0} {
+  }
+
   /// Construct from a signed integer, sign-extending negative values.
   constexpr uint128_t(int value) noexcept
       : low{static_cast<std::uint64_t>(value)},
-        high{value < 0 ? UINT64_MAX : 0} {}
+        high{value < 0 ? UINT64_MAX : 0} {
+  }
+
   /// Construct from an unsigned integer.
   constexpr uint128_t(unsigned int value) noexcept
-      : low{static_cast<std::uint64_t>(value)}, high{0} {}
+      : low{static_cast<std::uint64_t>(value)}, high{0} {
+  }
+
   /// Construct from a 64-bit unsigned integer.
-  constexpr uint128_t(std::uint64_t value) noexcept : low{value}, high{0} {}
+  constexpr uint128_t(std::uint64_t value) noexcept : low{value}, high{0} {
+  }
+
   /// Construct from a 64-bit signed integer, sign-extending negative values.
   constexpr uint128_t(std::int64_t value) noexcept
       : low{static_cast<std::uint64_t>(value)},
-        high{value < 0 ? UINT64_MAX : 0} {}
+        high{value < 0 ? UINT64_MAX : 0} {
+  }
+
   /// Construct from separate upper and lower 64-bit halves.
   constexpr uint128_t(std::uint64_t high_part, std::uint64_t low_part) noexcept
-      : low{low_part}, high{high_part} {}
+      : low{low_part}, high{high_part} {
+  }
 
   constexpr explicit operator std::uint64_t() const noexcept {
     return this->low;
   }
+
   constexpr explicit operator std::int64_t() const noexcept {
     return static_cast<std::int64_t>(this->low);
   }

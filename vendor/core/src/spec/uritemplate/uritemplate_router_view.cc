@@ -4,7 +4,7 @@
 #include <algorithm>     // std::ranges::sort
 #include <array>         // std::array
 #include <cassert>       // assert
-#include <cstdint>       // std::uint32_t, std::uint8_t, std::uintptr_t
+#include <cstdint>       // std::uint*_t, std::int*_t
 #include <cstring>       // std::memcmp, std::memcpy
 #include <fstream>       // std::ofstream
 #include <limits>        // std::numeric_limits

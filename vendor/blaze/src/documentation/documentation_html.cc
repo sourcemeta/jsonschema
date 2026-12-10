@@ -1,26 +1,21 @@
-#include "internal_html.h"
-
 #include <sourcemeta/blaze/documentation.h>
-
 #include <sourcemeta/core/html.h>
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/text.h>
 #include <sourcemeta/core/unicode.h>
 
-#include <algorithm>   // std::any_of, std::all_of, std::find_if
+#include "internal_html.h"
+
+#include <algorithm>   // std::ranges::find, std::ranges::find_if
 #include <array>       // std::array
-#include <cctype>      // std::toupper
-#include <cmath>       // std::floor, std::fabs, std::isfinite
 #include <cstddef>     // std::size_t
-#include <cstdint>     // std::uint32_t, std::int64_t
-#include <cstdio>      // std::snprintf
+#include <cstdint>     // std::uint8_t
 #include <deque>       // std::deque
 #include <iterator>    // std::prev
 #include <map>         // std::map
 #include <optional>    // std::optional
 #include <set>         // std::set
-#include <sstream>     // std::ostringstream
 #include <string>      // std::string
 #include <string_view> // std::string_view
 #include <utility>     // std::move, std::pair
@@ -77,7 +72,7 @@ auto is_block(const std::string_view name) -> bool {
   static constexpr std::array<std::string_view, 15> BLOCKS{
       {"div", "section", "h1", "h2", "h3", "h4", "p", "table", "tr", "th", "td",
        "ul", "li", "details", "summary"}};
-  return std::find(BLOCKS.cbegin(), BLOCKS.cend(), name) != BLOCKS.cend();
+  return std::ranges::find(BLOCKS, name) != BLOCKS.cend();
 }
 
 auto break_line(std::string &output, const std::size_t depth) -> void {
@@ -306,9 +301,9 @@ auto to_html(const sourcemeta::core::JSON &documentation, std::string &output,
   for (const auto *shape : shapes) {
     const auto section{truthy(at(shape, "section")) ? text(shape, "section")
                                                     : std::string{"Shapes"}};
-    auto match{std::find_if(
-        groups.begin(), groups.end(),
-        [&section](const auto &entry) { return entry.first == section; })};
+    auto match{std::ranges::find_if(groups, [&section](const auto &entry) {
+      return entry.first == section;
+    })};
     if (match == groups.end()) {
       groups.emplace_back(section, std::vector<const JSON *>{});
       match = std::prev(groups.end());
@@ -517,14 +512,14 @@ auto to_html(const sourcemeta::core::JSON &documentation, std::string &output,
 
   // Each line of the legend is a reading instruction, so it is only given
   // when the page holds the thing it talks about.
-  if (drawn.find("<table>") != std::string::npos) {
+  if (drawn.contains("<table>")) {
     page.p()
         .b("A table inside a row")
         .text(" means those properties live inside that one.")
         .close();
   }
 
-  if (drawn.find("<details") != std::string::npos) {
+  if (drawn.contains("<details")) {
     page.p()
         .b("Click a line with an arrow")
         .text(" to open what it holds.")

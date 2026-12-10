@@ -9,8 +9,9 @@
 #if defined(_WIN32)
 #include <io.h> // _mktemp_s
 #else
-#include <cerrno>   // errno
 #include <unistd.h> // mkdtemp
+
+#include <cerrno> // errno
 #endif
 
 namespace sourcemeta::core {

@@ -8,7 +8,7 @@
 
 #include "helpers.h"
 
-#include <algorithm>   // std::sort, std::stable_sort
+#include <algorithm>   // std::ranges::sort, std::ranges::stable_sort
 #include <array>       // std::array
 #include <chrono>      // std::chrono::system_clock
 #include <cstddef>     // std::size_t
@@ -18,7 +18,7 @@
 #include <string>      // std::string
 #include <string_view> // std::string_view
 #include <utility>     // std::pair, std::move
-#include <vector>      // std::vector
+#include <vector>      // std::vector, std::erase_if
 
 namespace {
 

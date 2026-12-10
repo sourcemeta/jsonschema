@@ -3,20 +3,20 @@
 
 #include <sourcemeta/blaze/compiler.h>
 
-#include <algorithm> // std::ranges::all_of
-#include <utility>   // std::to_underlying
-
 #include "compile_helpers.h"
 #include "upstream.h"
+
+#include <algorithm> // std::ranges::all_of
+#include <utility>   // std::to_underlying
 
 namespace sourcemeta::blaze {
 
 // What a single `type` name compiles to, which is one assertion unless a
 // sibling `enum` or `const` already admits only values of that type, or
 // unless the name itself narrows to a tighter assertion
-auto type_assertion_for_name(const KeywordContext &context,
-                             const Instructions &current,
-                             const sourcemeta::core::JSON::String &type)
+inline auto type_assertion_for_name(const KeywordContext &context,
+                                    const Instructions &current,
+                                    const sourcemeta::core::JSON::String &type)
     -> Instructions {
   if (type == "null") {
     if (type_covered_by_enum(context, "null")) {
@@ -167,8 +167,8 @@ auto type_assertion_for_name(const KeywordContext &context,
   throw_keyword_error(context, EXPECTED_TYPE_NAMES);
 }
 
-auto compiler_draft6_validation_type(const KeywordContext &context,
-                                     const Instructions &current)
+inline auto compiler_draft6_validation_type(const KeywordContext &context,
+                                            const Instructions &current)
     -> Instructions {
   // Every property name is a string, so inside `propertyNames` this keyword
   // is decidable at compile time. Note that the evaluator applies such a
@@ -251,15 +251,15 @@ auto compiler_draft6_validation_type(const KeywordContext &context,
   throw_keyword_error(context, EXPECTED_TYPE_NAMES);
 }
 
-auto compiler_draft6_validation_const(const KeywordContext &context,
-                                      const Instructions &) -> Instructions {
+inline auto compiler_draft6_validation_const(const KeywordContext &context,
+                                             const Instructions &)
+    -> Instructions {
   return {make(InstructionIndex::AssertionEqual, context,
                sourcemeta::core::JSON{context.value()})};
 }
 
-auto compiler_draft6_validation_exclusivemaximum(const KeywordContext &context,
-                                                 const Instructions &)
-    -> Instructions {
+inline auto compiler_draft6_validation_exclusivemaximum(
+    const KeywordContext &context, const Instructions &) -> Instructions {
   if (!context.value().is_number()) {
     throw_keyword_error(context, EXPECTED_NUMBER);
   }
@@ -275,9 +275,8 @@ auto compiler_draft6_validation_exclusivemaximum(const KeywordContext &context,
                sourcemeta::core::JSON{context.value()})};
 }
 
-auto compiler_draft6_validation_exclusiveminimum(const KeywordContext &context,
-                                                 const Instructions &)
-    -> Instructions {
+inline auto compiler_draft6_validation_exclusiveminimum(
+    const KeywordContext &context, const Instructions &) -> Instructions {
   if (!context.value().is_number()) {
     throw_keyword_error(context, EXPECTED_NUMBER);
   }
@@ -293,8 +292,9 @@ auto compiler_draft6_validation_exclusiveminimum(const KeywordContext &context,
                sourcemeta::core::JSON{context.value()})};
 }
 
-auto compiler_draft6_applicator_contains(const KeywordContext &context,
-                                         const Instructions &) -> Instructions {
+inline auto compiler_draft6_applicator_contains(const KeywordContext &context,
+                                                const Instructions &)
+    -> Instructions {
   if (context.schema().defines("type") &&
       context.schema().at("type").is_string() &&
       context.schema().at("type").to_string() != "array") {
@@ -315,9 +315,9 @@ auto compiler_draft6_applicator_contains(const KeywordContext &context,
                ValueRange{1, std::nullopt, false}, std::move(children))};
 }
 
-auto compiler_draft6_validation_propertynames(const KeywordContext &context,
-                                              const Instructions &)
-    -> Instructions {
+inline auto
+compiler_draft6_validation_propertynames(const KeywordContext &context,
+                                         const Instructions &) -> Instructions {
   if (context.schema().defines("type") &&
       context.schema().at("type").is_string() &&
       context.schema().at("type").to_string() != "object") {

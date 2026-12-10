@@ -1,8 +1,10 @@
 class TypeUnionDistributeKeywords final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   TypeUnionDistributeKeywords()
-      : SchemaTransformRule{"type_union_distribute_keywords"} {};
+      : SchemaTransformRule{"type_union_distribute_keywords"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

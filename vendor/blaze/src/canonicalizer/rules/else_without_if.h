@@ -5,7 +5,9 @@ private:
 
 public:
   using reframe_after_transform = std::true_type;
-  ElseWithoutIf() : SchemaTransformRule{"else_without_if"} {};
+
+  ElseWithoutIf() : SchemaTransformRule{"else_without_if"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

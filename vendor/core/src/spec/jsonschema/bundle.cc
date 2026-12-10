@@ -1,10 +1,10 @@
 #include <sourcemeta/core/jsonschema.h>
-
 #include <sourcemeta/core/uri.h>
 
 #include "helpers.h"
 
-#include <algorithm> // std::ranges::any_of, std::ranges::none_of, std::ranges::reverse
+#include <algorithm>     // std::ranges::any_of, std::ranges::none_of,
+                         // std::ranges::reverse
 #include <cassert>       // assert
 #include <cstddef>       // std::size_t
 #include <cstdint>       // std::uint64_t
@@ -12,7 +12,7 @@
 #include <functional>    // std::cref
 #include <iterator>      // std::make_move_iterator
 #include <map>           // std::map
-#include <optional>      // std::optional
+#include <optional>      // std::optional, std::nullopt
 #include <string>        // std::string
 #include <string_view>   // std::string_view
 #include <unordered_map> // std::unordered_map
@@ -23,19 +23,6 @@
 namespace sourcemeta::core {
 
 namespace {
-
-auto is_skippable_metaschema_reference(const SchemaBundleOptions::Mode mode,
-                                       const WeakPointer &pointer,
-                                       const std::string &destination) -> bool {
-  assert(!pointer.empty());
-  assert(pointer.back().is_property());
-  if (pointer.back().to_property() != "$schema") {
-    return false;
-  }
-
-  return mode == SchemaBundleOptions::Mode::References ||
-         schema_is_official(destination);
-}
 
 // RFC 3986, section 4.4 calls a reference that leads back to the document
 // holding it a same-document reference, whose "most frequent examples [...] are
@@ -1310,12 +1297,11 @@ auto elevate_embedded_resources(
       if (!agrees) {
         const auto elsewhere{
             what_a_name_reaches(state, canonical_uri(identifier_string))};
-        if (elsewhere.schema != nullptr) {
-          if (!says_the_same_as_it_arrived(elsewhere, value, container,
-                                           remote_dialect_uri)) {
-            throw SchemaError(
-                "Conflicting embedded resources with the same identifier");
-          }
+        if ((elsewhere.schema != nullptr) &&
+            (!says_the_same_as_it_arrived(elsewhere, value, container,
+                                          remote_dialect_uri))) {
+          throw SchemaError(
+              "Conflicting embedded resources with the same identifier");
         }
       }
 
@@ -1402,7 +1388,9 @@ auto expand_unresolved_reference(
   // We don't want to bundle official schemas, as we can expect
   // virtually all implementations to understand them out of the box.
   // Depending on the bundling strategy, we may skip meta-schemas entirely
-  if (is_skippable_metaschema_reference(mode, pointer, reference.destination)) {
+  if (declares_a_dialect(pointer) &&
+      (mode == SchemaBundleOptions::Mode::References ||
+       schema_is_official(reference.destination))) {
     return;
   }
 
@@ -1749,6 +1737,7 @@ auto expand_unresolved_reference(
                                  .origin = identifier,
                                  .origin_reference = reported});
 }
+
 // Read one document, settle the references it spells, and hand back the
 // remotes it reaches for the caller to embed
 auto expand_references(

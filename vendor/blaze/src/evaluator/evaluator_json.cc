@@ -1,6 +1,5 @@
 #include <sourcemeta/blaze/evaluator.h>
 
-#include <cassert> // assert
 #include <utility> // std::unreachable
 
 namespace {

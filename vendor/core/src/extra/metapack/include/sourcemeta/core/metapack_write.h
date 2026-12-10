@@ -5,12 +5,9 @@
 #include <sourcemeta/core/metapack_export.h>
 #endif
 
-// NOLINTBEGIN(misc-include-cleaner)
+#include <sourcemeta/core/json.h>
 #include <sourcemeta/core/metapack_error.h>
 #include <sourcemeta/core/metapack_format.h>
-// NOLINTEND(misc-include-cleaner)
-
-#include <sourcemeta/core/json.h>
 
 #include <cstdint>     // std::uint8_t
 #include <filesystem>  // std::filesystem::path

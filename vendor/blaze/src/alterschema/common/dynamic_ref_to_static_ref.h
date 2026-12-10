@@ -8,11 +8,13 @@ private:
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   DynamicRefToStaticRef()
       : SchemaTransformRule{
             "dynamic_ref_to_static_ref",
             "A dynamic reference whose destination is unambiguous can be "
-            "expressed as a static reference"} {};
+            "expressed as a static reference"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

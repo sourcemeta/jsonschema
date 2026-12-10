@@ -1,8 +1,10 @@
 class TypeWithApplicatorToExtends final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   TypeWithApplicatorToExtends()
-      : SchemaTransformRule{"type_with_applicator_to_extends"} {};
+      : SchemaTransformRule{"type_with_applicator_to_extends"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,
@@ -14,10 +16,7 @@ public:
             const sourcemeta::core::SchemaResolver &) const -> bool override {
     ONLY_CONTINUE_IF(
         vocabularies.contains_any(
-            {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_0,
-             SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_1,
-             SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_2,
-             SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
+            {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
              SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER}) &&
         schema.is_object());
 
@@ -40,12 +39,10 @@ public:
     // branch of its own, otherwise shapes such as `extends` sitting next to
     // `properties` are never rewritten and the result is not in canonical form.
     //
-    // A type union on its own deliberately does not count here. In Draft 3 the
-    // distribution rule folds neighbouring assertions into the branches, but in
-    // Draft 0 to 2 there is no such rule, so `{"type": [...], "minLength": 2}`
-    // is a resting state. Splitting it would only invite the implicit type rule
-    // to rebuild the union around the assertion on the next pass, and the
-    // fixpoint would never settle
+    // A type union does not count here. It is one of the applicators this rule
+    // distributes over, counted as such above, so counting it a second time as
+    // an assertion left beside them would have the rule rewrite a shape it has
+    // already dealt with, and the fixpoint would never settle
     const bool has_assertion{
         std::ranges::any_of(schema.as_object(), [](const auto &entry) -> bool {
           return is_assertion_keyword(entry.first) &&

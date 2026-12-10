@@ -1,7 +1,9 @@
 class UnknownKeywordsDrop final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  UnknownKeywordsDrop() : SchemaTransformRule{"unknown_keywords_drop"} {};
+
+  UnknownKeywordsDrop() : SchemaTransformRule{"unknown_keywords_drop"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

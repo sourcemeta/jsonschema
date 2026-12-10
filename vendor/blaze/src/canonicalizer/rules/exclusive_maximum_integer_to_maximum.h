@@ -1,8 +1,10 @@
 class ExclusiveMaximumIntegerToMaximum final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   ExclusiveMaximumIntegerToMaximum()
-      : SchemaTransformRule{"exclusive_maximum_integer_to_maximum"} {};
+      : SchemaTransformRule{"exclusive_maximum_integer_to_maximum"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

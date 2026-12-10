@@ -5,7 +5,9 @@
 #include <sourcemeta/core/jsonschema.h>
 #include <sourcemeta/core/uri.h>
 
-#include <algorithm> // std::ranges::find, std::ranges::all_of, std::ranges::sort, std::find_if, std::rotate
+#include "upstream.h"
+
+#include <algorithm> // std::ranges::find, std::ranges::all_of, std::ranges::sort, std::ranges::find_if, std::rotate
 #include <cassert>   // assert
 #include <cstddef>   // std::size_t
 #include <functional>  // std::cref
@@ -15,8 +17,6 @@
 #include <regex>       // std::regex, std::regex_match, std::smatch
 #include <string_view> // std::string_view
 #include <utility>     // std::move
-
-#include "upstream.h"
 
 namespace sourcemeta::blaze {
 
@@ -761,8 +761,8 @@ inline auto hoist_discriminator(Instructions &branch) -> void {
     return;
   }
 
-  const auto match{std::find_if(
-      branch.begin(), branch.end(), [&guaranteed](const auto &step) -> bool {
+  const auto match{
+      std::ranges::find_if(branch, [&guaranteed](const auto &step) -> bool {
         return (step.type == InstructionIndex::AssertionEqual ||
                 step.type == InstructionIndex::AssertionEqualsAnyStringHash) &&
                step.relative_instance_location.size() == 1 &&

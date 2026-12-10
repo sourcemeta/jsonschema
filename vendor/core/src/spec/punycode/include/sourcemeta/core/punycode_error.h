@@ -16,7 +16,8 @@ SOURCEMETA_CORE_ERROR_WARNINGS_PUSH
 class SOURCEMETA_CORE_PUNYCODE_EXPORT PunycodeError : public Error {
 public:
   /// Construct an error with the given message
-  PunycodeError(const StaticString message) noexcept : Error{message} {}
+  PunycodeError(const StaticString message) noexcept : Error{message} {
+  }
 };
 
 SOURCEMETA_CORE_ERROR_WARNINGS_POP

@@ -20,7 +20,8 @@ auto bytes_to_string(std::initializer_list<std::uint8_t> bytes) -> std::string {
 namespace sourcemeta::core {
 
 InputByteStream::InputByteStream(std::initializer_list<std::uint8_t> bytes)
-    : std::istringstream{bytes_to_string(bytes)} {}
+    : std::istringstream{bytes_to_string(bytes)} {
+}
 
 auto OutputByteStream::bytes() const -> std::vector<std::byte> {
   const auto contents{this->str()};

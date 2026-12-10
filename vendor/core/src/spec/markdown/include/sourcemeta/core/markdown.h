@@ -5,9 +5,7 @@
 #include <sourcemeta/core/markdown_export.h>
 #endif
 
-// NOLINTBEGIN(misc-include-cleaner)
 #include <sourcemeta/core/markdown_error.h>
-// NOLINTEND(misc-include-cleaner)
 
 #include <cstddef>     // std::size_t
 #include <cstdint>     // std::uint32_t

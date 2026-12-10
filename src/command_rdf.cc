@@ -1,12 +1,18 @@
-#include <sourcemeta/core/jsonschema.h>
-
 #include <sourcemeta/blaze/compiler.h>
 #include <sourcemeta/blaze/evaluator.h>
 #include <sourcemeta/blaze/output.h>
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonld.h>
 #include <sourcemeta/core/jsonpointer.h>
+#include <sourcemeta/core/jsonschema.h>
+
+#include "command.h"
+#include "configuration.h"
+#include "error.h"
+#include "input.h"
+#include "logger.h"
+#include "resolver.h"
+#include "utils.h"
 
 #include <cassert>       // assert
 #include <cstddef>       // std::size_t
@@ -19,14 +25,6 @@
 #include <utility>       // std::move
 #include <variant>       // std::get, std::holds_alternative
 #include <vector>        // std::vector
-
-#include "command.h"
-#include "configuration.h"
-#include "error.h"
-#include "input.h"
-#include "logger.h"
-#include "resolver.h"
-#include "utils.h"
 
 namespace {
 

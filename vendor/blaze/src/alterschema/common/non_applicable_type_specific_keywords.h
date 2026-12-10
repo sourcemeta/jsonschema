@@ -2,10 +2,12 @@ class NonApplicableTypeSpecificKeywords final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   NonApplicableTypeSpecificKeywords()
       : SchemaTransformRule{"non_applicable_type_specific_keywords",
                             "Avoid keywords that don't apply to the type or "
-                            "types that the current subschema expects"} {};
+                            "types that the current subschema expects"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

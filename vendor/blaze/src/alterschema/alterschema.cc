@@ -10,14 +10,10 @@
 
 // For built-in rules
 #include <algorithm>     // std::sort, std::unique, std::ranges::none_of
-#include <array>         // std::array
-#include <bit>           // std::popcount
 #include <cassert>       // assert
-#include <cmath>         // std::floor, std::ceil, std::isfinite
+#include <cmath>         // std::floor, std::ceil
 #include <cstddef>       // std::size_t
 #include <functional>    // std::ref, std::reference_wrapper
-#include <iterator>      // std::back_inserter
-#include <limits>        // std::numeric_limits
 #include <memory>        // std::unique_ptr, std::make_unique
 #include <optional>      // std::optional
 #include <sstream>       // std::ostringstream

@@ -19,7 +19,8 @@ class SOURCEMETA_CORE_JSONPOINTER_EXPORT PointerParseError : public Error {
 public:
   /// Create a parsing error
   PointerParseError(const std::uint64_t column) noexcept
-      : Error{"The input is not a valid JSON Pointer"}, column_{column} {}
+      : Error{"The input is not a valid JSON Pointer"}, column_{column} {
+  }
 
   /// Get the column number of the error
   [[nodiscard]] auto column() const noexcept -> std::uint64_t {

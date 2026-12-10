@@ -1,7 +1,9 @@
 class EmptyDefinitionsDrop final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  EmptyDefinitionsDrop() : SchemaTransformRule{"empty_definitions_drop"} {};
+
+  EmptyDefinitionsDrop() : SchemaTransformRule{"empty_definitions_drop"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

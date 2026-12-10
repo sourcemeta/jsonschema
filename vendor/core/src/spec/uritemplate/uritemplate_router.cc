@@ -3,12 +3,13 @@
 
 #include "helpers.h"
 
-#include <algorithm> // std::ranges::lower_bound, std::ranges::find_if, std::ranges::count
-#include <cassert> // assert
-#include <cstdint> // std::uint8_t
-#include <limits>  // std::numeric_limits
-#include <tuple>   // std::get, std::make_tuple
-#include <utility> // std::cmp_greater
+#include <algorithm> // std::ranges::lower_bound, std::ranges::find_if,
+                     // std::ranges::count, std::ranges::none_of
+#include <cassert>   // assert
+#include <cstdint>   // std::uint8_t
+#include <limits>    // std::numeric_limits
+#include <tuple>     // std::get, std::make_tuple
+#include <utility>   // std::cmp_greater, std::move, std::pair
 
 namespace sourcemeta::core {
 
@@ -436,7 +437,7 @@ auto URITemplateRouter::add(const std::string_view uri_template,
   static const Regex OPERATION_ID_REGEX =
       to_regex("^[a-zA-Z][a-zA-Z0-9_-]{0,63}$").value();
 
-  if (!matches(OPERATION_ID_REGEX, operation_id)) {
+  if (matches(OPERATION_ID_REGEX, operation_id) != RegexMatchResult::Match) {
     throw URITemplateRouterInvalidOperationIdError{operation_id};
   }
 

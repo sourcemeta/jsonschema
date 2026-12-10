@@ -2,11 +2,13 @@ class FlattenNestedAllOf final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   FlattenNestedAllOf()
       : SchemaTransformRule{
             "flatten_nested_allof",
             "An `allOf` branch that only contains another `allOf` can "
-            "be flattened into the parent `allOf`"} {};
+            "be flattened into the parent `allOf`"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

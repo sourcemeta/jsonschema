@@ -1,6 +1,5 @@
-#include <sourcemeta/core/jsonrpc.h>
-
 #include <sourcemeta/core/json.h>
+#include <sourcemeta/core/jsonrpc.h>
 
 #include <cassert>     // assert
 #include <cstdint>     // std::int64_t

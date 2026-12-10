@@ -9,7 +9,6 @@
 #include <sourcemeta/core/json_error.h>
 #include <sourcemeta/core/json_hash.h>
 #include <sourcemeta/core/json_object.h>
-
 #include <sourcemeta/core/numeric.h>
 #include <sourcemeta/core/preprocessor.h>
 
@@ -18,8 +17,8 @@
 #include <cassert>          // assert
 #include <cmath>            // std::modf, std::trunc, std::isinf, std::isnan
 #include <concepts>         // std::same_as
-#include <cstddef>          // std::size_t
-#include <cstdint>          // std::int64_t, std::uint8_t
+#include <cstddef>          // std::size_t, std::nullptr_t
+#include <cstdint>          // std::int64_t, std::uint8_t, std::uint64_t
 #include <functional>       // std::less, std::reference_wrapper, std::function
 #include <initializer_list> // std::initializer_list
 #include <limits>           // std::numeric_limits
@@ -27,10 +26,11 @@
 #include <set>              // std::set
 #include <span>             // std::span
 #include <sstream>          // std::basic_istringstream
-#include <string>           // std::basic_string, std::char_traits
+#include <string>           // std::basic_string, std::char_traits,
+                            // std::to_string
 #include <string_view>      // std::basic_string_view
 #include <type_traits>      // std::is_same_v, std::remove_cvref_t
-#include <utility>          // std::pair
+#include <utility>          // std::pair, std::move
 
 namespace sourcemeta::core {
 
@@ -999,7 +999,7 @@ public:
     assert(this->is_object());
     assert(this->defines(key));
     const auto &object{this->data_object};
-    return object.at(key, object.hash(key));
+    return object.at(key, Object::hash(key));
   }
 
   /// This method retrieves an object element by string view key
@@ -1060,7 +1060,7 @@ public:
     assert(this->is_object());
     assert(this->defines(key));
     auto &object{this->data_object};
-    return object.at(key, object.hash(key));
+    return object.at(key, Object::hash(key));
   }
 
   /// This method retrieves an object element by string view key
@@ -1420,7 +1420,7 @@ public:
       -> const JSON * {
     assert(this->is_object());
     const auto &object{this->data_object};
-    return object.try_at(key, object.hash(key));
+    return object.try_at(key, Object::hash(key));
   }
 
   /// This method tries to retrieve an object element by string view key
@@ -1486,7 +1486,7 @@ public:
       -> JSON * {
     assert(this->is_object());
     auto &object{this->data_object};
-    return object.try_at(key, object.hash(key));
+    return object.try_at(key, Object::hash(key));
   }
 
   /// This method tries to retrieve a mutable object element by string view key
@@ -1591,7 +1591,7 @@ public:
       -> bool {
     assert(this->is_object());
     const auto &object{this->data_object};
-    return object.defines(key, object.hash(key));
+    return object.defines(key, Object::hash(key));
   }
 
   /// This method checks whether an input JSON object defines a specific

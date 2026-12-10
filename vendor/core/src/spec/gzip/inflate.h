@@ -4,14 +4,15 @@
 #include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/gzip_error.h>
 
-#include <algorithm> // std::min
-#include <array>     // std::array
-#include <bit>       // std::endian, std::byteswap, std::countl_zero
-#include <cassert>   // assert
-#include <cstddef>   // std::size_t
-#include <cstdint>  // std::uint8_t, std::uint16_t, std::uint32_t, std::uint64_t
-#include <cstring>  // std::memcpy, std::memset, std::memchr
-#include <optional> // std::optional, std::nullopt
+#include <algorithm>   // std::min
+#include <array>       // std::array
+#include <bit>         // std::endian, std::byteswap, std::countl_zero
+#include <cassert>     // assert
+#include <cstddef>     // std::size_t
+#include <cstdint>     // std::uint8_t, std::uint16_t, std::uint32_t,
+                       // std::uint64_t
+#include <cstring>     // std::memcpy, std::memset, std::memchr
+#include <optional>    // std::optional, std::nullopt
 #include <string_view> // std::string_view
 #include <utility>     // std::cmp_greater
 
@@ -1376,6 +1377,7 @@ private:
     bits_available |= 56;
     return true;
   }
+
   // Returns whether the block ended
   auto decode_huffman_fast(InflateBuffers &buffers) -> bool {
     const auto *literal_length_table{this->literal_length_table_.data()};
@@ -1695,12 +1697,10 @@ private:
   const std::uint8_t *history_start_{nullptr};
   // Every table is built before it is read, so zeroing them upfront would
   // only slow down every construction
-  // NOLINTBEGIN(cppcoreguidelines-pro-type-member-init,hicpp-member-init)
   std::array<std::uint32_t, INFLATE_LITERAL_LENGTH_TABLE_SIZE>
       literal_length_table_;
   std::array<std::uint32_t, INFLATE_DISTANCE_TABLE_SIZE> distance_table_;
   std::array<std::uint32_t, INFLATE_CODE_LENGTH_TABLE_SIZE> code_length_table_;
-  // NOLINTEND(cppcoreguidelines-pro-type-member-init,hicpp-member-init)
 };
 
 } // namespace sourcemeta::core

@@ -2,10 +2,12 @@ class DropAllOfEmptySchemas final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   DropAllOfEmptySchemas()
       : SchemaTransformRule{"drop_allof_empty_schemas",
                             "Empty schemas in `allOf` are redundant and can be "
-                            "removed"} {};
+                            "removed"} {
+  }
 
   [[nodiscard]] auto condition(
       const JSON &schema, const JSON &, const SchemaVocabularies &vocabularies,

@@ -2,14 +2,14 @@
 #include <sourcemeta/core/jsonschema.h>
 
 #include <utility> // std::move, std::to_underlying
-#include <variant> // std::visit
 
 namespace sourcemeta::blaze {
 
 TraceOutput::TraceOutput(const Template &schema_template, Callback callback,
                          sourcemeta::core::WeakPointer base)
     : schema_template_{schema_template}, base_{std::move(base)},
-      callback_{std::move(callback)} {}
+      callback_{std::move(callback)} {
+}
 
 auto TraceOutput::operator()(
     const EvaluationType type, const bool result, const Instruction &step,

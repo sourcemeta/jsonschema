@@ -3,7 +3,8 @@
 
 class SchemaTransformRule {
 public:
-  SchemaTransformRule(const std::string_view name) : name_{name} {}
+  SchemaTransformRule(const std::string_view name) : name_{name} {
+  }
 
   virtual ~SchemaTransformRule() = default;
 

@@ -2,12 +2,14 @@ class DependenciesPropertyTautology final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   DependenciesPropertyTautology()
       : SchemaTransformRule{
             "dependencies_property_tautology",
             "Defining requirements for a property using `dependencies` "
             "that is already marked as required is an unnecessarily complex "
-            "use of `dependencies`"} {};
+            "use of `dependencies`"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

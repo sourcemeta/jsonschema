@@ -1,5 +1,4 @@
 #include <sourcemeta/blaze/output_jsonld.h>
-
 #include <sourcemeta/core/email.h>
 #include <sourcemeta/core/jsonld.h>
 #include <sourcemeta/core/jsonpointer.h>
@@ -9,7 +8,7 @@
 
 #include <algorithm> // std::ranges::sort, std::ranges::any_of, std::ranges::find
 #include <cassert>   // assert
-#include <functional>       // std::ref, std::reference_wrapper
+#include <functional>       // std::cref, std::ref
 #include <initializer_list> // std::initializer_list
 #include <memory>           // std::unique_ptr, std::make_unique
 #include <optional>         // std::optional
@@ -282,7 +281,7 @@ auto parse_direction(const sourcemeta::core::JSON &value)
 }
 
 auto direction_text(const sourcemeta::core::JSONLDDirection direction)
-    -> sourcemeta::core::JSON::String {
+    -> std::string_view {
   return direction == sourcemeta::core::JSONLDDirection::LTR ? "ltr" : "rtl";
 }
 

@@ -160,8 +160,9 @@ auto oidc_authorization_url(const std::string_view authorization_endpoint,
 /// (PKCE). Each recognized value is form-decoded, borrowing from
 /// the input when it carries no escape and otherwise from the storage arena,
 /// which the caller owns and reuses across parses. The result is reset first,
-/// then borrows from the input and the storage, so both must outlive it. For
-/// example:
+/// then borrows from the input and the storage, so both must outlive it. The
+/// two are distinct buffers, as the arena is grown to fit before the input is
+/// read. For example:
 ///
 /// ```cpp
 /// #include <sourcemeta/core/oidc.h>

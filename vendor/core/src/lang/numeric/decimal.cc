@@ -18,9 +18,9 @@
 #include <optional>    // std::optional, std::nullopt
 #include <sstream>     // std::ostringstream
 #include <stdexcept>   // std::out_of_range
-#include <string>      // std::string, std::stof, std::stod
+#include <string>      // std::string, std::stof, std::stod, std::to_string
 #include <string_view> // std::string_view
-#include <utility>     // std::cmp_greater, std::cmp_less_equal
+#include <utility>     // std::cmp_greater, std::cmp_less_equal, std::move
 #include <vector>      // std::vector
 
 namespace {
@@ -699,7 +699,10 @@ struct StagedResult {
   std::uint8_t flags{0};
 
   StagedResult() = default;
-  ~StagedResult() { free_big_coefficient(this->coefficient, this->flags); }
+
+  ~StagedResult() {
+    free_big_coefficient(this->coefficient, this->flags);
+  }
 
   StagedResult(const StagedResult &) = delete;
   auto operator=(const StagedResult &) -> StagedResult & = delete;
@@ -862,7 +865,9 @@ namespace sourcemeta::core {
 
 Decimal::Decimal() noexcept = default;
 
-Decimal::~Decimal() { free_big_coefficient(this->coefficient_, this->flags_); }
+Decimal::~Decimal() {
+  free_big_coefficient(this->coefficient_, this->flags_);
+}
 
 Decimal::Decimal(const Decimal &other)
     : coefficient_{other.coefficient_},
@@ -2778,7 +2783,9 @@ auto Decimal::operator-() const -> Decimal {
   return result;
 }
 
-auto Decimal::operator+() const -> Decimal { return *this; }
+auto Decimal::operator+() const -> Decimal {
+  return *this;
+}
 
 auto Decimal::operator++() -> Decimal & {
   *this += Decimal{1};

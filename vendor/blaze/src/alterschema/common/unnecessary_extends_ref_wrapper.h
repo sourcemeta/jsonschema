@@ -2,10 +2,12 @@ class UnnecessaryExtendsRefWrapper final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   UnnecessaryExtendsRefWrapper()
       : SchemaTransformRule{"unnecessary_extends_ref_wrapper",
                             "Wrapping `$ref` in `extends` is only necessary if "
-                            "there are other sibling keywords"} {};
+                            "there are other sibling keywords"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

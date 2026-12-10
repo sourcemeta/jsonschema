@@ -11,7 +11,7 @@
 #include <optional>    // std::optional, std::nullopt
 #include <string>      // std::string
 #include <string_view> // std::string_view
-#include <utility>     // std::move, std::unreachable
+#include <utility>     // std::unreachable
 
 namespace sourcemeta::core {
 
@@ -38,7 +38,7 @@ auto as_buffer(const std::string_view value) -> PUCHAR {
 } // namespace
 
 auto rsa_oaep_encrypt(const PublicKey &key, const RSAOAEPHash hash,
-                      const std::string_view plaintext, const RandomGenerator &)
+                      const std::string_view plaintext, const RandomSource &)
     -> std::optional<std::string> {
   const auto *const internal{key.internal()};
   if (internal == nullptr || internal->kind != PublicKey::Type::RSA) {

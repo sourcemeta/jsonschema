@@ -1,14 +1,14 @@
 #include <sourcemeta/core/http.h>
 #include <sourcemeta/core/text.h>
 
+#include "entropy.h"
+
 #include <algorithm>   // std::ranges::copy
 #include <array>       // std::array
 #include <cstdint>     // std::uint8_t
 #include <optional>    // std::optional, std::nullopt
 #include <span>        // std::span
 #include <string_view> // std::string_view
-
-#include "entropy.h"
 
 namespace sourcemeta::core {
 

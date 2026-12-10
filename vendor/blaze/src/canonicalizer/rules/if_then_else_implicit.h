@@ -1,7 +1,9 @@
 class IfThenElseImplicit final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  IfThenElseImplicit() : SchemaTransformRule{"if_then_else_implicit"} {};
+
+  IfThenElseImplicit() : SchemaTransformRule{"if_then_else_implicit"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

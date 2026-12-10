@@ -2,9 +2,10 @@
 #define SOURCEMETA_BLAZE_COMPILER_UNEVALUATED_H_
 
 #include <sourcemeta/blaze/compiler.h>
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonschema.h>
+
+#include "compile_helpers.h"
 
 #include <cassert>     // assert
 #include <cstddef>     // std::size_t
@@ -12,8 +13,6 @@
 #include <set>         // std::set
 #include <string_view> // std::string_view
 #include <utility>     // std::move, std::pair
-
-#include "compile_helpers.h"
 
 namespace sourcemeta::blaze {
 
@@ -31,7 +30,8 @@ public:
   PathGuard(std::set<std::pair<sourcemeta::core::WeakPointer, bool>> &visited,
             const sourcemeta::core::WeakPointer &pointer, const bool is_static)
       : visited_{visited}, entry_{pointer, is_static},
-        first_visit_{visited.insert(this->entry_).second} {}
+        first_visit_{visited.insert(this->entry_).second} {
+  }
 
   ~PathGuard() {
     if (this->first_visit_) {
@@ -39,7 +39,9 @@ public:
     }
   }
 
-  [[nodiscard]] auto first_visit() const -> bool { return this->first_visit_; }
+  [[nodiscard]] auto first_visit() const -> bool {
+    return this->first_visit_;
+  }
 
   PathGuard(const PathGuard &) = delete;
   auto operator=(const PathGuard &) -> PathGuard & = delete;
@@ -294,26 +296,25 @@ inline auto unevaluated(const sourcemeta::core::JSON &schema,
         // The same pointer may be reachable through alternate identifiers whose
         // dynamic anchors carry a different base, so we register the entry
         // under each of them
-        if (has_unevaluated_properties) {
-          if ((subschema_vocabularies.contains(
-                   sourcemeta::core::SchemaVocabularies::Known::
-                       JSON_SCHEMA_2020_12_UNEVALUATED) &&
-               subschema_vocabularies.contains(
-                   sourcemeta::core::SchemaVocabularies::Known::
-                       JSON_SCHEMA_2020_12_APPLICATOR)) ||
+        if (has_unevaluated_properties &&
+            ((subschema_vocabularies.contains(
+                  sourcemeta::core::SchemaVocabularies::Known::
+                      JSON_SCHEMA_2020_12_UNEVALUATED) &&
               subschema_vocabularies.contains(
                   sourcemeta::core::SchemaVocabularies::Known::
-                      JSON_SCHEMA_2019_09_APPLICATOR)) {
-            std::set<std::pair<sourcemeta::core::WeakPointer, bool>> visited;
-            Context::UnevaluatedEntry unevaluated;
-            find_adjacent_dependencies(
-                "unevaluatedProperties", schema, frame, walker, resolver,
-                {"properties", "patternProperties", "additionalProperties",
-                 "unevaluatedProperties"},
-                location, location, true, visited, unevaluated);
-            register_under_all_bases(result, frame, location,
-                                     UNEVALUATED_PROPERTIES, unevaluated);
-          }
+                      JSON_SCHEMA_2020_12_APPLICATOR)) ||
+             subschema_vocabularies.contains(
+                 sourcemeta::core::SchemaVocabularies::Known::
+                     JSON_SCHEMA_2019_09_APPLICATOR))) {
+          std::set<std::pair<sourcemeta::core::WeakPointer, bool>> visited;
+          Context::UnevaluatedEntry unevaluated;
+          find_adjacent_dependencies(
+              "unevaluatedProperties", schema, frame, walker, resolver,
+              {"properties", "patternProperties", "additionalProperties",
+               "unevaluatedProperties"},
+              location, location, true, visited, unevaluated);
+          register_under_all_bases(result, frame, location,
+                                   UNEVALUATED_PROPERTIES, unevaluated);
         }
 
         if (has_unevaluated_items) {

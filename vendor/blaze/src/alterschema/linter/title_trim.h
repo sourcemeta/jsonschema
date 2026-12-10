@@ -2,10 +2,12 @@ class TitleTrim final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::false_type;
+
   TitleTrim()
       : SchemaTransformRule{
             "title_trim",
-            "Titles should not contain leading or trailing whitespace"} {};
+            "Titles should not contain leading or trailing whitespace"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

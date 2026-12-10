@@ -7,7 +7,7 @@
 
 #include <cassert>       // assert
 #include <cstddef>       // std::size_t
-#include <optional>      // std::optional
+#include <optional>      // std::optional, std::nullopt
 #include <string>        // std::string, std::u32string
 #include <string_view>   // std::string_view, std::u32string_view
 #include <unordered_set> // std::unordered_set
@@ -59,13 +59,11 @@ struct Ecma262SetOperand {
 };
 
 inline auto is_set_syntax_character(const char32_t codepoint) -> bool {
-  return ECMA262_SET_SYNTAX_CHARACTERS.find(codepoint) !=
-         std::u32string_view::npos;
+  return ECMA262_SET_SYNTAX_CHARACTERS.contains(codepoint);
 }
 
 inline auto is_set_reserved_punctuator(const char32_t codepoint) -> bool {
-  return ECMA262_SET_RESERVED_PUNCTUATORS.find(codepoint) !=
-         std::u32string_view::npos;
+  return ECMA262_SET_RESERVED_PUNCTUATORS.contains(codepoint);
 }
 
 inline auto is_ascii_letter(const char32_t codepoint) -> bool {
@@ -349,8 +347,7 @@ struct Ecma262Reader {
       return this->read_group();
     }
 
-    if (current == ECMA262_END ||
-        ECMA262_SYNTAX_CHARACTERS.find(current) != std::u32string_view::npos) {
+    if (current == ECMA262_END || ECMA262_SYNTAX_CHARACTERS.contains(current)) {
       return false;
     }
 
@@ -410,7 +407,7 @@ struct Ecma262Reader {
 
   auto read_modifier_run() -> std::u32string {
     std::u32string result;
-    while (ECMA262_MODIFIERS.find(this->peek()) != std::u32string_view::npos) {
+    while (ECMA262_MODIFIERS.contains(this->peek())) {
       result += this->peek();
       this->position += 1;
     }
@@ -433,7 +430,7 @@ struct Ecma262Reader {
   static auto shares_modifier(const std::u32string_view left,
                               const std::u32string_view right) -> bool {
     for (const auto codepoint : left) {
-      if (right.find(codepoint) != std::u32string_view::npos) {
+      if (right.contains(codepoint)) {
         return true;
       }
     }
@@ -507,7 +504,7 @@ struct Ecma262Reader {
       return true;
     }
 
-    if (ECMA262_CLASS_SHORTHANDS.find(current) != std::u32string_view::npos) {
+    if (ECMA262_CLASS_SHORTHANDS.contains(current)) {
       this->position += 1;
       return true;
     }
@@ -631,8 +628,7 @@ struct Ecma262Reader {
       return this->read_unicode_escape();
     }
 
-    if (current == U'/' ||
-        ECMA262_SYNTAX_CHARACTERS.find(current) != std::u32string_view::npos) {
+    if (current == U'/' || ECMA262_SYNTAX_CHARACTERS.contains(current)) {
       this->position += 1;
       return current;
     }
@@ -857,7 +853,7 @@ struct Ecma262Reader {
         return this->read_set_string_disjunction();
       }
 
-      if (ECMA262_CLASS_SHORTHANDS.find(next) != std::u32string_view::npos) {
+      if (ECMA262_CLASS_SHORTHANDS.contains(next)) {
         this->position += 2;
         return Ecma262SetOperand{.is_character = false,
                                  .value = 0,
@@ -950,8 +946,7 @@ struct Ecma262Reader {
     // punctuator so that later revisions may give them a meaning
     if (is_set_syntax_character(current) ||
         (this->peek(1) == current &&
-         ECMA262_SET_DOUBLED_PUNCTUATORS.find(current) !=
-             std::u32string_view::npos)) {
+         ECMA262_SET_DOUBLED_PUNCTUATORS.contains(current))) {
       return std::nullopt;
     }
 
@@ -982,7 +977,7 @@ struct Ecma262Reader {
       return Ecma262ClassAtom{.is_class = false, .value = U'-'};
     }
 
-    if (ECMA262_CLASS_SHORTHANDS.find(next) != std::u32string_view::npos) {
+    if (ECMA262_CLASS_SHORTHANDS.contains(next)) {
       this->position += 1;
       return Ecma262ClassAtom{.is_class = true, .value = 0};
     }

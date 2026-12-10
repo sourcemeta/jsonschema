@@ -1,11 +1,11 @@
 #include <sourcemeta/core/http.h>
 #include <sourcemeta/core/text.h>
 
+#include "entropy.h"
+
 #include <array>   // std::array
 #include <cstdint> // std::uint8_t
 #include <span>    // std::span
-
-#include "entropy.h"
 
 namespace sourcemeta::core {
 

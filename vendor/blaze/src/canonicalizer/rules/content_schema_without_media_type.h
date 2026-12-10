@@ -5,8 +5,10 @@ private:
 
 public:
   using reframe_after_transform = std::true_type;
+
   ContentSchemaWithoutMediaType()
-      : SchemaTransformRule{"content_schema_without_media_type"} {};
+      : SchemaTransformRule{"content_schema_without_media_type"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

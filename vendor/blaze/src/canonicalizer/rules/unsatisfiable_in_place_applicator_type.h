@@ -1,8 +1,10 @@
 class UnsatisfiableInPlaceApplicatorType final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   UnsatisfiableInPlaceApplicatorType()
-      : SchemaTransformRule{"unsatisfiable_in_place_applicator_type"} {};
+      : SchemaTransformRule{"unsatisfiable_in_place_applicator_type"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,
@@ -20,10 +22,7 @@ public:
          SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_6,
          SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_4,
          SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
-         SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER,
-         SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_2,
-         SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_1,
-         SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_0}));
+         SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER}));
     ONLY_CONTINUE_IF(is_known_type_form(schema.at("type"), vocabularies));
     const auto parent_types{parse_schema_type(schema.at("type"))};
     ONLY_CONTINUE_IF(parent_types.any());

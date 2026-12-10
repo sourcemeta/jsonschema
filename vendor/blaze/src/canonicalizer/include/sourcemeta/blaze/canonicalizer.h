@@ -14,9 +14,8 @@
 #include <sourcemeta/blaze/canonicalizer_export.h>
 #endif
 
-#include <sourcemeta/core/jsonschema.h>
-
 #include <sourcemeta/core/json.h>
+#include <sourcemeta/core/jsonschema.h>
 
 #include <string_view> // std::string_view
 
@@ -43,6 +42,12 @@ namespace sourcemeta::blaze {
 /// beside it. A document that puts one at the top and says anything else
 /// there leaves the given schema untouched and throws
 /// sourcemeta::core::SchemaError, as bundling does.
+///
+/// The dialects older than Draft 3 are not supported. A document read in one
+/// of them, or embedding a resource that is, likewise leaves the given schema
+/// untouched and throws sourcemeta::core::SchemaError. Such a document is
+/// turned down whether it names that dialect itself or is handed it as the
+/// default dialect.
 SOURCEMETA_BLAZE_CANONICALIZER_EXPORT
 auto canonicalize(sourcemeta::core::JSON &schema,
                   const sourcemeta::core::SchemaWalker &walker,

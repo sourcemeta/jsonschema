@@ -2,6 +2,13 @@
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonschema.h>
 
+#include "command.h"
+#include "configuration.h"
+#include "error.h"
+#include "logger.h"
+#include "print.h"
+#include "resolver.h"
+
 #include <array>       // std::to_array
 #include <cassert>     // assert
 #include <cstdint>     // std::uint8_t
@@ -12,13 +19,6 @@
 #include <string>      // std::string
 #include <string_view> // std::string_view
 #include <utility>     // std::move, std::to_underlying
-
-#include "command.h"
-#include "configuration.h"
-#include "error.h"
-#include "logger.h"
-#include "print.h"
-#include "resolver.h"
 
 namespace {
 
@@ -297,7 +297,7 @@ auto make_on_event(const sourcemeta::core::Options &options,
                                 sourcemeta::core::JSON{event.details});
               events_array.push_back(std::move(json_event));
             } else {
-              sourcemeta::jsonschema::try_catch(options, [&]() -> int {
+              sourcemeta::jsonschema::try_catch(options, [&] -> int {
                 throw sourcemeta::jsonschema::InstallError{event.details,
                                                            event.uri};
               });

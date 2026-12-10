@@ -1,6 +1,5 @@
-#include <sourcemeta/core/oidc_encryption.h>
-
 #include <sourcemeta/core/jose.h>
+#include <sourcemeta/core/oidc_encryption.h>
 
 #include <optional>    // std::optional, std::nullopt
 #include <string>      // std::string

@@ -85,6 +85,7 @@ public:
   struct Internal;
   /// Take ownership of a parsed key. Prefer the factory functions below
   explicit PublicKey(Internal *internal) noexcept;
+
   /// Access the parsed key, which the verification functions read. The type is
   /// opaque, so there is nothing a caller can do with it
   [[nodiscard]] auto internal() const noexcept -> const Internal * {

@@ -5,10 +5,9 @@
 #define _DEFAULT_SOURCE
 #endif
 
-#include <mimalloc.h>
-
 #include "entrypoint.h"
 
+#include <mimalloc.h>
 #include <stdlib.h> // size_t, malloc, calloc, realloc, free, posix_memalign, aligned_alloc, valloc, reallocarray
 #include <string.h> // strdup, strndup
 
@@ -128,10 +127,14 @@ char *SOURCEMETA_CORE_ALLOCATOR_REPLACES(realpath)(const char *path,
 #endif
 
 SOURCEMETA_CORE_ALLOCATOR_ENTRYPOINT
-void cfree(void *pointer) { mi_free(pointer); }
+void cfree(void *pointer) {
+  mi_free(pointer);
+}
 
 SOURCEMETA_CORE_ALLOCATOR_ENTRYPOINT
-void *pvalloc(size_t size) { return mi_pvalloc(size); }
+void *pvalloc(size_t size) {
+  return mi_pvalloc(size);
+}
 
 SOURCEMETA_CORE_ALLOCATOR_ENTRYPOINT
 void *memalign(size_t alignment, size_t size) {
@@ -160,7 +163,9 @@ __attribute__((weak)) int reallocarr(void *pointer, size_t count, size_t size) {
 #if defined(__linux__)
 
 SOURCEMETA_CORE_ALLOCATOR_ENTRYPOINT
-void *__libc_malloc(size_t size) { return mi_malloc(size); }
+void *__libc_malloc(size_t size) {
+  return mi_malloc(size);
+}
 
 SOURCEMETA_CORE_ALLOCATOR_ENTRYPOINT
 void *__libc_calloc(size_t count, size_t size) {
@@ -173,16 +178,24 @@ void *__libc_realloc(void *pointer, size_t size) {
 }
 
 SOURCEMETA_CORE_ALLOCATOR_ENTRYPOINT
-void __libc_free(void *pointer) { mi_free(pointer); }
+void __libc_free(void *pointer) {
+  mi_free(pointer);
+}
 
 SOURCEMETA_CORE_ALLOCATOR_ENTRYPOINT
-void __libc_cfree(void *pointer) { mi_free(pointer); }
+void __libc_cfree(void *pointer) {
+  mi_free(pointer);
+}
 
 SOURCEMETA_CORE_ALLOCATOR_ENTRYPOINT
-void *__libc_valloc(size_t size) { return mi_valloc(size); }
+void *__libc_valloc(size_t size) {
+  return mi_valloc(size);
+}
 
 SOURCEMETA_CORE_ALLOCATOR_ENTRYPOINT
-void *__libc_pvalloc(size_t size) { return mi_pvalloc(size); }
+void *__libc_pvalloc(size_t size) {
+  return mi_pvalloc(size);
+}
 
 SOURCEMETA_CORE_ALLOCATOR_ENTRYPOINT
 void *__libc_memalign(size_t alignment, size_t size) {

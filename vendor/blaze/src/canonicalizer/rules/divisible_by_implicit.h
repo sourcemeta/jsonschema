@@ -1,7 +1,9 @@
 class DivisibleByImplicit final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  DivisibleByImplicit() : SchemaTransformRule{"divisible_by_implicit"} {};
+
+  DivisibleByImplicit() : SchemaTransformRule{"divisible_by_implicit"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,
@@ -13,8 +15,7 @@ public:
             const sourcemeta::core::SchemaResolver &) const -> bool override {
     ONLY_CONTINUE_IF(
         vocabularies.contains_any(
-            {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_2,
-             SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
+            {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
              SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER}) &&
         schema.is_object() && !schema.defines("divisibleBy"));
 

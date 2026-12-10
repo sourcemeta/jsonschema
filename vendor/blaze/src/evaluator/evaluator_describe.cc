@@ -166,7 +166,7 @@ template <typename Names>
 auto describe_names(const Names &names, const std::string_view conjunction,
                     std::ostringstream &message) -> void {
   if (names.size() == 1) {
-    message << escape_string(*(names.cbegin()));
+    message << escape_string(*names.cbegin());
     return;
   }
 
@@ -184,7 +184,7 @@ template <typename Values>
 auto describe_values(const Values &values, const std::string_view conjunction,
                      std::ostringstream &message) -> void {
   if (values.size() == 1) {
-    describe_stringify(*(values.cbegin()), message);
+    describe_stringify(*values.cbegin(), message);
     return;
   }
 
@@ -434,6 +434,9 @@ auto is_within_keyword(const sourcemeta::core::WeakPointer &evaluate_path,
       });
 }
 
+// Every caller hands this straight back as its own result, which owns the
+// string, so viewing it would only move the allocation to the call site
+// NOLINTNEXTLINE(modernize-use-string-view)
 auto unknown() -> std::string {
   assert(false);
   return "<unknown>";
@@ -1069,7 +1072,7 @@ auto describe_assertion(const Template &schema_template, const bool valid,
 
     if (value.size() == 1) {
       std::ostringstream constant;
-      describe_stringify(*(value.cbegin()), constant);
+      describe_stringify(*value.cbegin(), constant);
       return render_message(
           message_format(schema_template, step),
           {subject, type_name(value.cbegin()->type()), constant.str()});

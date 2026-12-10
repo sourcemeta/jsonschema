@@ -3,18 +3,12 @@
 #include "helpers.h"
 #include "validation.h"
 
-#include <algorithm> // std::find
+#include <algorithm> // std::ranges::find, std::find
 #include <cassert>   // assert
 #include <utility>   // std::move, std::pair
 
 namespace {
 using sourcemeta::core::JSON;
-
-auto optional_string(const JSON &value, const JSON::StringView name,
-                     const JSON::Object::hash_type &hash) -> bool {
-  const auto *field{value.try_at(name, hash)};
-  return (field == nullptr) || field->is_string();
-}
 
 // The acknowledgment reflects only the subset the server agreed to honor, and
 // a notification type the server does not support is omitted rather than
@@ -39,6 +33,31 @@ auto resolve_level(const sourcemeta::core::JSON *level)
   }
 
   return sourcemeta::core::mcp_resolve_log_level(level->to_string());
+}
+
+// The subscription a caller's own metadata already names, which travels as it
+// reads when no explicit identifier replaces it. A reserved key says what the
+// revision reserving it says, and the one carrying a subscription identifier
+// arrived with subscriptions, so on an earlier revision this key is the
+// caller's own and names nothing here
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions
+auto subscription_in_metadata(
+    const sourcemeta::core::MCPProtocolVersion version,
+    const sourcemeta::core::JSON &parameters)
+    -> const sourcemeta::core::JSON * {
+  if (!sourcemeta::core::mcp_supports_subscriptions_listen(version)) {
+    return nullptr;
+  }
+  const auto *meta{parameters.try_at("_meta", sourcemeta::core::MCP_HASH_META)};
+  // Metadata that is not an object was turned down before reaching here, so
+  // what is left to ask is whether it is there at all
+  assert((meta == nullptr) || meta->is_object());
+  if (meta == nullptr) {
+    return nullptr;
+  }
+
+  return meta->try_at("io.modelcontextprotocol/subscriptionId",
+                      sourcemeta::core::MCP_HASH_META_SUBSCRIPTION_ID);
 }
 } // namespace
 
@@ -149,9 +168,9 @@ auto mcp_resolve_result_type(
   if (*type == "input_required") {
     return type;
   }
-  return std::find(supported_extension_types.begin(),
-                   supported_extension_types.end(),
-                   *type) != supported_extension_types.end()
+  return std::ranges::find(supported_extension_types,
+
+                           *type) != supported_extension_types.end()
              ? type
              : std::nullopt;
 }
@@ -168,21 +187,28 @@ auto mcp_make_notification(const MCPProtocolVersion version,
                     "Notification has an invalid revision or direction");
   internal::require(parameters.is_object() && internal::valid_meta(parameters),
                     "Invalid notification parameters");
-  if (version == MCPProtocolVersion::V_2026_07_28) {
-    if (const auto *meta{
-            parameters.try_at("_meta", sourcemeta::core::MCP_HASH_META)};
-        meta) {
-      internal::require(internal::valid_metadata_object(*meta, false),
-                        "Invalid notification metadata");
-    }
-  }
+  // What the notification goes out naming is the explicit identifier when
+  // there is one, and whatever the caller's own metadata already named
+  // otherwise, since nothing below replaces it. The rules are about the
+  // identifier a client reads off the wire rather than about how it got there
+  const auto *carried_subscription{
+      subscription_id ? &*subscription_id
+                      : subscription_in_metadata(version, parameters)};
+  internal::require(internal::valid_meta(version, parameters),
+                    "Invalid notification metadata");
   if (version == MCPProtocolVersion::V_2026_07_28 && from_server) {
     if (method == MCP_METHOD_NOTIFICATIONS_MESSAGE) {
       internal::require((request_context != nullptr) &&
                             request_context->protocol_version == version &&
                             request_context->log_level,
                         "Logging requires an explicit per-request opt-in");
-      internal::require(!subscription_id.has_value(),
+      // Logging "is request-scoped: the server MUST NOT deliver it on a
+      // subscriptions/listen stream or on any stream other than the one
+      // carrying the response to the request that set the log level". The
+      // feature is deprecated as of this revision and the requirement stands
+      // while it remains in the specification
+      // https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/logging#per-request-log-level
+      internal::require(carried_subscription == nullptr,
                         "Logging cannot be sent on a subscription stream");
     } else if (method == MCP_METHOD_NOTIFICATIONS_PROGRESS) {
       const auto *token{parameters.try_at(
@@ -195,12 +221,16 @@ auto mcp_make_notification(const MCPProtocolVersion version,
                         "Progress must echo the current request's token");
     }
   }
-  if (subscription_id) {
+  if (carried_subscription != nullptr) {
     internal::require(version == MCPProtocolVersion::V_2026_07_28 &&
-                          from_server && internal::valid_id(*subscription_id),
+                          from_server &&
+                          internal::valid_id(*carried_subscription),
                       "Invalid subscription notification context");
   }
   if (method == MCP_METHOD_NOTIFICATIONS_PROGRESS) {
+    // A description whose bytes no message can hold is left out
+    internal::validation::drop_unreportable(parameters, "message",
+                                            sourcemeta::core::MCP_HASH_MESSAGE);
     const auto *token{parameters.try_at(
         "progressToken", sourcemeta::core::MCP_HASH_PROGRESS_TOKEN)};
     const auto *progress{
@@ -213,21 +243,25 @@ auto mcp_make_notification(const MCPProtocolVersion version,
     // time would only turn a number too wide for a binary64 into an error from
     // the conversion rather than a verdict on the notification
     // https://modelcontextprotocol.io/specification/2026-07-28/basic/utilities/progress
-    internal::require((token != nullptr) && internal::valid_id(*token) &&
-                          (progress != nullptr) && progress->is_number() &&
-                          ((total == nullptr) || total->is_number()) &&
-                          optional_string(parameters, "message",
-                                          sourcemeta::core::MCP_HASH_MESSAGE),
-                      "Invalid progress notification");
+    internal::require(
+        (token != nullptr) && internal::valid_id(*token) &&
+            (progress != nullptr) && progress->is_number() &&
+            ((total == nullptr) || total->is_number()) &&
+            internal::validation::string_field(
+                parameters, "message", sourcemeta::core::MCP_HASH_MESSAGE),
+        "Invalid progress notification");
   } else if (method == MCP_METHOD_NOTIFICATIONS_MESSAGE) {
+    // A logger whose bytes no message can hold is left unnamed
+    internal::validation::drop_unreportable(parameters, "logger",
+                                            sourcemeta::core::MCP_HASH_LOGGER);
     const auto *level{
         parameters.try_at("level", sourcemeta::core::MCP_HASH_LEVEL)};
     const auto resolved_level{resolve_level(level)};
     internal::require(
         resolved_level.has_value() &&
             parameters.defines("data", sourcemeta::core::MCP_HASH_DATA) &&
-            optional_string(parameters, "logger",
-                            sourcemeta::core::MCP_HASH_LOGGER),
+            internal::validation::string_field(
+                parameters, "logger", sourcemeta::core::MCP_HASH_LOGGER),
         "Invalid logging notification");
     // No revision lets a client send a logging notification, which the
     // direction test above settles, so what is left to ask is whether this
@@ -240,31 +274,32 @@ auto mcp_make_notification(const MCPProtocolVersion version,
                         "Logging notification is below the request threshold");
     }
   } else if (method == MCP_METHOD_NOTIFICATIONS_CANCELLED) {
+    // A reason whose bytes no message can hold is left out
+    internal::validation::drop_unreportable(parameters, "reason",
+                                            sourcemeta::core::MCP_HASH_REASON);
     const auto *identifier{
         parameters.try_at("requestId", sourcemeta::core::MCP_HASH_REQUEST_ID)};
-    internal::require((identifier != nullptr) &&
-                          internal::valid_id(*identifier) &&
-                          optional_string(parameters, "reason",
-                                          sourcemeta::core::MCP_HASH_REASON),
-                      "Invalid cancellation notification");
+    internal::require(
+        (identifier != nullptr) && internal::valid_id(*identifier) &&
+            internal::validation::string_field(
+                parameters, "reason", sourcemeta::core::MCP_HASH_REASON),
+        "Invalid cancellation notification");
     if (version == MCPProtocolVersion::V_2026_07_28 && from_server) {
       internal::require(
-          subscription_id && *subscription_id == *identifier,
+          (carried_subscription != nullptr) &&
+              *carried_subscription == *identifier,
           "Servers may only cancel the originating listen request");
     }
   } else if (method == MCP_METHOD_NOTIFICATIONS_RESOURCES_UPDATED) {
     internal::require(
-        parameters.defines("uri", sourcemeta::core::MCP_HASH_URI) &&
-            parameters.at("uri", sourcemeta::core::MCP_HASH_URI).is_string(),
+        internal::validation::uri_field(parameters, "uri",
+                                        sourcemeta::core::MCP_HASH_URI, true),
         "Resource update requires a URI");
   } else if (method == MCP_METHOD_NOTIFICATIONS_ELICITATION_COMPLETE) {
-    internal::require(
-        parameters.defines("elicitationId",
-                           sourcemeta::core::MCP_HASH_ELICITATION_ID) &&
-            parameters
-                .at("elicitationId", sourcemeta::core::MCP_HASH_ELICITATION_ID)
-                .is_string(),
-        "Elicitation completion requires an ID");
+    internal::require(internal::validation::string_field(
+                          parameters, "elicitationId",
+                          sourcemeta::core::MCP_HASH_ELICITATION_ID, true),
+                      "Elicitation completion requires an ID");
   } else {
     // Task status and acknowledgment have specialized payloads and must use
     // their owning extension or the acknowledgment builder.
@@ -281,7 +316,8 @@ auto mcp_make_notification(const MCPProtocolVersion version,
        method == MCP_METHOD_NOTIFICATIONS_PROMPTS_LIST_CHANGED ||
        method == MCP_METHOD_NOTIFICATIONS_RESOURCES_LIST_CHANGED ||
        method == MCP_METHOD_NOTIFICATIONS_RESOURCES_UPDATED)) {
-    internal::require(subscription_id && (acknowledged != nullptr),
+    internal::require((carried_subscription != nullptr) &&
+                          (acknowledged != nullptr),
                       "Updates require an acknowledged subscription");
     const bool enabled{
         method == MCP_METHOD_NOTIFICATIONS_TOOLS_LIST_CHANGED
@@ -311,6 +347,7 @@ auto mcp_make_notification(const MCPProtocolVersion version,
   }
   return jsonrpc_make_notification(method, std::move(parameters));
 }
+
 auto mcp_validate_continuation(const MCPProtocolVersion version,
                                const JSON &parameters,
                                const JSON &input_requests) -> bool {

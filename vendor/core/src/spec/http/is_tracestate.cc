@@ -1,7 +1,7 @@
 #include <sourcemeta/core/http.h>
 #include <sourcemeta/core/text.h>
 
-#include <algorithm>   // std::all_of, std::find
+#include <algorithm>   // std::ranges::all_of, std::all_of, std::find
 #include <array>       // std::array
 #include <cstddef>     // std::size_t
 #include <string_view> // std::string_view
@@ -127,12 +127,11 @@ auto http_is_tracestate(const std::string_view value) noexcept -> bool {
       // https://www.w3.org/TR/trace-context/#value
       // https://www.w3.org/TR/baggage/#definition
       if (content.empty() || content.size() > 256 ||
-          !std::all_of(content.begin(), content.end(),
-                       [](const char character) {
-                         const auto byte{static_cast<unsigned char>(character)};
-                         return byte >= 0x20 && byte <= 0x7E &&
-                                character != ',' && character != '=';
-                       })) {
+          !std::ranges::all_of(content, [](const char character) {
+            const auto byte{static_cast<unsigned char>(character)};
+            return byte >= 0x20 && byte <= 0x7E && character != ',' &&
+                   character != '=';
+          })) {
         return false;
       }
     }

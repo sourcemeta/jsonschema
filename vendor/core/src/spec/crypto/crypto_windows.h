@@ -10,9 +10,11 @@
 #endif
 #include <windows.h> // ULONG, LPCWSTR
 
+// clang-format off
 // BCryptExportKey, BCryptHashData, BCRYPT_KEY_HANDLE, BCRYPT_HASH_HANDLE,
 // BCRYPT_SUCCESS
 #include <bcrypt.h>
+// clang-format on
 
 #include <sourcemeta/core/crypto_sign.h>
 #include <sourcemeta/core/crypto_verify.h>

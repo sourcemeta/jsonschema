@@ -1,8 +1,10 @@
 class MinContainsWithoutContains final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   MinContainsWithoutContains()
-      : SchemaTransformRule{"min_contains_without_contains"} {};
+      : SchemaTransformRule{"min_contains_without_contains"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

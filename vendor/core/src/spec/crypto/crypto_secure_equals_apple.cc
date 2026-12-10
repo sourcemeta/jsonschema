@@ -1,7 +1,6 @@
 #include <sourcemeta/core/crypto.h>
 
-#include <cstring> // timingsafe_bcmp
-
+#include <cstring>     // timingsafe_bcmp
 #include <string_view> // std::string_view
 
 namespace sourcemeta::core {

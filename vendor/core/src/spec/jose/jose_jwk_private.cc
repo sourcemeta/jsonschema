@@ -1,13 +1,12 @@
-#include <sourcemeta/core/jose_jwk_private.h>
-
 #include <sourcemeta/core/crypto.h>
+#include <sourcemeta/core/jose_jwk_private.h>
 
 #include "jose_key.h"
 #include "jose_switch.h"
 
 #include <optional>    // std::optional, std::nullopt
 #include <string>      // std::string
-#include <string_view> // std::string_view
+#include <string_view> // std::string_view, std::string_view_literals
 #include <utility>     // std::move
 
 namespace {

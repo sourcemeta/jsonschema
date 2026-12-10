@@ -1,8 +1,10 @@
 class NonApplicableDisallowTypes final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   NonApplicableDisallowTypes()
-      : SchemaTransformRule{"non_applicable_disallow_types"} {};
+      : SchemaTransformRule{"non_applicable_disallow_types"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

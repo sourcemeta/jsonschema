@@ -112,7 +112,8 @@ namespace sourcemeta::blaze {
 
 SchemaTransformRule::SchemaTransformRule(const std::string_view name,
                                          const std::string_view message)
-    : name_{name}, message_{message} {}
+    : name_{name}, message_{message} {
+}
 
 auto SchemaTransformRule::operator==(const SchemaTransformRule &other) const
     -> bool {

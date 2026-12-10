@@ -1,8 +1,7 @@
 #include <sourcemeta/blaze/canonicalizer.h>
-#include <sourcemeta/core/jsonschema.h>
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
+#include <sourcemeta/core/jsonschema.h>
 #include <sourcemeta/core/uri.h>
 
 #include "schema_helpers.h"
@@ -18,7 +17,7 @@
 #include <concepts>      // std::derived_from
 #include <cstddef>       // std::size_t
 #include <cstdint>       // std::uint64_t
-#include <functional>    // std::hash, std::ref
+#include <functional>    // std::hash, std::cref, std::reference_wrapper
 #include <limits>        // std::numeric_limits
 #include <map>           // std::map
 #include <memory>        // std::make_unique, std::unique_ptr
@@ -269,6 +268,23 @@ constexpr std::array<std::string_view, 2> OPENAPI_3_0_DIALECTS{
 auto is_openapi_3_0(const std::string_view dialect) -> bool {
   return std::ranges::find(OPENAPI_3_0_DIALECTS, dialect) !=
          OPENAPI_3_0_DIALECTS.cend();
+}
+
+/// The dialects that predate Draft 3, each of which this library knows only as
+/// a hyper-schema base dialect, none of those drafts having published a
+/// meta-schema of its own. The graph form does not reach them, and neither
+/// does a suite that evaluates what the rules leave behind, so what a rewrite
+/// of one would amount to is unverified. Such a document is turned down rather
+/// than rewritten on no evidence
+auto is_older_than_draft3(const core::SchemaBaseDialect base_dialect) -> bool {
+  switch (base_dialect) {
+    case core::SchemaBaseDialect::JSON_SCHEMA_DRAFT_2_HYPER:
+    case core::SchemaBaseDialect::JSON_SCHEMA_DRAFT_1_HYPER:
+    case core::SchemaBaseDialect::JSON_SCHEMA_DRAFT_0_HYPER:
+      return true;
+    default:
+      return false;
+  }
 }
 
 /// The drafts that let an identifier nest anywhere, so that a subschema can
@@ -1389,7 +1405,6 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
 }
 
 #include "helpers.h"
-
 #include "rules/additional_items_implicit.h"
 #include "rules/allof_false_simplify.h"
 #include "rules/allof_merge_compatible_branches.h"
@@ -1467,17 +1482,12 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
 #include "rules/items_implicit.h"
 #include "rules/max_contains_covered_by_max_items.h"
 #include "rules/max_contains_without_contains.h"
-#include "rules/max_decimal_implicit.h"
-#include "rules/maximum_can_equal_integer_fold.h"
-#include "rules/maximum_can_equal_true_drop.h"
 #include "rules/maximum_real_for_integer.h"
 #include "rules/metadata_keywords_drop.h"
 #include "rules/min_contains_without_contains.h"
 #include "rules/min_items_given_min_contains.h"
 #include "rules/min_length_implicit.h"
 #include "rules/min_properties_covered_by_required.h"
-#include "rules/minimum_can_equal_integer_fold.h"
-#include "rules/minimum_can_equal_true_drop.h"
 #include "rules/minimum_real_for_integer.h"
 #include "rules/modern_official_dialect_with_empty_fragment.h"
 #include "rules/modern_official_dialect_with_http.h"
@@ -1489,7 +1499,6 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
 #include "rules/not_false.h"
 #include "rules/oneof_false_simplify.h"
 #include "rules/oneof_to_anyof_disjoint_types.h"
-#include "rules/optional_property_implicit.h"
 #include "rules/orphan_definitions.h"
 #include "rules/recursive_anchor_false_drop.h"
 #include "rules/required_properties_in_properties.h"
@@ -1532,16 +1541,11 @@ auto canonicalize(sourcemeta::core::JSON &schema,
                   const sourcemeta::core::SchemaResolver &resolver,
                   const std::string_view default_dialect,
                   const std::string_view default_id) -> void {
-  // What a reference overrides at the top of a document includes the dialect
-  // the document names and the container the reference itself goes through, so
-  // reading such a document means picking which of the two to honour. Taking
-  // the name on trust is a guess about a document that says nothing anyone may
-  // read, and dropping it leaves the reference pointing at a container that is
-  // no longer there. Bundling in the dependency refuses the same spelling
-  // rather than choose. The document is turned down as it came in, before a
-  // rule that drops a keyword can take the last sibling away and leave
-  // something that passes for a document naming nothing but a reference
-  if (schema.is_object() && schema.size() > 1 && schema.defines("$ref")) {
+  // A boolean document declares nothing, so the only dialect it can be read in
+  // is the one the caller offers alongside. Framing one without that name
+  // would ask for a base dialect that nothing settles, which is why the rules
+  // below leave such a document alone rather than frame it
+  if (schema.is_object() || !default_dialect.empty()) {
     const core::SchemaFrame frame{core::SchemaFrame::Mode::Locations,
                                   schema,
                                   walker,
@@ -1549,13 +1553,39 @@ auto canonicalize(sourcemeta::core::JSON &schema,
                                   default_dialect,
                                   default_id,
                                   core::SchemaFrame::IdentifierMode::Fallback};
-    const auto root{frame.root_location()};
-    if (root.has_value() && reference_overrides_siblings(frame.vocabularies(
-                                root.value().get(), resolver))) {
+
+    // Every resource the document holds has to be one this pass covers, not
+    // just the one at the top: a resource of an older draft embedded in a
+    // newer document is reached by the same rules, and nothing checks what
+    // they make of it. The question is put to the base dialect rather than to
+    // the name the document spells, so that every spelling of the same draft
+    // is caught, and caught before a rule can normalise one into another
+    if (frame.any_subschema(
+            [](const core::SchemaFrame::Location &location) -> bool {
+              return is_older_than_draft3(location.base_dialect);
+            })) {
       throw core::SchemaError(
-          "Cannot canonicalise a JSON Schema Draft 7 or older with a "
-          "top-level `$ref` (which overrides sibling keywords) without "
-          "introducing undefined behavior");
+          "Cannot canonicalise a JSON Schema older than Draft 3");
+    }
+
+    // What a reference overrides at the top of a document includes the dialect
+    // the document names and the container the reference itself goes through,
+    // so reading such a document means picking which of the two to honour.
+    // Taking the name on trust is a guess about a document that says nothing
+    // anyone may read, and dropping it leaves the reference pointing at a
+    // container that is no longer there. Bundling in the dependency refuses the
+    // same spelling rather than choose. The document is turned down as it came
+    // in, before a rule that drops a keyword can take the last sibling away and
+    // leave something that passes for a document naming nothing but a reference
+    if (schema.is_object() && schema.size() > 1 && schema.defines("$ref")) {
+      const auto root{frame.root_location()};
+      if (root.has_value() && reference_overrides_siblings(frame.vocabularies(
+                                  root.value().get(), resolver))) {
+        throw core::SchemaError(
+            "Cannot canonicalise a JSON Schema Draft 7 or older with a "
+            "top-level `$ref` (which overrides sibling keywords) without "
+            "introducing undefined behavior");
+      }
     }
   }
 
@@ -1564,10 +1594,6 @@ auto canonicalize(sourcemeta::core::JSON &schema,
   rules.push_back(make_rule<ExclusiveMinimumBooleanIntegerFold>());
   rules.push_back(make_rule<ExclusiveMaximumBooleanIntegerFold>());
   rules.push_back(make_rule<UnsatisfiableExclusiveEqualBounds>());
-  rules.push_back(make_rule<MinimumCanEqualIntegerFold>());
-  rules.push_back(make_rule<MaximumCanEqualIntegerFold>());
-  rules.push_back(make_rule<MinimumCanEqualTrueDrop>());
-  rules.push_back(make_rule<MaximumCanEqualTrueDrop>());
   rules.push_back(make_rule<CommentDrop>());
   rules.push_back(make_rule<HyperSchemaKeywordsDrop>());
   rules.push_back(make_rule<MetadataKeywordsDrop>());
@@ -1654,7 +1680,6 @@ auto canonicalize(sourcemeta::core::JSON &schema,
   rules.push_back(make_rule<MinLengthImplicit>());
   rules.push_back(make_rule<MultipleOfImplicit>());
   rules.push_back(make_rule<DivisibleByImplicit>());
-  rules.push_back(make_rule<MaxDecimalImplicit>());
   rules.push_back(make_rule<ItemsImplicit>());
   rules.push_back(make_rule<UnnecessaryAllOfRefWrapperDraft>());
   rules.push_back(make_rule<UnnecessaryExtendsRefWrapper>());
@@ -1682,7 +1707,6 @@ auto canonicalize(sourcemeta::core::JSON &schema,
   rules.push_back(make_rule<EmptyDisallowDrop>());
   rules.push_back(make_rule<AdditionalItemsImplicit>());
   rules.push_back(make_rule<RequiredPropertyImplicit>());
-  rules.push_back(make_rule<OptionalPropertyImplicit>());
   rules.push_back(make_rule<DuplicateDisallowEntries>());
   rules.push_back(make_rule<DuplicateTypeEntries>());
   rules.push_back(make_rule<DisallowArrayToExtends>());

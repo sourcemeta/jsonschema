@@ -26,6 +26,7 @@ public:
   auto operator=(const HTMLBuffer &) -> HTMLBuffer & = delete;
   HTMLBuffer(HTMLBuffer &&) = delete;
   auto operator=(HTMLBuffer &&) -> HTMLBuffer & = delete;
+  ~HTMLBuffer() = default;
 
   /// Reserve capacity for at least a number of bytes in total up front,
   /// keeping the accumulated contents

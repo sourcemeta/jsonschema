@@ -11,7 +11,8 @@
 #include <openssl/evp.h>         // EVP_*
 #include <openssl/param_build.h> // OSSL_PARAM_*
 #include <openssl/pem.h>         // PEM_read_bio_PrivateKey, BIO_*
-#include <openssl/rsa.h> // RSA_PKCS1_PSS_PADDING, RSA_PSS_SALTLEN_DIGEST
+#include <openssl/rsa.h>         // RSA_PKCS1_PSS_PADDING,
+                                 // RSA_PSS_SALTLEN_DIGEST
 
 #include <array>       // std::array
 #include <cassert>     // assert
@@ -19,7 +20,7 @@
 #include <optional>    // std::optional, std::nullopt
 #include <string>      // std::string
 #include <string_view> // std::string_view
-#include <utility>     // std::move, std::unreachable
+#include <utility>     // std::unreachable
 
 namespace {
 
@@ -44,7 +45,9 @@ auto to_message_digest(
 
 // Refuse encrypted documents by offering no password, rather than letting the
 // default callback prompt on the terminal
-auto no_password(char *, int, int, void *) -> int { return 0; }
+auto no_password(char *, int, int, void *) -> int {
+  return 0;
+}
 
 auto to_group_name(const sourcemeta::core::EllipticCurve curve) noexcept
     -> const char * {
@@ -241,7 +244,8 @@ auto encode_ecdsa_signature(const std::string_view der,
 
 namespace sourcemeta::core {
 
-PrivateKey::PrivateKey(Internal *internal) noexcept : internal_{internal} {}
+PrivateKey::PrivateKey(Internal *internal) noexcept : internal_{internal} {
+}
 
 PrivateKey::~PrivateKey() {
   if (internal_ != nullptr) {
@@ -356,7 +360,7 @@ auto make_ec_private_key(const EllipticCurve curve,
                                .field_bytes = curve_field_bytes(curve)}};
 }
 
-auto generate_ec_private_key(const EllipticCurve curve, const RandomGenerator &)
+auto generate_ec_private_key(const EllipticCurve curve, const RandomSource &)
     -> std::optional<PrivateKey> {
   auto *key{EVP_EC_gen(to_group_name(curve))};
   if (key == nullptr) {
@@ -405,7 +409,7 @@ auto rsassa_pkcs1_v15_sign(const PrivateKey &key,
 }
 
 auto rsassa_pss_sign(const PrivateKey &key, const SignatureHashFunction hash,
-                     const std::string_view message, const RandomGenerator &)
+                     const std::string_view message, const RandomSource &)
     -> std::optional<std::string> {
   const auto *internal{key.internal()};
   if (internal == nullptr || internal->kind != PrivateKey::Type::RSA) {

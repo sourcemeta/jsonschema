@@ -4,12 +4,12 @@
 // Curve and algorithm mappings shared by the public JWK and the private
 // JWKPrivate parsing paths
 
-#include "jose_switch.h"
-
 #include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/jose_algorithm.h>
 #include <sourcemeta/core/jose_jwk.h>
 #include <sourcemeta/core/jose_jwk_private.h>
+
+#include "jose_switch.h"
 
 #include <bit>         // std::countl_zero
 #include <cstddef>     // std::size_t
@@ -147,6 +147,7 @@ inline auto elliptic_curve_to_jwk(const EllipticCurve curve) noexcept
 // reverse of the parsing mapping
 inline auto edwards_curve_to_jwk(const EdwardsCurve curve) noexcept
     -> std::string_view {
+  // NOLINTNEXTLINE(readability-trivial-switch)
   switch (curve) {
     SOURCEMETA_CORE_JOSE_FIRST_CASE(EdwardsCurve::Ed25519)
     return "Ed25519";

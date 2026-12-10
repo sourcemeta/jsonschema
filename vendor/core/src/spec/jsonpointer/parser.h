@@ -1,11 +1,11 @@
 #ifndef SOURCEMETA_CORE_JSONPOINTER_PARSER_H_
 #define SOURCEMETA_CORE_JSONPOINTER_PARSER_H_
 
-#include "grammar.h"
-
 #include <sourcemeta/core/json_value.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/jsonpointer_error.h>
+
+#include "grammar.h"
 
 #include <cassert>      // assert
 #include <charconv>     // std::from_chars
@@ -81,6 +81,7 @@ parse_token_begin:
   // containing a sequence of zero or more reference tokens, each prefixed
   // by a '/' (%x2F) character.
   // See https://www.rfc-editor.org/rfc/rfc6901#section-3
+  // NOLINTNEXTLINE(readability-trivial-switch)
   switch (character) {
     case internal::TOKEN_POINTER_SLASH<JSON::Char>:
       goto parse_token_content;
@@ -158,6 +159,7 @@ parse_token_index_end:
     goto done;
   }
   character = JSON::CharTraits::to_char_type(code);
+  // NOLINTNEXTLINE(readability-trivial-switch)
   switch (character) {
     case internal::TOKEN_POINTER_SLASH<JSON::Char>:
       column += 1;

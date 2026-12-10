@@ -10,7 +10,7 @@
 #include <chrono>      // std::chrono::nanoseconds, std::chrono::steady_clock
 #include <cstdint>     // std::uint64_t
 #include <functional>  // std::function
-#include <optional>    // std::optional
+#include <optional>    // std::optional, std::nullopt
 #include <string_view> // std::string_view
 #include <type_traits> // std::is_trivially_copyable_v
 
@@ -58,14 +58,18 @@ public:
   class Iterator {
   public:
     /// Construct the sentinel that the loop compares against.
-    Iterator() : remaining_{0}, parent_{nullptr} {}
+    Iterator() : remaining_{0}, parent_{nullptr} {
+    }
 
     /// Construct the position that walks the given run.
     explicit Iterator(BenchmarkState *const parent)
-        : remaining_{parent->iterations_}, parent_{parent} {}
+        : remaining_{parent->iterations_}, parent_{parent} {
+    }
 
     /// Yield the current iteration.
-    SOURCEMETA_FORCEINLINE auto operator*() const -> Value { return {}; }
+    SOURCEMETA_FORCEINLINE auto operator*() const -> Value {
+      return {};
+    }
 
     /// Advance to the next iteration.
     SOURCEMETA_FORCEINLINE auto operator++() -> Iterator & {
@@ -96,7 +100,9 @@ public:
   };
 
   /// The position the loop starts from.
-  SOURCEMETA_FORCEINLINE auto begin() -> Iterator { return Iterator{this}; }
+  SOURCEMETA_FORCEINLINE auto begin() -> Iterator {
+    return Iterator{this};
+  }
 
   /// The sentinel the loop stops at. Obtaining it starts the clock, so that as
   /// little as possible of the caller's setup falls inside the measurement.
@@ -162,7 +168,7 @@ auto benchmark_use_char_pointer(const volatile char *pointer) -> void;
 // records that it moved off Facebook's folly after hitting compilation problems
 // and settled on these exact constraints
 //
-// NOLINTBEGIN(hicpp-no-assembler)
+// NOLINTBEGIN(portability-no-assembler)
 
 /// @ingroup benchmark
 ///
@@ -233,7 +239,7 @@ SOURCEMETA_FORCEINLINE inline auto benchmark_do_not_optimize(const Type &value)
 #endif
 }
 
-// NOLINTEND(hicpp-no-assembler)
+// NOLINTEND(portability-no-assembler)
 
 /// @ingroup benchmark
 ///
@@ -266,14 +272,12 @@ auto benchmark_run(int argc, char **argv) -> int;
 // every naming rule that would otherwise apply to it
 #define SOURCEMETA_CORE_BENCHMARK_REGISTER(name)                               \
   static auto sourcemeta_benchmark_body_##name(                                \
-      ::sourcemeta::core::BenchmarkState &)                                    \
-      ->void;                                                                  \
+      ::sourcemeta::core::BenchmarkState &) -> void;                           \
   [[maybe_unused]] static const int sourcemeta_benchmark_registration_##name = \
       ::sourcemeta::core::benchmark_register(                                  \
           #name, __FILE__, __LINE__, &sourcemeta_benchmark_body_##name);       \
   static auto sourcemeta_benchmark_body_##name(                                \
-      ::sourcemeta::core::BenchmarkState &state)                               \
-      ->void
+      ::sourcemeta::core::BenchmarkState &state) -> void
 
 #define BENCHMARK(name) SOURCEMETA_CORE_BENCHMARK_REGISTER(name)
 // NOLINTEND(cert-err58-cpp,bugprone-throwing-static-initialization)

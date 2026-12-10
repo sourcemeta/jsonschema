@@ -1,6 +1,6 @@
-#include "crypto_kdf.h"
-
 #include <sourcemeta/core/crypto_error.h>
+
+#include "crypto_kdf.h"
 
 #include <openssl/core_names.h> // OSSL_KDF_PARAM_*
 #include <openssl/kdf.h>        // EVP_KDF_*, EVP_KDF_HKDF_MODE_*
@@ -23,7 +23,11 @@ struct HkdfAlgorithm {
           "Could not fetch the OpenSSL HKDF algorithm");
     }
   }
-  ~HkdfAlgorithm() { EVP_KDF_free(this->handle); }
+
+  ~HkdfAlgorithm() {
+    EVP_KDF_free(this->handle);
+  }
+
   HkdfAlgorithm(const HkdfAlgorithm &) = delete;
   HkdfAlgorithm(HkdfAlgorithm &&) = delete;
   auto operator=(const HkdfAlgorithm &) -> HkdfAlgorithm & = delete;

@@ -5,10 +5,9 @@
 #include <sourcemeta/core/jose_export.h>
 #endif
 
+#include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/jose_algorithm.h>
 #include <sourcemeta/core/jose_jwk_private.h>
-
-#include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/json.h>
 
 #include <optional>    // std::optional
@@ -38,7 +37,7 @@ namespace sourcemeta::core {
 SOURCEMETA_CORE_JOSE_EXPORT
 auto jws_sign(const JWSAlgorithm algorithm,
               const std::string_view signing_input, const JWKPrivate &key,
-              const RandomGenerator &generator = system_random_generator)
+              const RandomSource &source = system_random_source())
     -> std::optional<std::string>;
 
 /// @ingroup jose
@@ -64,7 +63,7 @@ auto jws_sign(const JWSAlgorithm algorithm,
 /// ```
 SOURCEMETA_CORE_JOSE_EXPORT
 auto jwt_sign(const JSON &header, const JSON &payload, const JWKPrivate &key,
-              const RandomGenerator &generator = system_random_generator)
+              const RandomSource &source = system_random_source())
     -> std::optional<std::string>;
 
 } // namespace sourcemeta::core

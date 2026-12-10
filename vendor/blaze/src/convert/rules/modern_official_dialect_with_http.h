@@ -1,7 +1,8 @@
 class ModernOfficialDialectWithHttp final : public SchemaTransformRule {
 public:
   ModernOfficialDialectWithHttp()
-      : SchemaTransformRule{"modern_official_dialect_with_http"} {};
+      : SchemaTransformRule{"modern_official_dialect_with_http"} {
+  }
 
   [[nodiscard]] auto condition(const sourcemeta::core::JSON &schema,
                                const sourcemeta::core::JSON &,

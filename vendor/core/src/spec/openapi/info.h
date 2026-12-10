@@ -1,11 +1,10 @@
 #ifndef SOURCEMETA_CORE_OPENAPI_INFO_H_
 #define SOURCEMETA_CORE_OPENAPI_INFO_H_
 
+#include <sourcemeta/core/email.h>
 #include <sourcemeta/core/openapi.h>
 
 #include "helpers.h"
-
-#include <sourcemeta/core/email.h>
 
 #include <array>       // std::array
 #include <string_view> // std::string_view

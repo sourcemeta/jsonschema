@@ -3,7 +3,6 @@
 
 // NOLINTNEXTLINE(misc-header-include-cycle)
 #include <sourcemeta/blaze/evaluator.h>
-
 #include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/css.h>
 #include <sourcemeta/core/dns.h>
@@ -13,7 +12,9 @@
 #include <sourcemeta/core/time.h>
 #include <sourcemeta/core/uritemplate.h>
 
-#include <cassert> // assert
+#include <algorithm> // std::ranges::any_of, std::ranges::find
+#include <cassert>   // assert
+#include <vector>    // std::vector
 
 // TODO(C++23): Replace SOURCEMETA_ASSUME with [[assume]] when available
 // across all compilers (Clang 19, GCC 13)
@@ -227,9 +228,9 @@ resolve_string_target(const JSON::String *property_target, const JSON &instance,
   const auto &target{resolve_instance(instance, relative_instance_location)};
   if (!target.is_string()) [[unlikely]] {
     return nullptr;
-  } else {
-    return &target.to_string();
   }
+
+  return &target.to_string();
 }
 
 // The entries a loop matches on, and the entries a loop that counts what it
@@ -297,13 +298,12 @@ inline auto type_set_test(const ValueTypes &types,
 inline auto effective_type_strict_real(const JSON &instance) noexcept
     -> JSON::Type {
   const auto real_type{instance.type()};
-  switch (real_type) {
-    case JSON::Type::Decimal:
-      return instance.to_decimal().is_integer() ? JSON::Type::Integer
-                                                : JSON::Type::Real;
-    default:
-      return real_type;
+  if (real_type == JSON::Type::Decimal) {
+    return instance.to_decimal().is_integer() ? JSON::Type::Integer
+                                              : JSON::Type::Real;
   }
+
+  return real_type;
 }
 
 // An integral number that no 64-bit integer can hold cannot be narrowed to one
@@ -398,6 +398,16 @@ inline auto integer_within_bounds(const JSON &target,
   return false;
 }
 
+inline auto regex_matches(const ValueRegex &regex, const JSON::String &value)
+    -> bool {
+  const auto result{matches(regex.first, value)};
+  if (result == sourcemeta::core::RegexMatchResult::Exhausted) [[unlikely]] {
+    throw EvaluationRegexExhaustedError{regex.second};
+  }
+
+  return result == sourcemeta::core::RegexMatchResult::Match;
+}
+
 template <typename T>
 inline auto assume_value(const Value &variant) noexcept -> const T & {
   const auto *pointer{std::get_if<T>(&variant)};
@@ -446,13 +456,11 @@ inline auto evaluate_instruction_with_property(
 
 #define INSTRUCTION_DIRECT(name, value_type)                                   \
   SOURCEMETA_FORCEINLINE inline auto DIRECT_##name(                            \
-      const sourcemeta::core::JSON &target, const value_type &value)           \
-      ->bool
+      const sourcemeta::core::JSON &target, const value_type &value) -> bool
 
 #define INSTRUCTION_DIRECT_COPY(name, value_type)                              \
   SOURCEMETA_FORCEINLINE inline auto DIRECT_##name(                            \
-      const sourcemeta::core::JSON &target, const value_type value)            \
-      ->bool
+      const sourcemeta::core::JSON &target, const value_type value) -> bool
 
 #define DIRECT(name, target, value) DIRECT_##name(target, value)
 
@@ -796,7 +804,7 @@ INSTRUCTION_HANDLER(AssertionTypeObjectUpper) {
 INSTRUCTION_HANDLER(AssertionRegex) {
   EVALUATE_BEGIN_IF_STRING(AssertionRegex);
   const auto &value{assume_value<ValueRegex>(instruction.value)};
-  result = matches(value.first, target);
+  result = regex_matches(value, target);
   EVALUATE_END(AssertionRegex);
 }
 
@@ -842,7 +850,9 @@ INSTRUCTION_HANDLER(AssertionObjectSizeGreater) {
   EVALUATE_END(AssertionObjectSizeGreater);
 }
 
-INSTRUCTION_DIRECT(AssertionEqual, ValueJSON) { return target == value; }
+INSTRUCTION_DIRECT(AssertionEqual, ValueJSON) {
+  return target == value;
+}
 
 INSTRUCTION_HANDLER(AssertionEqual) {
   EVALUATE_BEGIN_NO_PRECONDITION(AssertionEqual);
@@ -2076,7 +2086,7 @@ INSTRUCTION_HANDLER(LoopPropertiesUnevaluatedExcept) {
 
       if (std::ranges::any_of(filter_regexes,
                               [&entry](const auto &pattern) -> bool {
-                                return matches(pattern.first, entry.first);
+                                return regex_matches(pattern, entry.first);
                               })) {
         continue;
       }
@@ -2452,7 +2462,7 @@ INSTRUCTION_HANDLER(LoopPropertiesRegex) {
   const auto &value{assume_value<ValueRegex>(instruction.value)};
   result = true;
   for (const auto &entry : target.as_object()) {
-    if (!matches(value.first, entry.first)) {
+    if (!regex_matches(value, entry.first)) {
       continue;
     }
 
@@ -2485,7 +2495,7 @@ INSTRUCTION_HANDLER(LoopPropertiesRegexClosed) {
   result = true;
   const auto &value{assume_value<ValueRegex>(instruction.value)};
   for (const auto &entry : target.as_object()) {
-    if (!matches(value.first, entry.first)) [[unlikely]] {
+    if (!regex_matches(value, entry.first)) [[unlikely]] {
       result = false;
       break;
     }
@@ -2576,7 +2586,7 @@ INSTRUCTION_HANDLER(LoopPropertiesExcept) {
 
     if (std::ranges::any_of(filter_regexes,
                             [&entry](const auto &pattern) -> bool {
-                              return matches(pattern.first, entry.first);
+                              return regex_matches(pattern, entry.first);
                             })) {
       continue;
     }
@@ -2840,6 +2850,9 @@ INSTRUCTION_HANDLER(LoopItems) {
       for (const auto &child : instruction.children) {
         bool child_ok;
         if (direct_children) [[likely]] {
+          // One of this file's tables that reaches an instruction without
+          // going through the dispatcher, which holds a single entry here
+          // NOLINTNEXTLINE(readability-trivial-switch)
           switch (child.type) {
             case InstructionIndex::AssertionTypeArrayBounded:
               child_ok =
@@ -2929,9 +2942,32 @@ INSTRUCTION_HANDLER(LoopItemsUnevaluated) {
   result = true;
 
   if (!context.evaluator->is_evaluated(&target, context.frame)) {
-    for (std::size_t index = 0; index < target.array_size(); index++) {
+    constexpr std::size_t INITIAL_LINEAR_LOOKUPS{4};
+    constexpr std::size_t MINIMUM_INDEXED_BATCH{32};
+    const auto item_count{target.array_size()};
+    const auto &marks{context.evaluator->evaluated};
+    std::vector<const JSON *> visible_marks;
+    std::vector<const JSON *> *spare{nullptr};
+    for (std::size_t index = 0; index < item_count; index++) {
+      if (visible_marks.empty() && index >= INITIAL_LINEAR_LOOKUPS &&
+          item_count - index >= MINIMUM_INDEXED_BATCH &&
+          marks.size() - context.frame >= MINIMUM_INDEXED_BATCH) {
+        static thread_local std::vector<const JSON *> spare_marks;
+        spare = &spare_marks;
+        visible_marks.swap(spare_marks);
+        visible_marks.reserve(marks.size() - context.frame);
+        for (auto mark = context.frame; mark < marks.size(); mark++) {
+          visible_marks.push_back(marks[mark]);
+        }
+      }
+
       const auto &new_instance{target.at(index)};
-      if (context.evaluator->is_evaluated(&new_instance, context.frame)) {
+      const auto already_evaluated{
+          visible_marks.empty()
+              ? context.evaluator->is_evaluated(&new_instance, context.frame)
+              : std::ranges::find(visible_marks, &new_instance) !=
+                    visible_marks.cend()};
+      if (already_evaluated) {
         continue;
       }
 
@@ -2941,19 +2977,25 @@ INSTRUCTION_HANDLER(LoopItemsUnevaluated) {
       for (const auto &child : instruction.children) {
         if (!EVALUATE_RECURSE(child, new_instance)) [[unlikely]] {
           result = false;
-          if constexpr (HasCallback) {
-            context.evaluator->instance_location.pop_back();
-          }
-          EVALUATE_END(LoopItemsUnevaluated);
+          break;
         }
       }
 
       if constexpr (HasCallback) {
         context.evaluator->instance_location.pop_back();
       }
+      if (!result) [[unlikely]] {
+        break;
+      }
     }
 
-    context.evaluator->evaluate(&target);
+    if (spare != nullptr && visible_marks.capacity() > spare->capacity()) {
+      visible_marks.clear();
+      visible_marks.swap(*spare);
+    }
+    if (result) {
+      context.evaluator->evaluate(&target);
+    }
   }
 
   EVALUATE_END(LoopItemsUnevaluated);
@@ -3328,6 +3370,7 @@ INSTRUCTION_HANDLER(LoopContains) {
 
   EVALUATE_END(LoopContains);
 }
+
 // NOLINTEND(readability-identifier-naming)
 
 #undef INSTRUCTION_HANDLER

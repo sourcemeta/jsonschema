@@ -1,8 +1,10 @@
 class AllOfMergeCompatibleBranches final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   AllOfMergeCompatibleBranches()
-      : SchemaTransformRule{"allof_merge_compatible_branches"} {};
+      : SchemaTransformRule{"allof_merge_compatible_branches"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

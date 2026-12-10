@@ -1,16 +1,16 @@
 #ifndef SOURCEMETA_CORE_MCP_VALIDATION_H_
 #define SOURCEMETA_CORE_MCP_VALIDATION_H_
 
+#include <sourcemeta/core/http.h>
 #include <sourcemeta/core/mcp.h>
+#include <sourcemeta/core/text.h>
+#include <sourcemeta/core/time.h>
+#include <sourcemeta/core/unicode.h>
+#include <sourcemeta/core/uri.h>
 
 #include "helpers.h"
 
-#include <sourcemeta/core/http.h>
-#include <sourcemeta/core/text.h>
-#include <sourcemeta/core/time.h>
-#include <sourcemeta/core/uri.h>
-
-#include <algorithm>        // std::all_of
+#include <algorithm>        // std::ranges::all_of, std::all_of
 #include <cassert>          // assert
 #include <initializer_list> // std::initializer_list
 #include <set>              // std::set
@@ -24,8 +24,13 @@ inline auto require(const bool condition, const StaticString message) -> void {
   }
 }
 
+// An identifier travels inside a message, and "JSON-RPC messages MUST be UTF-8
+// encoded", so bytes that are not text name nothing a peer can read back
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
 inline auto valid_id(const JSON &identifier) noexcept -> bool {
-  return identifier.is_string() || identifier.is_integral();
+  return (identifier.is_string() &&
+          sourcemeta::core::is_valid_utf8(identifier.to_string())) ||
+         identifier.is_integral();
 }
 
 inline auto valid_implementation(MCPProtocolVersion version, const JSON &value,
@@ -49,6 +54,7 @@ inline auto valid_input_response(JSON::StringView method, const JSON &request,
                                  const JSON &value) -> bool;
 inline auto valid_meta(const JSON &value) -> bool;
 inline auto valid_meta(MCPProtocolVersion version, const JSON &value) -> bool;
+inline auto valid_metadata_keys(const JSON &meta) -> bool;
 inline auto valid_metadata_object(const JSON &meta, bool received) -> bool;
 inline auto valid_log_level(JSON::StringView value) noexcept -> bool;
 
@@ -63,11 +69,50 @@ inline auto field(const JSON &value, const JSON::StringView name,
   return value.is_object() ? value.try_at(name, hash) : nullptr;
 }
 
+// A message carries what it names, and "JSON-RPC messages MUST be UTF-8
+// encoded", so a member named in one has to be text rather than bytes no
+// message can hold
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
 inline auto string_field(const JSON &value, const JSON::StringView name,
                          const JSON::Object::hash_type &hash,
                          const bool required = false) -> bool {
   const auto *item{field(value, name, hash)};
-  return item == nullptr ? !required : item->is_string();
+  return item == nullptr ? !required
+                         : (item->is_string() &&
+                            sourcemeta::core::is_valid_utf8(item->to_string()));
+}
+
+// Every entry of an array of strings carries bytes a message can hold
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+inline auto text_array(const JSON &value) -> bool {
+  return std::all_of(value.as_array().cbegin(), value.as_array().cend(),
+                     [](const auto &entry) {
+                       return sourcemeta::core::is_valid_utf8(
+                           entry.to_string());
+                     });
+}
+
+// A member a message reports only when there is something to report is left
+// out when its bytes are not text, since a message cannot carry them and an
+// absence there says nothing a reader is misled by
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+inline auto reportable(const JSON::StringView value) -> bool {
+  return !value.empty() && sourcemeta::core::is_valid_utf8(value);
+}
+
+// A member already standing in an object is dropped from it on the same
+// grounds, which leaves the message carrying everything else it names, while a
+// member of the wrong type is left where it is for its own check to turn down.
+// What an object holds shifts as a member leaves it, so a caller reaches for
+// this either before it takes a pointer into that object or once it is done
+// with the pointers it holds
+inline auto drop_unreportable(JSON &value, const JSON::StringView name,
+                              const JSON::Object::hash_type &hash) -> void {
+  const auto *item{field(value, name, hash)};
+  if ((item != nullptr) && item->is_string() &&
+      !sourcemeta::core::is_valid_utf8(item->to_string())) {
+    value.erase(name, hash);
+  }
 }
 
 inline auto
@@ -76,7 +121,7 @@ optional_fields(const JSON &value,
                     std::pair<JSON::StringView, JSON::Object::hash_type>>
                     names,
                 const JSON::Type type) -> bool {
-  return std::all_of(names.begin(), names.end(), [&](const auto name) {
+  return std::ranges::all_of(names, [&](const auto name) {
     const auto *item{field(value, name.first, name.second)};
     return item == nullptr || item->type() == type;
   });
@@ -114,7 +159,10 @@ inline auto timestamp_field(const JSON &value, const JSON::StringView name,
 }
 
 // A media type is the one the HTTP module already parses, since the examples
-// the specification gives are ordinary ones such as "image/svg+xml"
+// the specification gives are ordinary ones such as "image/svg+xml". A field
+// value admits octets a message cannot hold, and a quoted parameter is where
+// they reach a type that otherwise reads as one, so this asks for text as well
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
 inline auto media_type_field(const JSON &value, const JSON::StringView name,
                              const JSON::Object::hash_type &hash,
                              const bool required = false) -> bool {
@@ -124,14 +172,18 @@ inline auto media_type_field(const JSON &value, const JSON::StringView name,
   }
 
   return item->is_string() &&
+         sourcemeta::core::is_valid_utf8(item->to_string()) &&
          sourcemeta::core::http_parse_media_type(item->to_string()).has_value();
 }
 
 // "A standard URI pointing to an icon resource", and for a resource the
 // security considerations turn the same expectation into a requirement:
 // "Servers MUST validate all resource URIs". A resource is addressed by scheme,
-// which is why this asks for a URI rather than a reference to resolve
+// which is why this asks for a URI rather than a reference to resolve. An
+// implementation's website is named the same way, carrying the same format, so
+// it is read the same way
 // https://modelcontextprotocol.io/specification/2026-07-28/schema#icon
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#implementation
 // https://modelcontextprotocol.io/specification/2026-07-28/server/resources#security-considerations
 inline auto uri_field(const JSON &value, const JSON::StringView name,
                       const JSON::Object::hash_type &hash,
@@ -161,7 +213,7 @@ inline auto icon_size(const JSON::StringView value) -> bool {
 
   // A pair, so exactly one separator with a run of decimal digits either side
   return value.find('x', separator + 1) == JSON::StringView::npos &&
-         std::all_of(value.begin(), value.end(), [](const char character) {
+         std::ranges::all_of(value, [](const char character) {
            return sourcemeta::core::is_digit(character) || character == 'x';
          });
 }
@@ -228,8 +280,14 @@ inline auto icons(const JSON &value, const bool received = false) -> bool {
         return false;
       }
 
+      // The shape a size takes is written into the description of the member
+      // as what it "should" be rather than stated as a requirement, so what
+      // this module builds follows it while what a peer sends is asked for
+      // bytes a message can hold, as the members beside it already are
+      // https://modelcontextprotocol.io/specification/2026-07-28/schema#icon
       for (const auto &size : sizes->as_array()) {
-        if (!received && !icon_size(size.to_string())) {
+        if (received ? !sourcemeta::core::is_valid_utf8(size.to_string())
+                     : !icon_size(size.to_string())) {
           return false;
         }
       }
@@ -344,13 +402,13 @@ inline auto metadata_key(const JSON::StringView key, const bool prefix_required)
     }
     name = key.substr(slash + 1);
   }
-  return name.empty() ||
-         (sourcemeta::core::is_alphanum(name.front()) &&
-          sourcemeta::core::is_alphanum(name.back()) &&
-          std::all_of(name.begin(), name.end(), [](const char character) {
-            return sourcemeta::core::is_alphanum(character) ||
-                   character == '_' || character == '-' || character == '.';
-          }));
+  return name.empty() || (sourcemeta::core::is_alphanum(name.front()) &&
+                          sourcemeta::core::is_alphanum(name.back()) &&
+                          std::ranges::all_of(name, [](const char character) {
+                            return sourcemeta::core::is_alphanum(character) ||
+                                   character == '_' || character == '-' ||
+                                   character == '.';
+                          }));
 }
 
 inline auto sampling_block(const JSON &value, const bool received = false)
@@ -482,9 +540,14 @@ inline auto sampling_options(const JSON &params) -> bool {
       (temperature != nullptr) && !temperature->is_number()) {
     return false;
   }
+  // A stop sequence is one of the strings generation stops on, so bytes no
+  // message can hold would have the request stop on something the caller never
+  // gave rather than leave an entry out
+  // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
   if (const auto *stop{field(params, "stopSequences",
                              sourcemeta::core::MCP_HASH_STOP_SEQUENCES)};
-      (stop != nullptr) && !stop->is_array_of_strings()) {
+      (stop != nullptr) &&
+      (!stop->is_array_of_strings() || !text_array(*stop))) {
     return false;
   }
   if (const auto *choice{
@@ -566,20 +629,36 @@ inline auto valid_meta(const MCPProtocolVersion version, const JSON &value)
     -> bool {
   const auto *meta{
       validation::field(value, "_meta", sourcemeta::core::MCP_HASH_META)};
-  return meta == nullptr || (version == MCPProtocolVersion::V_2026_07_28
-                                 ? valid_metadata_object(*meta, false)
-                                 : meta->is_object());
+  if (meta == nullptr) {
+    return true;
+  }
+  if (version == MCPProtocolVersion::V_2026_07_28) {
+    return valid_metadata_object(*meta, false);
+  }
+  // "Key name format: valid _meta key names have two segments: an optional
+  // prefix, and a name" is stated from 2025-06-18 on and repeated by every
+  // revision after it, while the reserved tracing values the metadata object
+  // also holds arrived later still. So a key follows its format from the
+  // revision that asks for it. The oldest revision describes the member
+  // without stating any format for a key, which leaves nothing to ask there
+  // https://modelcontextprotocol.io/specification/2025-06-18/basic/index#_meta
+  return meta->is_object() && (version == MCPProtocolVersion::V_2025_03_26 ||
+                               valid_metadata_keys(*meta));
 }
 
-inline auto valid_metadata_object(const JSON &meta, const bool received)
-    -> bool {
-  if (!meta.is_object()) {
-    return false;
-  }
+inline auto valid_metadata_keys(const JSON &meta) -> bool {
   for (const auto &entry : meta.as_object()) {
     if (!validation::metadata_key(entry.first, false)) {
       return false;
     }
+  }
+  return true;
+}
+
+inline auto valid_metadata_object(const JSON &meta, const bool received)
+    -> bool {
+  if (!meta.is_object() || !valid_metadata_keys(meta)) {
+    return false;
   }
   // MCP states the three reserved tracing values as a requirement on the
   // sender, so a value that does not follow its format makes the metadata
@@ -646,8 +725,12 @@ inline auto valid_implementation(const MCPProtocolVersion version,
   return !mcp_supports_implementation_description(version) ||
          (validation::string_field(value, "description",
                                    sourcemeta::core::MCP_HASH_DESCRIPTION) &&
-          validation::string_field(value, "websiteUrl",
-                                   sourcemeta::core::MCP_HASH_WEBSITE_URL) &&
+          (received ? validation::string_field(
+                          value, "websiteUrl",
+                          sourcemeta::core::MCP_HASH_WEBSITE_URL)
+                    : validation::uri_field(
+                          value, "websiteUrl",
+                          sourcemeta::core::MCP_HASH_WEBSITE_URL)) &&
           validation::icons(value, received));
 }
 
@@ -658,16 +741,17 @@ inline auto make_implementation(const MCPProtocolVersion version,
                            sourcemeta::core::MCP_HASH_NAME);
   result.assign_assume_new("version", JSON{value.version},
                            sourcemeta::core::MCP_HASH_VERSION);
-  if (mcp_supports_implementation_title(version) && !value.title.empty()) {
+  if (mcp_supports_implementation_title(version) &&
+      validation::reportable(value.title)) {
     result.assign_assume_new("title", JSON{value.title},
                              sourcemeta::core::MCP_HASH_TITLE);
   }
   if (mcp_supports_implementation_description(version)) {
-    if (!value.description.empty()) {
+    if (validation::reportable(value.description)) {
       result.assign_assume_new("description", JSON{value.description},
                                sourcemeta::core::MCP_HASH_DESCRIPTION);
     }
-    if (!value.website_url.empty()) {
+    if (validation::reportable(value.website_url)) {
       result.assign_assume_new("websiteUrl", JSON{value.website_url},
                                sourcemeta::core::MCP_HASH_WEBSITE_URL);
     }
@@ -883,6 +967,29 @@ inline auto valid_tool(const MCPProtocolVersion version, const JSON &value)
            JSON::Type::Boolean))) {
     return false;
   }
+  // Execution settings arrive with one revision and are gone by the next, and
+  // the one carrying them names the three values the support takes, as
+  // "forbidden", "optional" and "required", so a tool going out with another
+  // names a mode no client was asked to implement
+  // https://modelcontextprotocol.io/specification/2025-11-25/schema#toolexecution
+  if (version == MCPProtocolVersion::V_2025_11_25) {
+    if (const auto *execution{validation::field(
+            value, "execution", sourcemeta::core::MCP_HASH_EXECUTION)};
+        execution != nullptr) {
+      if (!execution->is_object()) {
+        return false;
+      }
+      if (const auto *support{
+              validation::field(*execution, "taskSupport",
+                                sourcemeta::core::MCP_HASH_TASK_SUPPORT)};
+          (support != nullptr) &&
+          (!support->is_string() || (support->to_string() != "forbidden" &&
+                                     support->to_string() != "optional" &&
+                                     support->to_string() != "required"))) {
+        return false;
+      }
+    }
+  }
   return true;
 }
 
@@ -907,12 +1014,27 @@ inline auto valid_resource(const MCPProtocolVersion version, const JSON &value,
     return false;
   }
   if (contents) {
+    // Contents hold what they carry in one of two members and a message
+    // carries whichever of them is there, so an entry carrying neither of them
+    // as text reports nothing, while which of the two a caller gives stays its
+    // own choice
+    // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
     const auto *text{
         validation::field(value, "text", sourcemeta::core::MCP_HASH_TEXT)};
     const auto *blob{
         validation::field(value, "blob", sourcemeta::core::MCP_HASH_BLOB)};
-    return ((text != nullptr) && text->is_string()) ||
-           ((blob != nullptr) && blob->is_string());
+    const auto carries_text{(text != nullptr) && text->is_string()};
+    const auto carries_blob{(blob != nullptr) && blob->is_string()};
+    // A member the entry carries is one the message has to hold, so an
+    // unreadable one is turned down rather than merely left uncounted, which
+    // would send it anyway on the strength of the other
+    if (carries_text && !sourcemeta::core::is_valid_utf8(text->to_string())) {
+      return false;
+    }
+    if (carries_blob && !sourcemeta::core::is_valid_utf8(blob->to_string())) {
+      return false;
+    }
+    return carries_text || carries_blob;
   }
   const auto *size{
       validation::field(value, "size", sourcemeta::core::MCP_HASH_SIZE)};
@@ -985,7 +1107,13 @@ inline auto valid_prompt(const MCPProtocolVersion version, const JSON &value)
 inline auto valid_input_requests(const JSON &value,
                                  const MCPClientCapabilities &capabilities)
     -> bool {
-  if (!value.is_object()) {
+  // The keys are the identifiers whoever answers reads each request back by:
+  // "inputRequests keys are server assigned identifiers and MUST be unique
+  // within the scope of the request", so a repeated one names two requests an
+  // answer cannot tell apart. This parser keeps repeated members rather than
+  // collapsing them, so a duplicate really does reach here
+  // https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr
+  if (!value.is_object() || !value.unique_keys()) {
     return false;
   }
   for (const auto &entry : value.as_object()) {
@@ -994,7 +1122,12 @@ inline auto valid_input_requests(const JSON &value,
                                          sourcemeta::core::MCP_HASH_METHOD)};
     const auto *params{validation::field(request, "params",
                                          sourcemeta::core::MCP_HASH_PARAMS)};
-    if ((method == nullptr) || !method->is_string() ||
+    // The result names every request it asks for and the continuation answers
+    // each one by that name, so a name no message can hold leaves a request
+    // neither side can speak of rather than a member to leave out
+    // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+    if (!sourcemeta::core::is_valid_utf8(entry.first) || (method == nullptr) ||
+        !method->is_string() ||
         request.defines("id", sourcemeta::core::MCP_HASH_ID) ||
         request.defines("jsonrpc", sourcemeta::core::MCP_HASH_JSONRPC)) {
       return false;
@@ -1126,6 +1259,7 @@ inline auto valid_input_response(const JSON::StringView method,
       const auto *uri{
           validation::field(root, "uri", sourcemeta::core::MCP_HASH_URI)};
       if ((uri == nullptr) || !uri->is_string() ||
+          !sourcemeta::core::is_valid_utf8(uri->to_string()) ||
           !uri->to_string().starts_with("file://") ||
           !validation::string_field(root, "name",
                                     sourcemeta::core::MCP_HASH_NAME) ||

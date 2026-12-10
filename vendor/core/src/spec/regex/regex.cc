@@ -1,17 +1,19 @@
+#include <sourcemeta/core/preprocessor.h>
 #include <sourcemeta/core/regex.h>
 #include <sourcemeta/core/unicode.h>
-
-#include <pcre2.h>
 
 #include "ecma262.h"
 #include "iregexp.h"
 #include "permissive.h"
 
+#include <pcre2.h> // pcre2_*, PCRE2_*
+
 #include <cassert>      // assert
 #include <charconv>     // std::from_chars
 #include <cstddef>      // std::size_t
 #include <cstdint>      // std::uint32_t
-#include <regex>        // std::regex, std::smatch, std::regex_match
+#include <regex>        // std::regex, std::smatch, std::cmatch,
+                        // std::regex_match
 #include <string>       // std::string
 #include <string_view>  // std::string_view
 #include <system_error> // std::errc
@@ -38,6 +40,10 @@ auto compile_pcre2(const std::string &pattern, const std::uint32_t options)
   return RegexTypePCRE2{std::shared_ptr<void>(pcre2_regex)};
 }
 
+auto to_match_result(const bool matched) -> RegexMatchResult {
+  return matched ? RegexMatchResult::Match : RegexMatchResult::NoMatch;
+}
+
 auto matches_range(const RegexTypeRange &range, const std::string_view value)
     -> bool {
   // ECMA-262 "." matches a single code point, not a single byte, so the
@@ -45,8 +51,74 @@ auto matches_range(const RegexTypeRange &range, const std::string_view value)
   return utf8_codepoint_within(value, range.first, range.second);
 }
 
-auto matches_pcre2(const RegexTypePCRE2 &regex, const std::string_view value)
-    -> bool {
+// Only a definite no match is a verdict. Every other way of not matching
+// leaves the question open, so a matching resource that runs out, now or in a
+// future release of the engine, never reads as an answer the engine never gave
+auto classify_pcre2_result(const int match_result) -> RegexMatchResult {
+  if (match_result >= 0) {
+    return RegexMatchResult::Match;
+  }
+
+  return match_result == PCRE2_ERROR_NOMATCH ? RegexMatchResult::NoMatch
+                                             : RegexMatchResult::Exhausted;
+}
+
+// The just-in-time fast path answers from a machine stack of a fixed size, so a
+// quantifier over a group runs out of frames on a subject that the interpretive
+// path, which grows them on the heap, still reaches a verdict on. Which of the
+// two the engine took is no business of a caller, so the answer must not depend
+// on it. This stays out of line so that reaching a verdict costs what it did
+// before there was anywhere else to go
+SOURCEMETA_NOINLINE auto
+matches_pcre2_failure(pcre2_code *regex, const std::string_view value,
+                      pcre2_match_data *match_data, const int match_result)
+    -> RegexMatchResult {
+  assert(match_result < 0);
+  if (match_result != PCRE2_ERROR_JIT_STACKLIMIT) {
+    return classify_pcre2_result(match_result);
+  }
+
+  return classify_pcre2_result(pcre2_match(
+      regex, reinterpret_cast<PCRE2_SPTR>(value.data()), value.size(), 0,
+      PCRE2_NO_UTF_CHECK | PCRE2_NO_JIT, match_data, nullptr));
+}
+
+auto substitute_pcre2(pcre2_code *regex, const std::string_view subject,
+                      const std::string_view replacement,
+                      const std::uint32_t options, std::string &result) -> int {
+  // A replacement that only shortens the subject fits on the first attempt,
+  // and anything longer reports what it needs rather than truncating
+  result.assign(subject.size() + 1, '\0');
+  PCRE2_SIZE result_size{result.size()};
+  int substitute_result{pcre2_substitute(
+      regex, reinterpret_cast<PCRE2_SPTR>(subject.data()), subject.size(), 0,
+      options, nullptr, nullptr,
+      reinterpret_cast<PCRE2_SPTR>(replacement.data()), replacement.size(),
+      reinterpret_cast<PCRE2_UCHAR *>(result.data()), &result_size)};
+
+  // The room an overflow needs is reported back through the length, which stays
+  // unset when the substitution ran out of memory for something else. Only the
+  // former can be retried, as the latter would size the buffer from a sentinel
+  if (substitute_result == PCRE2_ERROR_NOMEMORY && result_size != PCRE2_UNSET) {
+    result.resize(result_size);
+    result_size = result.size();
+    substitute_result = pcre2_substitute(
+        regex, reinterpret_cast<PCRE2_SPTR>(subject.data()), subject.size(), 0,
+        options, nullptr, nullptr,
+        reinterpret_cast<PCRE2_SPTR>(replacement.data()), replacement.size(),
+        reinterpret_cast<PCRE2_UCHAR *>(result.data()), &result_size);
+  }
+
+  if (substitute_result >= 0) {
+    result.resize(result_size);
+  }
+
+  return substitute_result;
+}
+
+SOURCEMETA_NOINLINE auto matches_pcre2(const RegexTypePCRE2 &regex,
+                                       const std::string_view value)
+    -> RegexMatchResult {
   auto *pcre2_code_ptr{static_cast<pcre2_code *>(regex.code.get())};
   // Allocated once per thread and reused across calls to avoid
   // allocating every time. It is intentionally never freed, as
@@ -55,13 +127,15 @@ auto matches_pcre2(const RegexTypePCRE2 &regex, const std::string_view value)
   thread_local pcre2_match_data *match_data{
       pcre2_match_data_create(1, nullptr)};
   // A null context selects the built-in default limits, which guarantee
-  // that pathological patterns applied to adversarial inputs terminate.
-  // Note that exhausting any matching resource, like the machine stack
-  // of the just-in-time fast path on long values, counts as a failure
+  // that pathological patterns applied to adversarial inputs terminate
   const int match_result{
       pcre2_match(pcre2_code_ptr, reinterpret_cast<PCRE2_SPTR>(value.data()),
                   value.size(), 0, PCRE2_NO_UTF_CHECK, match_data, nullptr)};
-  return match_result >= 0;
+  if (match_result >= 0) {
+    return RegexMatchResult::Match;
+  }
+
+  return matches_pcre2_failure(pcre2_code_ptr, value, match_data, match_result);
 }
 
 } // namespace
@@ -151,18 +225,21 @@ auto to_regex(const std::string_view pattern, const RegexDialect dialect,
                            PCRE2_MATCH_INVALID_UTF | PCRE2_ALLOW_EMPTY_CLASS);
 }
 
-auto matches(const Regex &regex, const std::string_view value) -> bool {
+auto matches(const Regex &regex, const std::string_view value)
+    -> RegexMatchResult {
   switch (static_cast<RegexIndex>(regex.index())) {
     case RegexIndex::Prefix:
-      return value.starts_with(*std::get_if<RegexTypePrefix>(&regex));
+      return to_match_result(
+          value.starts_with(*std::get_if<RegexTypePrefix>(&regex)));
     case RegexIndex::NonEmpty:
-      return !value.empty();
+      return to_match_result(!value.empty());
     case RegexIndex::Range:
-      return matches_range(*std::get_if<RegexTypeRange>(&regex), value);
+      return to_match_result(
+          matches_range(*std::get_if<RegexTypeRange>(&regex), value));
     case RegexIndex::PCRE2:
       return matches_pcre2(*std::get_if<RegexTypePCRE2>(&regex), value);
     case RegexIndex::Noop:
-      return true;
+      return RegexMatchResult::Match;
   }
 
     // Clang settles that no other value arrives, so only GCC and MSVC
@@ -173,53 +250,43 @@ auto matches(const Regex &regex, const std::string_view value) -> bool {
 }
 
 auto replace_all(const Regex &regex, const std::string_view subject,
-                 const std::string_view replacement) -> std::string {
+                 const std::string_view replacement)
+    -> std::optional<std::string> {
   assert(std::holds_alternative<RegexTypePCRE2>(regex));
   const RegexTypePCRE2 *pcre2_regex{std::get_if<RegexTypePCRE2>(&regex)};
   auto *pcre2_code_ptr{static_cast<pcre2_code *>(pcre2_regex->code.get())};
 
-  constexpr std::uint32_t OPTIONS{
+  constexpr std::uint32_t REPLACE_OPTIONS{
       PCRE2_SUBSTITUTE_GLOBAL | PCRE2_SUBSTITUTE_LITERAL |
       PCRE2_SUBSTITUTE_OVERFLOW_LENGTH | PCRE2_NO_UTF_CHECK};
 
-  // A replacement that only shortens the subject fits on the first attempt,
-  // and anything longer reports what it needs rather than truncating
-  std::string result(subject.size() + 1, '\0');
-  PCRE2_SIZE result_size{result.size()};
-  int substitute_result{pcre2_substitute(
-      pcre2_code_ptr, reinterpret_cast<PCRE2_SPTR>(subject.data()),
-      subject.size(), 0, OPTIONS, nullptr, nullptr,
-      reinterpret_cast<PCRE2_SPTR>(replacement.data()), replacement.size(),
-      reinterpret_cast<PCRE2_UCHAR *>(result.data()), &result_size)};
-
-  // The room an overflow needs is reported back through the length, which stays
-  // unset when the substitution ran out of memory for something else. Only the
-  // former can be retried, as the latter would size the buffer from a sentinel
-  if (substitute_result == PCRE2_ERROR_NOMEMORY && result_size != PCRE2_UNSET) {
-    result.resize(result_size);
-    result_size = result.size();
-    substitute_result = pcre2_substitute(
-        pcre2_code_ptr, reinterpret_cast<PCRE2_SPTR>(subject.data()),
-        subject.size(), 0, OPTIONS, nullptr, nullptr,
-        reinterpret_cast<PCRE2_SPTR>(replacement.data()), replacement.size(),
-        reinterpret_cast<PCRE2_UCHAR *>(result.data()), &result_size);
+  std::string result;
+  auto substitute_result{substitute_pcre2(pcre2_code_ptr, subject, replacement,
+                                          REPLACE_OPTIONS, result)};
+  if (substitute_result == PCRE2_ERROR_JIT_STACKLIMIT) {
+    substitute_result =
+        substitute_pcre2(pcre2_code_ptr, subject, replacement,
+                         REPLACE_OPTIONS | PCRE2_NO_JIT, result);
   }
 
-  // Exhausting a matching resource counts as finding nothing to rewrite, which
-  // keeps this consistent with how matching treats the same condition
+  // Exhausting a matching resource leaves what to rewrite unknown, which keeps
+  // this consistent with how matching treats the same condition
   if (substitute_result < 0) {
-    return std::string{subject};
+    return std::nullopt;
   }
 
-  result.resize(result_size);
   return result;
 }
 
 auto matches_if_valid(const std::string_view pattern,
                       const std::string_view value, const RegexDialect dialect)
-    -> bool {
+    -> std::optional<RegexMatchResult> {
   const auto regex{to_regex(pattern, dialect)};
-  return regex.has_value() && matches(regex.value(), value);
+  if (!regex.has_value()) {
+    return std::nullopt;
+  }
+
+  return matches(regex.value(), value);
 }
 
 auto is_regex_ecma(const std::string_view pattern) -> bool {

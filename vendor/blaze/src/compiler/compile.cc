@@ -8,6 +8,12 @@
 #include <format>     // std::format
 #include <functional> // std::cref, std::reference_wrapper
 // TODO(C++23): Consider std::flat_map/std::flat_set when available in libc++
+#include "compile_helpers.h"
+#include "message.h"
+#include "postprocess.h"
+#include "unevaluated.h"
+#include "upstream.h"
+
 #include <map>           // std::map
 #include <set>           // std::set
 #include <string_view>   // std::string_view
@@ -15,12 +21,6 @@
 #include <utility>       // std::move, std::pair
 #include <variant>       // std::holds_alternative
 #include <vector>        // std::vector
-
-#include "compile_helpers.h"
-#include "message.h"
-#include "postprocess.h"
-#include "unevaluated.h"
-#include "upstream.h"
 
 namespace {
 
@@ -260,10 +260,14 @@ auto keyword_shape_error(
       if (keyword == "title" || keyword == "description" ||
           keyword == "contentEncoding" || keyword == "contentMediaType") {
         return value.is_string() ? nullptr : EXPECTED_STRING;
-      } else if (keyword == "examples") {
+      }
+
+      if (keyword == "examples") {
         return value.is_array() ? nullptr : EXPECTED_ARRAY;
-      } else if (keyword == "deprecated" || keyword == "readOnly" ||
-                 keyword == "writeOnly") {
+      }
+
+      if (keyword == "deprecated" || keyword == "readOnly" ||
+          keyword == "writeOnly") {
         return value.is_boolean() ? nullptr : EXPECTED_BOOLEAN;
       }
 
@@ -321,7 +325,9 @@ public:
     this->depth_ += 1;
   }
 
-  ~DepthGuard() { this->depth_ -= 1; }
+  ~DepthGuard() {
+    this->depth_ -= 1;
+  }
 
   DepthGuard(const DepthGuard &) = delete;
   auto operator=(const DepthGuard &) -> DepthGuard & = delete;

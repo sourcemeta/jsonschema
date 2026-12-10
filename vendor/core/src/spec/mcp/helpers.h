@@ -3,7 +3,7 @@
 
 #include <sourcemeta/core/json.h>
 
-#include <algorithm>   // std::all_of
+#include <algorithm>   // std::ranges::all_of
 #include <string_view> // std::string_view, std::string_view_literals
 
 namespace sourcemeta::core {
@@ -181,8 +181,12 @@ inline constexpr auto MCP_HASH_DATA{
     sourcemeta::core::JSON::Object::hash("data"sv)};
 inline constexpr auto MCP_HASH_ELICITATION_ID{
     sourcemeta::core::JSON::Object::hash("elicitationId"sv)};
+inline constexpr auto MCP_HASH_ELICITATIONS{
+    sourcemeta::core::JSON::Object::hash("elicitations"sv)};
 inline constexpr auto MCP_HASH_ERROR{
     sourcemeta::core::JSON::Object::hash("error"sv)};
+inline constexpr auto MCP_HASH_EXECUTION{
+    sourcemeta::core::JSON::Object::hash("execution"sv)};
 inline constexpr auto MCP_HASH_HAS_MORE{
     sourcemeta::core::JSON::Object::hash("hasMore"sv)};
 inline constexpr auto MCP_HASH_HINTS{
@@ -257,6 +261,8 @@ inline constexpr auto MCP_HASH_SYSTEM_PROMPT{
     sourcemeta::core::JSON::Object::hash("systemPrompt"sv)};
 inline constexpr auto MCP_HASH_TASKS{
     sourcemeta::core::JSON::Object::hash("tasks"sv)};
+inline constexpr auto MCP_HASH_TASK_SUPPORT{
+    sourcemeta::core::JSON::Object::hash("taskSupport"sv)};
 inline constexpr auto MCP_HASH_TEMPERATURE{
     sourcemeta::core::JSON::Object::hash("temperature"sv)};
 inline constexpr auto MCP_HASH_THEME{
@@ -297,7 +303,7 @@ inline auto mcp_is_plain_header_value(const JSON::StringView value) noexcept
     return false;
   }
 
-  return std::all_of(value.begin(), value.end(), [](const char character) {
+  return std::ranges::all_of(value, [](const char character) {
     const auto byte{static_cast<unsigned char>(character)};
     return byte >= 0x20 && byte < 0x7f;
   });
@@ -309,14 +315,27 @@ inline auto mcp_is_plain_header_value(const JSON::StringView value) noexcept
 inline constexpr auto MCP_HEADER_SENTINEL_PREFIX{"=?base64?"sv};
 inline constexpr auto MCP_HEADER_SENTINEL_SUFFIX{"?="sv};
 
+// "To avoid ambiguity, clients MUST also Base64-encode any plain-ASCII value
+// that matches the sentinel pattern (i.e., starts with =?base64? and ends with
+// ?=)". A value short enough for the two markers to share an octet still
+// matches that pattern. It encloses no body and is therefore not an encoded
+// form, but a reader holding the same pattern cannot tell, which is the
+// ambiguity a producer encodes to avoid
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http#value-encoding
+inline auto mcp_matches_header_sentinel(const JSON::StringView value) noexcept
+    -> bool {
+  return value.starts_with(MCP_HEADER_SENTINEL_PREFIX) &&
+         value.ends_with(MCP_HEADER_SENTINEL_SUFFIX);
+}
+
 // The shortest form accepted is the two markers alone, around an empty body.
 // A conforming producer never emits one, since a value that encodes to nothing
 // is empty and an empty value needs no encoding, but reading one back costs
-// nothing and the original rule was no stricter
+// nothing and the original rule was no stricter. Anything shorter leaves the
+// two markers overlapping and encloses no body to decode
 inline auto mcp_is_encoded_header_value(const JSON::StringView value) noexcept
     -> bool {
-  return value.starts_with(MCP_HEADER_SENTINEL_PREFIX) &&
-         value.ends_with(MCP_HEADER_SENTINEL_SUFFIX) &&
+  return mcp_matches_header_sentinel(value) &&
          value.size() >= MCP_HEADER_SENTINEL_PREFIX.size() +
                              MCP_HEADER_SENTINEL_SUFFIX.size();
 }

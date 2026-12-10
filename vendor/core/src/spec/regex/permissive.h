@@ -7,7 +7,7 @@
 #include <bitset>      // std::bitset
 #include <cassert>     // assert
 #include <cstddef>     // std::size_t
-#include <optional>    // std::optional
+#include <optional>    // std::optional, std::nullopt
 #include <string>      // std::string
 #include <string_view> // std::string_view
 #include <utility>     // std::move, std::pair
@@ -730,6 +730,7 @@ inline auto check_group_opener(const std::string &pattern,
     }
   }
 }
+
 // A `\uXXXX` escape, which this dialect spells as `\x{XXXX}`. Answers
 // whether it consumed the escape (RFC 9485 Section 3)
 inline auto translate_unicode_escape(const std::string &pattern,
@@ -781,6 +782,7 @@ inline auto translate_property_escape(const std::string &pattern,
     result += current;
   }
 }
+
 inline auto translate_permissive(const std::string &pattern)
     -> PermissiveResult {
   if (exceeds_class_depth(pattern)) {
@@ -887,10 +889,9 @@ inline auto translate_permissive(const std::string &pattern)
       continue;
     }
 
-    if (next == 'u' && position + 2 < pattern.size()) {
-      if (translate_unicode_escape(pattern, position, result)) {
-        continue;
-      }
+    if ((next == 'u' && position + 2 < pattern.size()) &&
+        translate_unicode_escape(pattern, position, result)) {
+      continue;
     }
 
     // Named backreference \k<name> (ECMA-262 since 2018)

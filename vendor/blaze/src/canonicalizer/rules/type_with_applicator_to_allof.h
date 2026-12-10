@@ -1,8 +1,10 @@
 class TypeWithApplicatorToAllOf final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   TypeWithApplicatorToAllOf()
-      : SchemaTransformRule{"type_with_applicator_to_allof"} {};
+      : SchemaTransformRule{"type_with_applicator_to_allof"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

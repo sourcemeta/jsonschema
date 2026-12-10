@@ -1,7 +1,9 @@
 class ConstAsEnum final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  ConstAsEnum() : SchemaTransformRule{"const_as_enum"} {};
+
+  ConstAsEnum() : SchemaTransformRule{"const_as_enum"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

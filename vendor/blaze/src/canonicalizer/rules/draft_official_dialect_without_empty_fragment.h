@@ -2,8 +2,10 @@ class DraftOfficialDialectWithoutEmptyFragment final
     : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   DraftOfficialDialectWithoutEmptyFragment()
-      : SchemaTransformRule{"draft_official_dialect_without_empty_fragment"} {};
+      : SchemaTransformRule{"draft_official_dialect_without_empty_fragment"} {
+  }
 
   [[nodiscard]] auto condition(const sourcemeta::core::JSON &schema,
                                const sourcemeta::core::JSON &,
@@ -25,19 +27,13 @@ public:
         dialect == "http://json-schema.org/draft-04/schema" ||
         dialect == "http://json-schema.org/draft-04/hyper-schema" ||
         dialect == "http://json-schema.org/draft-03/schema" ||
-        dialect == "http://json-schema.org/draft-03/hyper-schema" ||
-        dialect == "http://json-schema.org/draft-02/schema" ||
-        dialect == "http://json-schema.org/draft-02/hyper-schema" ||
-        dialect == "http://json-schema.org/draft-01/schema" ||
-        dialect == "http://json-schema.org/draft-01/hyper-schema" ||
-        dialect == "http://json-schema.org/draft-00/schema" ||
-        dialect == "http://json-schema.org/draft-00/hyper-schema");
+        dialect == "http://json-schema.org/draft-03/hyper-schema");
     return true;
   }
 
   auto transform(sourcemeta::core::JSON &schema) const -> void override {
     auto dialect{std::move(schema.at("$schema")).to_string()};
-    dialect += "#";
+    dialect += '#';
     schema.at("$schema").into(sourcemeta::core::JSON{dialect});
   }
 };

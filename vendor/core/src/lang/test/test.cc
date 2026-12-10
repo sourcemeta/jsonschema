@@ -4,15 +4,17 @@
 #include <sourcemeta/core/test.h>
 #include <sourcemeta/core/text.h>
 
+#include <atomic>          // std::atomic, std::memory_order_relaxed
 #include <cstddef>         // std::size_t
 #include <cstdlib>         // EXIT_SUCCESS, EXIT_FAILURE
 #include <exception>       // std::exception
 #include <filesystem>      // std::filesystem::path
 #include <functional>      // std::function
 #include <iostream>        // std::cout
+#include <set>             // std::set
 #include <source_location> // std::source_location
 #include <sstream>         // std::ostringstream
-#include <string>          // std::string
+#include <string>          // std::string, std::to_string
 #include <string_view>     // std::string_view
 #include <utility>         // std::move
 #include <vector>          // std::vector
@@ -62,6 +64,9 @@ auto print_diagnostic(std::string_view message) -> void {
 
 namespace sourcemeta::core {
 
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<std::size_t> test_assertions{0};
+
 auto test_register(std::string_view suite, std::string_view name,
                    std::string_view file, int line, std::function<void()> body)
     -> int {
@@ -82,6 +87,7 @@ auto test_register(std::string_view name, std::function<void()> body,
 
 [[noreturn]] auto test_report_failure(std::string_view file, int line,
                                       std::string_view message) -> void {
+  // NOLINTNEXTLINE(bugprone-std-exception-baseclass)
   throw TestAbortError{base_name(file) + ":" + std::to_string(line) + ": " +
                        std::string{message}};
 }
@@ -148,8 +154,14 @@ auto test_run(int argc, char **argv) -> int {
   }
 
   std::vector<const RegisteredTest *> selected;
+  std::set<std::string> identifiers;
+  std::vector<std::string> duplicates;
   for (const auto &entry : registry()) {
     const std::string identifier{entry.suite + "." + entry.name};
+    if (!identifiers.insert(identifier).second) {
+      duplicates.push_back(identifier);
+    }
+
     if (needle.empty() || identifier.starts_with(needle)) {
       selected.push_back(&entry);
     }
@@ -171,6 +183,18 @@ auto test_run(int argc, char **argv) -> int {
     return EXIT_FAILURE;
   }
 
+  // A name is both how a case is reported and how a filter selects it, so two
+  // tests that share one cannot be told apart. This only arises where names
+  // are computed, as a name written twice as a macro fails to compile
+  if (!duplicates.empty()) {
+    for (const auto &identifier : duplicates) {
+      print_diagnostic("the test name is registered more than once: " +
+                       identifier);
+    }
+
+    return EXIT_FAILURE;
+  }
+
   std::size_t number{0};
   std::size_t passed{0};
   std::size_t failed{0};
@@ -180,9 +204,22 @@ auto test_run(int argc, char **argv) -> int {
     const std::string identifier{entry->suite + "." + entry->name};
 
     try {
+      // A test that runs to the end without checking anything is reported as a
+      // failure rather than a pass, as it proves nothing about the code it
+      // names. Reading the tally either side of the body counts whatever the
+      // body reached, through however many helpers, fixtures or wrapper macros
+      const auto assertions{test_assertions.load(std::memory_order_relaxed)};
       entry->body();
-      std::cout << "ok " << number << " - " << identifier << "\n";
-      passed += 1;
+      if (test_assertions.load(std::memory_order_relaxed) == assertions) {
+        std::cout << "not ok " << number << " - " << identifier << "\n";
+        print_diagnostic(base_name(entry->file) + ":" +
+                         std::to_string(entry->line) +
+                         ": the test made no assertions");
+        failed += 1;
+      } else {
+        std::cout << "ok " << number << " - " << identifier << "\n";
+        passed += 1;
+      }
     } catch (const TestAbortError &error) {
       std::cout << "not ok " << number << " - " << identifier << "\n";
       print_diagnostic(error.message);

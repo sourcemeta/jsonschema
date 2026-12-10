@@ -2,7 +2,6 @@
 #define SOURCEMETA_BLAZE_BINPACK_LOADER_V1_STRING_H_
 
 #include <sourcemeta/blaze/binpack.h>
-
 #include <sourcemeta/core/json.h>
 
 #include <cassert> // assert
@@ -14,7 +13,7 @@ namespace sourcemeta::blaze::v1 {
 // they keep their casing rather than following the C++ naming convention
 // NOLINTBEGIN(readability-identifier-naming)
 
-auto UTF8_STRING_NO_LENGTH(const sourcemeta::core::JSON &options)
+inline auto UTF8_STRING_NO_LENGTH(const sourcemeta::core::JSON &options)
     -> BinPackEncoding {
   assert(options.defines("size"));
   const auto &size{options.at("size")};
@@ -24,8 +23,9 @@ auto UTF8_STRING_NO_LENGTH(const sourcemeta::core::JSON &options)
       .size = static_cast<std::uint64_t>(size.to_integer())};
 }
 
-auto FLOOR_VARINT_PREFIX_UTF8_STRING_SHARED(
-    const sourcemeta::core::JSON &options) -> BinPackEncoding {
+inline auto
+FLOOR_VARINT_PREFIX_UTF8_STRING_SHARED(const sourcemeta::core::JSON &options)
+    -> BinPackEncoding {
   assert(options.defines("minimum"));
   const auto &minimum{options.at("minimum")};
   assert(minimum.is_integer());
@@ -34,8 +34,9 @@ auto FLOOR_VARINT_PREFIX_UTF8_STRING_SHARED(
       .minimum = static_cast<std::uint64_t>(minimum.to_integer())};
 }
 
-auto ROOF_VARINT_PREFIX_UTF8_STRING_SHARED(
-    const sourcemeta::core::JSON &options) -> BinPackEncoding {
+inline auto
+ROOF_VARINT_PREFIX_UTF8_STRING_SHARED(const sourcemeta::core::JSON &options)
+    -> BinPackEncoding {
   assert(options.defines("maximum"));
   const auto &maximum{options.at("maximum")};
   assert(maximum.is_integer());
@@ -44,8 +45,9 @@ auto ROOF_VARINT_PREFIX_UTF8_STRING_SHARED(
       .maximum = static_cast<std::uint64_t>(maximum.to_integer())};
 }
 
-auto BOUNDED_8BIT_PREFIX_UTF8_STRING_SHARED(
-    const sourcemeta::core::JSON &options) -> BinPackEncoding {
+inline auto
+BOUNDED_8BIT_PREFIX_UTF8_STRING_SHARED(const sourcemeta::core::JSON &options)
+    -> BinPackEncoding {
   assert(options.defines("minimum"));
   assert(options.defines("maximum"));
   const auto &minimum{options.at("minimum")};
@@ -59,12 +61,12 @@ auto BOUNDED_8BIT_PREFIX_UTF8_STRING_SHARED(
       .maximum = static_cast<std::uint64_t>(maximum.to_integer())};
 }
 
-auto RFC3339_DATE_INTEGER_TRIPLET(
+inline auto RFC3339_DATE_INTEGER_TRIPLET(
     [[maybe_unused]] const sourcemeta::core::JSON &options) -> BinPackEncoding {
   return sourcemeta::blaze::RFC3339_DATE_INTEGER_TRIPLET{};
 }
 
-auto PREFIX_VARINT_LENGTH_STRING_SHARED(
+inline auto PREFIX_VARINT_LENGTH_STRING_SHARED(
     [[maybe_unused]] const sourcemeta::core::JSON &options) -> BinPackEncoding {
   return sourcemeta::blaze::PREFIX_VARINT_LENGTH_STRING_SHARED{};
 }

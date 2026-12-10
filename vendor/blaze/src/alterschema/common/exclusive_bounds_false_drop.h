@@ -2,11 +2,13 @@ class ExclusiveBoundsFalseDrop final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   ExclusiveBoundsFalseDrop()
       : SchemaTransformRule{
             "exclusive_bounds_false_drop",
             "Setting `exclusiveMinimum` or `exclusiveMaximum` to `false` "
-            "adds no constraint"} {};
+            "adds no constraint"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

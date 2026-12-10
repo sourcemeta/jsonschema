@@ -11,7 +11,7 @@
 #include <charconv>  // std::to_chars, std::from_chars, std::chars_format
 #include <cmath>     // std::signbit
 #include <cstddef>   // std::size_t
-#include <cstdint>   // std::int32_t
+#include <cstdint>   // std::int32_t, std::int64_t
 #include <optional>  // std::optional, std::nullopt
 #include <utility>   // std::unreachable
 

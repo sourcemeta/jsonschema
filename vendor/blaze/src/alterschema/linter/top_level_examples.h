@@ -2,11 +2,13 @@ class TopLevelExamples final : public SchemaTransformRule {
 public:
   using mutates = std::false_type;
   using reframe_after_transform = std::false_type;
+
   TopLevelExamples()
       : SchemaTransformRule{
             "top_level_examples",
             "Set a non-empty examples array at the top level of the schema to "
-            "illustrate the expected data"} {};
+            "illustrate the expected data"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

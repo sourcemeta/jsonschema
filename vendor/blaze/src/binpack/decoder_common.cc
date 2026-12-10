@@ -8,7 +8,8 @@
 namespace sourcemeta::blaze {
 
 BinPackDecoder::BinPackDecoder(Stream &input)
-    : sourcemeta::core::BinaryReader{input} {}
+    : sourcemeta::core::BinaryReader{input} {
+}
 
 auto BinPackDecoder::read(const BinPackEncoding &encoding)
     -> sourcemeta::core::JSON {

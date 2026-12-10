@@ -81,7 +81,8 @@ public:
 
 protected:
   /// Construct the error given its message.
-  explicit Error(const StaticString message) noexcept : message_{message} {}
+  explicit Error(const StaticString message) noexcept : message_{message} {
+  }
 
 private:
   StaticString message_;

@@ -1,22 +1,21 @@
+#include <sourcemeta/blaze/compiler.h>
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonschema.h>
 #include <sourcemeta/core/regex.h>
 #include <sourcemeta/core/yaml.h>
 
-#include <sourcemeta/blaze/compiler.h>
-
-#include <algorithm> // std::transform
-#include <cctype>    // std::toupper
-#include <iomanip>   // std::hex, std::setw, std::setfill
-#include <iostream>  // std::cerr, std::cout
-#include <sstream>   // std::ostringstream
-
 #include "command.h"
 #include "configuration.h"
 #include "error.h"
 #include "resolver.h"
 #include "utils.h"
+
+#include <algorithm> // std::ranges::transform
+#include <cctype>    // std::toupper
+#include <iomanip>   // std::hex, std::setw, std::setfill
+#include <iostream>  // std::cerr, std::cout
+#include <sstream>   // std::ostringstream
 
 auto sourcemeta::jsonschema::compile(const sourcemeta::core::Options &options)
     -> void {
@@ -239,14 +238,15 @@ auto sourcemeta::jsonschema::compile(const sourcemeta::core::Options &options)
     static const auto IDENTIFIER_PATTERN{
         sourcemeta::core::to_regex("^[A-Za-z_][A-Za-z0-9_]*$")};
     if (!IDENTIFIER_PATTERN.has_value() ||
-        !sourcemeta::core::matches(IDENTIFIER_PATTERN.value(), name)) {
+        sourcemeta::core::matches(IDENTIFIER_PATTERN.value(), name) !=
+            sourcemeta::core::RegexMatchResult::Match) {
       throw InvalidIncludeIdentifier{name};
     }
 
-    std::transform(name.begin(), name.end(), name.begin(),
-                   [](unsigned char character) -> unsigned char {
-                     return static_cast<unsigned char>(std::toupper(character));
-                   });
+    std::ranges::transform(
+        name, name.begin(), [](unsigned char character) -> unsigned char {
+          return static_cast<unsigned char>(std::toupper(character));
+        });
 
     std::ostringstream json_stream;
     sourcemeta::core::stringify(template_json, json_stream);

@@ -33,7 +33,8 @@ class SOURCEMETA_CORE_OPENAPI_EXPORT OpenAPIError : public Error {
 public:
   /// Construct an error from a message and where the problem is
   OpenAPIError(const StaticString message, Pointer location)
-      : Error{message}, location_{std::move(location)} {}
+      : Error{message}, location_{std::move(location)} {
+  }
 
   /// Construct an error that names the document the problem is in, which is
   /// what a caller that framed more than one of them tells them apart by
@@ -79,7 +80,8 @@ public:
   OpenAPIResolutionError(const StaticString message, JSON::String base,
                          Pointer location, JSON::String identifier)
       : Error{message}, base_{std::move(base)}, location_{std::move(location)},
-        identifier_{std::move(identifier)} {}
+        identifier_{std::move(identifier)} {
+  }
 
   /// The URI that nothing could produce a document for
   [[nodiscard]] auto identifier() const noexcept -> JSON::StringView {
@@ -125,7 +127,8 @@ public:
   OpenAPIReferenceError(const StaticString message, JSON::String base,
                         Pointer location, JSON::String identifier)
       : Error{message}, base_{std::move(base)}, location_{std::move(location)},
-        identifier_{std::move(identifier)} {}
+        identifier_{std::move(identifier)} {
+  }
 
   /// The URI that the reference names, resolved and canonicalised
   [[nodiscard]] auto identifier() const noexcept -> JSON::StringView {
@@ -166,7 +169,8 @@ public:
   OpenAPIFrameLimitError(const std::uint64_t limit) noexcept
       : Error{"The OpenAPI Description exceeds the maximum number of "
               "locations that framing may register"},
-        limit_{limit} {}
+        limit_{limit} {
+  }
 
   /// The maximum number of locations that framing was allowed to register
   [[nodiscard]] auto limit() const noexcept -> std::uint64_t {
@@ -194,7 +198,8 @@ public:
   OpenAPIBundleLimitError(const std::uint64_t limit) noexcept
       : Error{"The OpenAPI Description exceeds the maximum number of "
               "locations that bundling may analyse"},
-        limit_{limit} {}
+        limit_{limit} {
+  }
 
   /// The maximum number of locations that bundling was allowed to register
   [[nodiscard]] auto limit() const noexcept -> std::uint64_t {

@@ -3,7 +3,8 @@
 
 class SchemaTransformRule {
 public:
-  SchemaTransformRule(const std::string_view name) : name_{name} {}
+  SchemaTransformRule(const std::string_view name) : name_{name} {
+  }
 
   virtual ~SchemaTransformRule() = default;
 
@@ -35,7 +36,8 @@ public:
   /// Called once at the start of every pass, before anything is planned, so
   /// that a rule holding what it planned does not read back an answer about a
   /// document that has since changed
-  virtual auto begin_pass() const -> void {}
+  virtual auto begin_pass() const -> void {
+  }
 
   /// Whatever a rule needs the frame for, taken down while the frame still
   /// describes the document in front of it. A `SchemaFrame::Location` hands out
@@ -48,7 +50,8 @@ public:
                     const sourcemeta::core::SchemaFrame &,
                     const sourcemeta::core::SchemaFrame::Location &,
                     const Site &, const sourcemeta::core::SchemaWalker &,
-                    const sourcemeta::core::SchemaResolver &) const -> void {}
+                    const sourcemeta::core::SchemaResolver &) const -> void {
+  }
 
   [[nodiscard]] virtual auto
   condition(const sourcemeta::core::JSON &schema,

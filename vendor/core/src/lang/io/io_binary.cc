@@ -1,6 +1,5 @@
 #include <sourcemeta/core/io_binary.h>
 #include <sourcemeta/core/io_error.h>
-
 #include <sourcemeta/core/numeric.h>
 
 #include <array>     // std::array
@@ -44,7 +43,8 @@ namespace sourcemeta::core {
 
 BinaryWriter::BinaryWriter(std::ostream &stream)
     : stream_{&stream},
-      offset_{buffer_position(stream.rdbuf(), std::ios::out)} {}
+      offset_{buffer_position(stream.rdbuf(), std::ios::out)} {
+}
 
 auto BinaryWriter::put_byte(const std::uint8_t value) -> void {
   this->put(value);
@@ -96,7 +96,8 @@ auto BinaryWriter::position() const noexcept -> std::size_t {
   return this->offset_;
 }
 
-BinaryReader::BinaryReader(const FileView &view) noexcept : view_{&view} {}
+BinaryReader::BinaryReader(const FileView &view) noexcept : view_{&view} {
+}
 
 BinaryReader::BinaryReader(std::istream &stream)
     : stream_{&stream}, offset_{buffer_position(stream.rdbuf(), std::ios::in)} {

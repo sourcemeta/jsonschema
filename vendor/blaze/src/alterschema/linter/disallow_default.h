@@ -2,10 +2,12 @@ class DisallowDefault final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   DisallowDefault()
       : SchemaTransformRule{"disallow_default",
                             "Setting the `disallow` keyword to the empty "
-                            "array does not add any further constraint"} {};
+                            "array does not add any further constraint"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

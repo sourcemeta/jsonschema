@@ -3,19 +3,19 @@
 #include <sourcemeta/core/jsonschema.h>
 #include <sourcemeta/core/openapi.h>
 
-#include <cctype>   // std::toupper
-#include <iostream> // std::cout
-#include <optional> // std::optional
-#include <ostream>  // std::ostream
-#include <utility>  // std::unreachable
-#include <vector>   // std::vector
-
 #include "command.h"
 #include "configuration.h"
 #include "error.h"
 #include "input.h"
 #include "resolver.h"
 #include "utils.h"
+
+#include <cctype>   // std::toupper
+#include <iostream> // std::cout
+#include <optional> // std::optional
+#include <ostream>  // std::ostream
+#include <utility>  // std::unreachable
+#include <vector>   // std::vector
 
 auto print_location(std::ostream &stream,
                     const sourcemeta::core::SchemaFrame &frame,
@@ -481,7 +481,7 @@ auto sourcemeta::jsonschema::inspect(const sourcemeta::core::Options &options)
   sourcemeta::core::PointerPositionTracker positions;
   auto property_storage = std::make_shared<std::deque<std::string>>();
   bool multidocument{false};
-  const sourcemeta::core::JSON schema{[&]() {
+  const sourcemeta::core::JSON schema{[&] {
     auto parsed{schema_from_stdin ? read_from_stdin() : read_file(schema_path)};
     positions = std::move(parsed.positions);
     property_storage = std::move(parsed.property_storage);

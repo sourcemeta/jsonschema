@@ -1,6 +1,7 @@
 #ifndef SOURCEMETA_CORE_OPENAPI_PATH_ITEM_H_
 #define SOURCEMETA_CORE_OPENAPI_PATH_ITEM_H_
 
+#include <sourcemeta/core/http.h>
 #include <sourcemeta/core/openapi.h>
 
 #include "external_documentation.h"
@@ -11,8 +12,6 @@
 #include "response.h"
 #include "security.h"
 #include "server.h"
-
-#include <sourcemeta/core/http.h>
 
 #include <algorithm>   // std::ranges::find
 #include <array>       // std::array

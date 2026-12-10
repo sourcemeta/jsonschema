@@ -1,7 +1,10 @@
 #ifndef SOURCEMETA_JSONSCHEMA_CLI_UTILS_H_
 #define SOURCEMETA_JSONSCHEMA_CLI_UTILS_H_
 
+#include <sourcemeta/blaze/compiler.h>
 #include <sourcemeta/blaze/configuration.h>
+#include <sourcemeta/blaze/convert.h>
+#include <sourcemeta/blaze/output.h>
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
@@ -10,10 +13,6 @@
 #include <sourcemeta/core/options.h>
 #include <sourcemeta/core/uri.h>
 #include <sourcemeta/core/yaml.h>
-
-#include <sourcemeta/blaze/compiler.h>
-#include <sourcemeta/blaze/convert.h>
-#include <sourcemeta/blaze/output.h>
 
 #include "error.h"
 #include "input.h"
@@ -425,10 +424,10 @@ inline auto openapi_bundle_for_evaluation(
     const std::filesystem::path &display_path,
     const sourcemeta::core::PointerPositionTracker &positions) -> void {
   with_openapi_diagnostics(
-      document, default_base, display_path, positions, [&]() {
+      document, default_base, display_path, positions, [&] {
         sourcemeta::core::openapi_bundle(
             document, sourcemeta::core::schema_walker, resolver,
-            openapi_resolver, {.default_base = std::string{default_base}});
+            openapi_resolver, {.default_base = default_base});
       });
 }
 
@@ -442,7 +441,7 @@ inline auto openapi_frame_for_evaluation(
     const sourcemeta::core::PointerPositionTracker &positions)
     -> sourcemeta::core::OpenAPIFrame {
   return with_openapi_diagnostics(
-      document, default_base, display_path, positions, [&]() {
+      document, default_base, display_path, positions, [&] {
         return sourcemeta::core::OpenAPIFrame{
             document, sourcemeta::core::schema_walker, resolver, default_base};
       });

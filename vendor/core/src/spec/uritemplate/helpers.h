@@ -12,21 +12,25 @@
 #include <cstdint>     // std::uint16_t
 #include <string>      // std::string
 #include <string_view> // std::string_view
-#include <type_traits> // std::void_t
+#include <type_traits> // std::void_t, std::conditional_t, std::true_type,
+                       // std::false_type
 
 namespace sourcemeta::core {
 
 // Type traits to detect optional static members
 template <typename T, typename = void> struct HasOp : std::false_type {};
+
 template <typename T>
 struct HasOp<T, std::void_t<decltype(T::OPERATOR)>> : std::true_type {};
 
 template <typename T, typename = void> struct HasPrefix : std::false_type {};
+
 template <typename T>
 struct HasPrefix<T, std::void_t<decltype(T::PREFIX)>> : std::true_type {};
 
 template <typename T, typename = void>
 struct HasEmptySuffix : std::false_type {};
+
 template <typename T>
 struct HasEmptySuffix<T, std::void_t<decltype(T::EMPTY_SUFFIX)>>
     : std::true_type {};

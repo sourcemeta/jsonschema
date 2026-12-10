@@ -1,7 +1,6 @@
 #include <sourcemeta/blaze/compiler.h>
 #include <sourcemeta/blaze/output.h>
 #include <sourcemeta/blaze/test.h>
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/jsonschema.h>
@@ -15,6 +14,16 @@
 #if defined(_WIN32)
 #undef DELETE
 #endif
+
+#include "command.h"
+#include "configuration.h"
+#include "configure.h"
+#include "error.h"
+#include "input.h"
+#include "logger.h"
+#include "print.h"
+#include "resolver.h"
+#include "utils.h"
 
 #include <algorithm> // std::min, std::max
 #include <atomic>    // std::atomic
@@ -33,16 +42,6 @@
 #include <thread>      // std::this_thread
 #include <utility>     // std::unreachable, std::move
 #include <vector>      // std::vector
-
-#include "command.h"
-#include "configuration.h"
-#include "configure.h"
-#include "error.h"
-#include "input.h"
-#include "logger.h"
-#include "print.h"
-#include "resolver.h"
-#include "utils.h"
 
 namespace {
 
@@ -219,7 +218,7 @@ struct TestTargets {
 
       sourcemeta::core::URI result{std::string{settled}};
       if (target_uri.fragment().has_value()) {
-        result.fragment(std::string{target_uri.fragment().value()});
+        result.fragment(target_uri.fragment().value());
       }
 
       result.canonicalize();

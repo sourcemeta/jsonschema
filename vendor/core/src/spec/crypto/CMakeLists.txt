@@ -4,17 +4,18 @@ sourcemeta_library(NAMESPACE sourcemeta PROJECT core NAME crypto
     fnv128.h
     uuid.h crc32.h base64.h secure.h verify.h sign.h random.h aes_gcm.h
     aes_cbc_hmac.h
-    aes_kw.h rsa_oaep.h ecdh.h hkdf.h error.h
+    aes_kw.h rsa_oaep.h ecdh.h hkdf.h error.h shake256.h
   SOURCES crypto_sha256.cc crypto_hmac_sha256.cc crypto_hmac_sha384.cc
     crypto_hmac_sha512.cc
     crypto_sha384.cc
     crypto_sha512.cc crypto_sha1.cc
     crypto_uuid.cc crypto_fnv128.cc crypto_crc32.cc crypto_base64.cc
     crypto_random.cc crypto_sign_rsa.cc crypto_aes_gcm.cc crypto_aes_cbc_hmac.cc
-    crypto_aes_kw.cc crypto_ecdh.cc crypto_hkdf.cc
+    crypto_aes_kw.cc crypto_ecdh.cc crypto_hkdf.cc crypto_shake256.cc
     crypto_sha2_64.h crypto_sha256_other.h crypto_fill_random.h
     crypto_helpers.h
-    crypto_der.h crypto_aes.h crypto_kdf.h crypto_hkdf_loop.h)
+    crypto_der.h crypto_aes.h crypto_kdf.h crypto_hkdf_loop.h
+    crypto_keccak.h)
 
 target_link_libraries(sourcemeta_core_crypto
   PUBLIC sourcemeta::core::error)
@@ -117,7 +118,7 @@ if(SOURCEMETA_CORE_CRYPTO_BACKEND STREQUAL "apple")
     crypto_eddsa_cryptokit.mm "${CRYPTOKIT_OBJECT}"
     crypto_eddsa.h crypto_eddsa_apple.h crypto_apple.h crypto_aes_apple.h
     crypto_kdf_apple.h
-    crypto_bignum.h crypto_shake256.h crypto_pkcs8.h crypto_system.h)
+    crypto_bignum.h crypto_pkcs8.h crypto_system.h)
 
   # The generated Objective-C interface header lives in the build tree
   target_include_directories(sourcemeta_core_crypto
@@ -167,7 +168,7 @@ elseif(SOURCEMETA_CORE_CRYPTO_BACKEND STREQUAL "windows")
     crypto_hkdf_windows.cc
     crypto_eddsa.h
     crypto_windows.h crypto_aes_kw_loop.h
-    crypto_bignum.h crypto_ecc.h crypto_shake256.h crypto_pkcs8.h
+    crypto_bignum.h crypto_ecc.h crypto_pkcs8.h
     crypto_system.h)
 
   # The raw secret agreement and the key derivation provider are declared from
@@ -208,7 +209,7 @@ else()
     crypto_aes_gcm_other.cc crypto_aes_cbc_other.cc crypto_aes_kw_other.cc
     crypto_rsa_oaep_other.cc crypto_ecdh_other.cc crypto_hkdf_other.cc
     crypto_aes_block.h crypto_ghash.h crypto_aes_kw_loop.h crypto_sha1_other.h
-    crypto_bignum.h crypto_ecc.h crypto_eddsa.h crypto_shake256.h
+    crypto_bignum.h crypto_ecc.h crypto_eddsa.h
     crypto_pkcs8.h crypto_other.h crypto_rsa_other.h)
 
   if(WIN32)

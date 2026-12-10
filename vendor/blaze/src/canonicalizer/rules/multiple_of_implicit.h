@@ -1,7 +1,9 @@
 class MultipleOfImplicit final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
-  MultipleOfImplicit() : SchemaTransformRule{"multiple_of_implicit"} {};
+
+  MultipleOfImplicit() : SchemaTransformRule{"multiple_of_implicit"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

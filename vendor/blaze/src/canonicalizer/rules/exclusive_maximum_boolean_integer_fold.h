@@ -1,8 +1,10 @@
 class ExclusiveMaximumBooleanIntegerFold final : public SchemaTransformRule {
 public:
   using reframe_after_transform = std::true_type;
+
   ExclusiveMaximumBooleanIntegerFold()
-      : SchemaTransformRule{"exclusive_maximum_boolean_integer_fold"} {};
+      : SchemaTransformRule{"exclusive_maximum_boolean_integer_fold"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

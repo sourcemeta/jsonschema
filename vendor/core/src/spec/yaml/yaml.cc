@@ -1,12 +1,12 @@
-#include "lexer.h"
-#include "parser.h"
-#include "stringify.h"
-
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/json_error.h>
 #include <sourcemeta/core/yaml.h>
 
-#include <algorithm>   // std::min, std::max
+#include "lexer.h"
+#include "parser.h"
+#include "stringify.h"
+
+#include <algorithm>   // std::min
 #include <cstddef>     // std::size_t
 #include <optional>    // std::optional
 #include <string_view> // std::string_view
@@ -27,7 +27,7 @@ auto record_encoding(const sourcemeta::core::JSON::String &input,
       input.data(),
       std::min(lexer.bom_length() + parser.position(), input.size())};
   roundtrip.byte_order_mark = lexer.bom_length() > 0;
-  roundtrip.carriage_returns = document.find("\r\n") != document.npos;
+  roundtrip.carriage_returns = document.contains("\r\n");
 }
 
 } // namespace

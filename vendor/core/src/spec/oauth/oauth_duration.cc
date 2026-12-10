@@ -1,6 +1,5 @@
-#include <sourcemeta/core/oauth_duration.h>
-
 #include <sourcemeta/core/json.h>
+#include <sourcemeta/core/oauth_duration.h>
 
 #include <chrono>   // std::chrono::seconds
 #include <limits>   // std::numeric_limits

@@ -1,16 +1,10 @@
+#include <sourcemeta/blaze/convert.h>
 #include <sourcemeta/core/io.h>
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/jsonschema.h>
 #include <sourcemeta/core/options.h>
 #include <sourcemeta/core/yaml.h>
-
-#include <sourcemeta/blaze/convert.h>
-
-#include <filesystem>  // std::filesystem
-#include <iostream>    // std::cout
-#include <string>      // std::string
-#include <string_view> // std::string_view
 
 #include "command.h"
 #include "configuration.h"
@@ -19,6 +13,11 @@
 #include "logger.h"
 #include "resolver.h"
 #include "utils.h"
+
+#include <filesystem>  // std::filesystem
+#include <iostream>    // std::cout
+#include <string>      // std::string
+#include <string_view> // std::string_view
 
 namespace {
 

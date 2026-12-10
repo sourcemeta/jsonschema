@@ -2,11 +2,13 @@ class DraftOfficialDialectWithHttps final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   DraftOfficialDialectWithHttps()
       : SchemaTransformRule{
             "draft_official_dialect_with_https",
             "The official dialect URI of Draft 7 and older must use "
-            "\"http://\" instead of \"https://\""} {};
+            "\"http://\" instead of \"https://\""} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

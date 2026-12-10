@@ -385,7 +385,7 @@ static auto embedded_metaschema_chain_accepts(
   const auto starting_terminal{base_dialect_of_spelling(candidate.identifier)};
   if (starting_terminal.has_value()) {
     return sourcemeta::core::embedded_metaschema_link_valid(
-        *(candidate.schema), candidate.identifier, candidate.container,
+        *candidate.schema, candidate.identifier, candidate.container,
         starting_terminal.value(), schema);
   }
 
@@ -420,8 +420,8 @@ static auto embedded_metaschema_chain_accepts(
     if (terminal.has_value()) {
       for (const auto &link : links) {
         if (!sourcemeta::core::embedded_metaschema_link_valid(
-                *(link.schema), link.identifier, link.container,
-                terminal.value(), schema)) {
+                *link.schema, link.identifier, link.container, terminal.value(),
+                schema)) {
           return false;
         }
       }

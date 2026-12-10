@@ -24,8 +24,7 @@ namespace sourcemeta::core {
 ///
 /// See https://www.rfc-editor.org/rfc/rfc9562#name-uuid-version-4
 SOURCEMETA_CORE_CRYPTO_EXPORT auto
-uuidv4(const RandomGenerator &generator = system_random_generator)
-    -> std::string;
+uuidv4(const RandomSource &source = system_random_source()) -> std::string;
 
 /// @ingroup crypto
 /// Check whether the given string is shaped like a UUID: exactly 36

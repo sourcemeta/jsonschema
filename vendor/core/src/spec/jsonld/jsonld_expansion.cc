@@ -1,13 +1,13 @@
+#include <sourcemeta/core/uri.h>
+
 #include "jsonld_algorithms.h"
 #include "jsonld_keywords.h"
-
-#include <sourcemeta/core/uri.h>
 
 #include <algorithm> // std::ranges::sort, std::ranges::find_if
 #include <cassert>   // assert
 #include <cstddef>   // std::size_t, std::ptrdiff_t
 #include <iterator>  // std::distance
-#include <optional>  // std::optional
+#include <optional>  // std::optional, std::nullopt
 #include <utility>   // std::move, std::pair
 #include <vector>    // std::vector
 
@@ -103,6 +103,25 @@ auto is_list_object(const JSON &item) -> bool {
   return item.is_object() && item.defines(KEYWORD_LIST, KEYWORD_LIST_HASH);
 }
 
+// A graph object stops at its graph, its name and its label: "node objects
+// may have an @graph entry, but are not considered graph objects if they
+// include any other entries" (JSON-LD 1.1 API Section 1.4)
+auto is_graph_object(const JSON &item) -> bool {
+  assert(item.is_object());
+  if (!item.defines(KEYWORD_GRAPH, KEYWORD_GRAPH_HASH)) {
+    return false;
+  }
+
+  for (const auto &entry : item.as_object()) {
+    if (entry.first != KEYWORD_GRAPH && entry.first != KEYWORD_ID &&
+        entry.first != KEYWORD_INDEX) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 using ForbiddenMember = bool (*)(const JSON &);
 
 // Whether an expansion holds a member its position forbids. A null expansion
@@ -163,7 +182,12 @@ auto forbidden_member_pointer(
             expand(state, active_context, active_property, candidate, pointer),
             forbidden);
       })};
-      assert(match != items.cend());
+      // The search can come back empty, as what the whole expands to is not
+      // always what any single item expands to, an array nested under a list
+      // container among them, and the enclosing position stands then
+      if (match == items.cend()) {
+        return to_pointer(pointer);
+      }
       const WeakPointer item_pointer{pointer.concat(
           static_cast<std::size_t>(std::distance(items.cbegin(), match)))};
       return forbidden_member_pointer(state, active_context, active_property,
@@ -220,6 +244,75 @@ auto container_includes(const TermDefinition *const definition,
     }
   }
   return false;
+}
+
+// The index of a property-valued index map re-expands as a value of the index
+// property: "Initialize re-expanded index to the result of calling the Value
+// Expansion algorithm, passing the active context, index key as active
+// property, and index as value" (JSON-LD 1.1 API Section 5.1.2 step
+// 13.8.3.7.2.1), which the grammar restates as the term definition for the
+// index value expanding the keys of the map (JSON-LD 1.1 Section 9.10).
+//
+// Read literally, value expansion branches on the active property's type
+// mapping alone (Section 5.3.2), so a property aliasing a keyword would yield
+// a value object. That output is not a well-formed node object: an identifier
+// "MUST be an IRI reference, or a compact IRI", and a graph "MUST be a node
+// object or an array of zero or more node objects" (JSON-LD 1.1 Section 9.2).
+// The sibling step writing types puts bare IRIs there as well (step
+// 13.8.3.7.5). So a property naming the identifier or the type takes the bare
+// IRI, one naming the graph takes a node reference, and one naming any other
+// keyword keeps the index as written, which is the only reading that leaves a
+// grammatical node object behind and is what jsonld.js produces
+auto expand_property_index(ExpansionState &state, ActiveContext &active_context,
+                           const std::optional<JSON::String> &index_term,
+                           const JSON::String &index_property,
+                           const JSON::String &index) -> JSON {
+  if (index_property == KEYWORD_ID || index_property == KEYWORD_TYPE) {
+    const auto identifier{expand_iri(state, active_context, index, true,
+                                     index_property == KEYWORD_TYPE, nullptr,
+                                     nullptr, EMPTY_WEAK_POINTER)};
+    return into_array(identifier.has_value() ? JSON{identifier.value()}
+                                             : JSON{nullptr});
+  }
+
+  if (index_property == KEYWORD_GRAPH) {
+    auto reference{JSON::make_object()};
+    const auto identifier{expand_iri(state, active_context, index, true, false,
+                                     nullptr, nullptr, EMPTY_WEAK_POINTER)};
+    reference.assign_assume_new(
+        JSON::String{KEYWORD_ID},
+        identifier.has_value() ? JSON{identifier.value()} : JSON{nullptr},
+        KEYWORD_ID_HASH);
+    return into_array(std::move(reference));
+  }
+
+  if (is_keyword(index_property)) {
+    return into_array(JSON{index});
+  }
+
+  return into_array(
+      expand_value(state, active_context, index_term, JSON{index}));
+}
+
+// "Initialize index property values to an array consisting of re-expanded
+// index followed by the existing values of the concatenation of expanded
+// index key in item, if any" (JSON-LD 1.1 API Section 5.1.2 step
+// 13.8.3.7.2.3). A keyword entry the wrapper already carries alone, such as
+// an identifier, is one existing value rather than an array of them, so it
+// joins the array instead of being read as one
+auto prepend_property_index(JSON &target, const JSON::String &index_property,
+                            JSON &&combined) -> void {
+  if (target.defines(index_property)) {
+    auto &existing{target.at(index_property)};
+    if (existing.is_array()) {
+      for (auto &element : existing.as_array()) {
+        combined.push_back(element);
+      }
+    } else {
+      combined.push_back(existing);
+    }
+  }
+  target.assign(index_property, std::move(combined));
 }
 
 // Whether the items being expanded become the items of a list, which is
@@ -421,12 +514,10 @@ auto expand_object(ExpansionState &state, ActiveContext active_context,
   expand_entries(state, active_context, type_context, result, origins,
                  active_property, element, pointer);
 
-  // An empty reverse map carries no information.
-  if (const auto *reverse{result.try_at(KEYWORD_REVERSE, KEYWORD_REVERSE_HASH)};
-      reverse != nullptr && reverse->empty()) {
-    result.erase(KEYWORD_REVERSE);
-  }
-
+  // Nothing writes an empty reverse entry any more: the reverse keyword step
+  // above skips over a map of only doubly reversed properties, and a reverse
+  // term assigns at least its own key. No step of the algorithm removes such
+  // an entry either, so there is nothing to clear here
   // Post-processing (JSON-LD 1.1 API Section 5.1.2)
   if (const auto *value_entry{
           result.try_at(KEYWORD_VALUE, KEYWORD_VALUE_HASH)}) {
@@ -520,24 +611,15 @@ auto expand_object(ExpansionState &state, ActiveContext active_context,
     return *set;
   }
 
-  // Drop an incomplete value object that has a language or direction but no
-  // value.
-  if (!result.defines(KEYWORD_VALUE, KEYWORD_VALUE_HASH) &&
-      (result.defines(KEYWORD_LANGUAGE, KEYWORD_LANGUAGE_HASH) ||
-       result.defines(KEYWORD_DIRECTION, KEYWORD_DIRECTION_HASH))) {
-    bool only_value_keys{true};
-    for (const auto &entry : result.as_object()) {
-      if (!entry.key_equals(KEYWORD_LANGUAGE, KEYWORD_LANGUAGE_HASH) &&
-          !entry.key_equals(KEYWORD_DIRECTION, KEYWORD_DIRECTION_HASH) &&
-          !entry.key_equals(KEYWORD_INDEX, KEYWORD_INDEX_HASH)) {
-        only_value_keys = false;
-      }
-    }
-    if (only_value_keys) {
-      report_drop(state, JSONLDExpandDropReason::IncompleteValueObject, pointer,
-                  element);
-      return JSON{nullptr};
-    }
+  // Drop a map whose sole entry is a language, which tags no value: "if
+  // result contains only the entry @language, set result to null" (JSON-LD
+  // 1.1 API Section 5.1.2 step 18). A direction or an index without a value
+  // stays, the way jsonld.js keeps it
+  if (result.size() == 1 &&
+      result.defines(KEYWORD_LANGUAGE, KEYWORD_LANGUAGE_HASH)) {
+    report_drop(state, JSONLDExpandDropReason::IncompleteValueObject, pointer,
+                element);
+    return JSON{nullptr};
   }
 
   // Drop free-floating values when not under a property. A map that expanded
@@ -822,9 +904,17 @@ auto expand_reverse_entry(
               into_array(JSON{reverse_entry.second}));
       }
     }
-    result.assign(KEYWORD_REVERSE, std::move(reverse_map));
+    // An entry of only doubly reversed properties contributes forward
+    // properties alone, and the node gains no reverse entry for it, so a
+    // later aliased entry is no collision: the step reaches the reverse map
+    // only "if expanded value contains an entry other than @reverse"
+    // (JSON-LD 1.1 API Section 5.1.2 step 13.4.13.4)
+    if (!reverse_map.empty()) {
+      result.assign(KEYWORD_REVERSE, std::move(reverse_map));
+    }
   }
 }
+
 // Step 13.4 of the Expansion algorithm: the branch per keyword that an
 // expanded property can name. Every branch below names a keyword, so the
 // caller is the one that decides whether the entry is one at all (JSON-LD
@@ -970,12 +1060,15 @@ auto expand_graph_map_entry(
         continue;
       }
 
-      // Wrap the item in a graph object, unless it is already one. What
-      // the container gathered is a map, anything null having been passed
-      // over just above
+      // Wrap the item in a graph object "if container mapping includes
+      // @graph, and item is not a graph object", which a node carrying its
+      // own properties beside a graph is not, so such a node is wrapped
+      // rather than taken for the graph itself (JSON-LD 1.1 API Section 5.1.2
+      // step 13.8.3.7.1, Section 1.4). What the container gathered is a map,
+      // anything null having been passed over just above
       JSON graph{nullptr};
       assert(item.is_object());
-      if (item.defines(KEYWORD_GRAPH, KEYWORD_GRAPH_HASH)) {
+      if (is_graph_object(item)) {
         graph = std::move(item);
       } else {
         graph = JSON::make_object();
@@ -986,30 +1079,28 @@ auto expand_graph_map_entry(
       if (!none_key) {
         if (by_id) {
           // The name comes out of expanding the key, and a key shaped like
-          // a keyword expands to nothing, leaving the algorithm with
-          // nothing to add rather than a name of its own invention. An
-          // index container keys by the key as written instead, which is
-          // why only this one goes through expansion (JSON-LD 1.1 API
-          // Section 5.1.2)
-          if (!graph.defines(KEYWORD_ID, KEYWORD_ID_HASH) &&
-              expanded_key.has_value()) {
+          // a keyword expands to null, and the step adds the pair whenever
+          // what it expanded to is not the none label, so a null identifier
+          // is what lands here, the way the official suite keeps one in
+          // expanded form (JSON-LD 1.1 API Section 5.1.2 step 13.8.3.7.4,
+          // Section 5.2.2 step 1, suite entry #t0122). An index container
+          // keys by the key as written instead, which is why only this one
+          // goes through expansion
+          if (!graph.defines(KEYWORD_ID, KEYWORD_ID_HASH)) {
             graph.assign_assume_new(JSON::String{KEYWORD_ID},
-                                    JSON{expanded_key.value()},
+                                    expanded_key.has_value()
+                                        ? JSON{expanded_key.value()}
+                                        : JSON{nullptr},
                                     KEYWORD_ID_HASH);
           }
         } else if (property_valued) {
           // A term that no longer names anything carries no metadata
           // (JSON-LD 1.1 API Section 5.1.2 step 13.8.3.7.2)
           if (index_property.has_value()) {
-            auto combined{into_array(expand_value(
-                state, active_context, definition->index, JSON{index}))};
-            if (graph.defines(index_property.value())) {
-              for (auto &existing :
-                   graph.at(index_property.value()).as_array()) {
-                combined.push_back(existing);
-              }
-            }
-            graph.assign(index_property.value(), std::move(combined));
+            prepend_property_index(
+                graph, index_property.value(),
+                expand_property_index(state, active_context, definition->index,
+                                      index_property.value(), index));
           }
         } else if (!graph.defines(KEYWORD_INDEX, KEYWORD_INDEX_HASH)) {
           graph.assign_assume_new(JSON::String{KEYWORD_INDEX}, JSON{index},
@@ -1132,16 +1223,12 @@ auto expand_index_map_entry(
                                     *index_value, entry_pointer.concat(index),
                                     is_value_object));
             }
-            // The index value is prepended to any existing values.
-            auto combined{into_array(expand_value(
-                state, active_context, definition->index, JSON{index}))};
-            if (item.defines(index_property.value())) {
-              for (auto &existing :
-                   item.at(index_property.value()).as_array()) {
-                combined.push_back(existing);
-              }
-            }
-            item.assign(index_property.value(), std::move(combined));
+            // As above, the re-expanded index is prepended to whatever the
+            // item already carries under the index property
+            prepend_property_index(
+                item, index_property.value(),
+                expand_property_index(state, active_context, definition->index,
+                                      index_property.value(), index));
           }
         } else if (!item.defines(KEYWORD_INDEX, KEYWORD_INDEX_HASH)) {
           item.assign_assume_new(JSON::String{KEYWORD_INDEX}, JSON{index},
@@ -1165,22 +1252,35 @@ auto expand_id_type_map_entry(
   for (const auto &[map_key, map_value] : sorted_entries(entry.second)) {
     const JSON::String &index{*map_key};
     std::optional<JSON::String> expanded_index;
-    if (index != KEYWORD_NONE) {
-      expanded_index = expand_iri(state, active_context, index, by_id, !by_id,
-                                  nullptr, nullptr, EMPTY_WEAK_POINTER);
-    }
-    // The key may be an alias of @none, which carries no identifier.
-    if (expanded_index.has_value() && expanded_index.value() == KEYWORD_NONE) {
-      expanded_index = std::nullopt;
-    }
-    // A type map key may carry a type-scoped context for its values.
-    // Type-scoped contexts do not propagate, so the values are resolved
-    // against the context that preceded the containing type-scoped
-    // context, with only this key's context layered on top.
-    const ActiveContext *base_context{&active_context};
+    // The key may be an alias of the none label, which stands apart from a
+    // key that expands to null: the none label is what the step withholds
+    // the pair for, while a key shaped like a keyword names a null
+    // identifier (JSON-LD 1.1 API Section 5.1.2 step 13.8.3.7.4)
+    // A type map clears the type-scoped term definitions while it is read,
+    // so its keys and its values both resolve against the context that
+    // preceded the containing type-scoped context. The step naming the key's
+    // expansion names no context of its own, while the step for the entry's
+    // values asks for the map context by name, and that map context is the
+    // preceding one (JSON-LD 1.1 API Section 5.1.2 steps 13.8.3.1, 13.8.3.4
+    // and 13.8.3.6). jsonld.js layers the key's own scoped context over the
+    // key first, letting a scope rename the very key that carries it, a
+    // reading the step text does not carry
+    ActiveContext *base_context{&active_context};
     if (active_context.previous && !by_id) {
       base_context = active_context.previous.get();
     }
+    bool none_index{index == KEYWORD_NONE};
+    if (!none_index) {
+      expanded_index = expand_iri(state, *base_context, index, by_id, !by_id,
+                                  nullptr, nullptr, EMPTY_WEAK_POINTER);
+      if (expanded_index.has_value() &&
+          expanded_index.value() == KEYWORD_NONE) {
+        none_index = true;
+        expanded_index = std::nullopt;
+      }
+    }
+    // A type map key may carry a type-scoped context for its values, layered
+    // on the container context the key resolved against
     ActiveContext entry_context{*base_context};
     if (!by_id) {
       // Resolve the type term against the context the copy was made from,
@@ -1205,6 +1305,19 @@ auto expand_id_type_map_entry(
       apply_scoped_context(state, reference_scope, *definition);
       reference_context = &reference_scope;
     }
+    // A string stands for a node reference only while the property keeps an
+    // identifier-coerced definition in the map context, the one the step
+    // consults when it recurses with "map context as active context, key as
+    // active property" (JSON-LD 1.1 API Section 5.1.2 step 13.8.3.6).
+    // Otherwise its strings take plain value expansion, which turns a string
+    // into a value object unless the active property coerces the identifier
+    // or the vocabulary (Section 5.3.2)
+    const auto map_definition{entry_context.terms.find(property)};
+    const bool reference_string{
+        map_definition != entry_context.terms.cend() &&
+        map_definition->second.type_mapping.has_value() &&
+        (map_definition->second.type_mapping.value() == KEYWORD_ID ||
+         map_definition->second.type_mapping.value() == KEYWORD_VOCAB)};
 
     auto entries{JSON::make_array()};
     const bool value_array{map_value->is_array()};
@@ -1218,14 +1331,13 @@ auto expand_id_type_map_entry(
                                         ? entry_value_pointer.concat(raw_index)
                                         : entry_value_pointer};
       raw_index += 1;
-      if (raw.is_string() && !by_id) {
+      if (raw.is_string() && !by_id && reference_string) {
         auto reference{JSON::make_object()};
-        // A container that gathers by type is given a type mapping when
-        // the term is made, defaulting to the identifier (JSON-LD 1.1 API
-        // Section 4.2.2 step 21.4.1)
-        assert(definition->type_mapping.has_value());
-        const bool reference_vocab{definition->type_mapping.value() ==
-                                   KEYWORD_VOCAB};
+        // A container that gathers by type is given a type mapping when the
+        // term is made, defaulting to the identifier (JSON-LD 1.1 API Section
+        // 4.2.2 step 19.4)
+        const bool reference_vocab{
+            map_definition->second.type_mapping.value() == KEYWORD_VOCAB};
         const auto &raw_string{raw.to_string()};
         const auto referenced{expand_iri(state, *reference_context, raw_string,
                                          true, reference_vocab, nullptr,
@@ -1247,14 +1359,16 @@ auto expand_id_type_map_entry(
       }
     }
     for (auto &item : entries.as_array()) {
-      if (expanded_index.has_value()) {
-        if (by_id) {
-          if (!item.defines(KEYWORD_ID, KEYWORD_ID_HASH)) {
-            item.assign_assume_new(JSON::String{KEYWORD_ID},
-                                   JSON{expanded_index.value()},
-                                   KEYWORD_ID_HASH);
-          }
-        } else {
+      if (by_id) {
+        if (!none_index && !item.defines(KEYWORD_ID, KEYWORD_ID_HASH)) {
+          item.assign_assume_new(JSON::String{KEYWORD_ID},
+                                 expanded_index.has_value()
+                                     ? JSON{expanded_index.value()}
+                                     : JSON{nullptr},
+                                 KEYWORD_ID_HASH);
+        }
+      } else {
+        if (expanded_index.has_value()) {
           auto types{JSON::make_array()};
           types.push_back(JSON{expanded_index.value()});
           if (item.defines(KEYWORD_TYPE, KEYWORD_TYPE_HASH)) {
@@ -1271,6 +1385,7 @@ auto expand_id_type_map_entry(
     }
   }
 }
+
 auto expand_entries(ExpansionState &state, ActiveContext &active_context,
                     const ActiveContext &type_context, JSON &result,
                     KeywordOrigins &origins,
@@ -1286,6 +1401,7 @@ auto expand_entries(ExpansionState &state, ActiveContext &active_context,
     const JSON *value{nullptr};
     std::optional<std::size_t> index{};
   };
+
   std::vector<NestEntry> nests;
   for (const auto &[key_pointer, value_pointer] : sorted_entries(source)) {
     const std::pair<const JSON::String &, const JSON &> entry{*key_pointer,

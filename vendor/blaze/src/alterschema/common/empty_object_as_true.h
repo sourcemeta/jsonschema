@@ -2,11 +2,13 @@ class EmptyObjectAsTrue final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::false_type;
+
   EmptyObjectAsTrue()
       : SchemaTransformRule{
             "empty_object_as_true",
             "The empty schema `{}` accepts all values and is equivalent to the "
-            "boolean schema `true`"} {};
+            "boolean schema `true`"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

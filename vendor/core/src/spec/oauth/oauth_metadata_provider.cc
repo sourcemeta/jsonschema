@@ -1,7 +1,6 @@
-#include <sourcemeta/core/oauth_metadata_provider.h>
-
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/oauth_metadata.h>
+#include <sourcemeta/core/oauth_metadata_provider.h>
 
 #include "oauth_ttl.h"
 
@@ -19,13 +18,15 @@ OAuthMetadataProvider::OAuthMetadataProvider(std::string issuer,
                                              const OAuthWellKnownKind kind,
                                              Fetcher fetcher)
     : OAuthMetadataProvider{std::move(issuer), kind, std::move(fetcher),
-                            Options{}} {}
+                            Options{}} {
+}
 
 OAuthMetadataProvider::OAuthMetadataProvider(std::string issuer,
                                              const OAuthWellKnownKind kind,
                                              Fetcher fetcher, Options options)
     : OAuthMetadataProvider{std::move(issuer), kind, std::move(fetcher),
-                            options, Clock{&std::chrono::system_clock::now}} {}
+                            options, Clock{&std::chrono::system_clock::now}} {
+}
 
 OAuthMetadataProvider::OAuthMetadataProvider(std::string issuer,
                                              const OAuthWellKnownKind kind,
@@ -105,10 +106,8 @@ auto OAuthMetadataProvider::metadata()
   // means a failed retrieval backs off for the minimum lifetime instead of
   // being retried on every call during an outage, whether or not a prior good
   // document exists to serve meanwhile
-  if (now >= this->next_refresh_) {
-    if (!this->fetch_and_install_locked(now)) {
-      this->next_refresh_ = now + this->options_.minimum_ttl;
-    }
+  if ((now >= this->next_refresh_) && (!this->fetch_and_install_locked(now))) {
+    this->next_refresh_ = now + this->options_.minimum_ttl;
   }
 
   return this->metadata_;
@@ -125,18 +124,21 @@ auto OAuthMetadataProvider::refresh()
 OAuthResourceMetadataProvider::OAuthResourceMetadataProvider(
     std::string resource, Fetcher fetcher)
     : OAuthResourceMetadataProvider{std::move(resource), std::move(fetcher),
-                                    Options{}} {}
+                                    Options{}} {
+}
 
 OAuthResourceMetadataProvider::OAuthResourceMetadataProvider(
     std::string resource, Fetcher fetcher, Options options)
     : OAuthResourceMetadataProvider{std::move(resource), std::move(fetcher),
                                     options,
-                                    Clock{&std::chrono::system_clock::now}} {}
+                                    Clock{&std::chrono::system_clock::now}} {
+}
 
 OAuthResourceMetadataProvider::OAuthResourceMetadataProvider(
     std::string resource, Fetcher fetcher, Options options, Clock clock)
     : resource_{std::move(resource)}, fetcher_{std::move(fetcher)},
-      options_{options}, clock_{std::move(clock)} {}
+      options_{options}, clock_{std::move(clock)} {
+}
 
 auto OAuthResourceMetadataProvider::fetch_and_install_locked(
     const std::chrono::system_clock::time_point now) -> bool {
@@ -189,10 +191,8 @@ auto OAuthResourceMetadataProvider::metadata()
   // means a failed retrieval backs off for the minimum lifetime instead of
   // being retried on every call during an outage, whether or not a prior good
   // document exists to serve meanwhile
-  if (now >= this->next_refresh_) {
-    if (!this->fetch_and_install_locked(now)) {
-      this->next_refresh_ = now + this->options_.minimum_ttl;
-    }
+  if ((now >= this->next_refresh_) && (!this->fetch_and_install_locked(now))) {
+    this->next_refresh_ = now + this->options_.minimum_ttl;
   }
 
   return this->metadata_;

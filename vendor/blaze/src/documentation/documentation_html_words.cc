@@ -1,29 +1,27 @@
-#include "internal_html.h"
-
 #include <sourcemeta/blaze/documentation.h>
-
 #include <sourcemeta/core/html.h>
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/text.h>
 #include <sourcemeta/core/unicode.h>
 
-#include <algorithm>   // std::any_of, std::all_of, std::find_if
+#include "internal_html.h"
+
+#include <algorithm>   // std::all_of, std::ranges::all_of, std::ranges::any_of
 #include <array>       // std::array
 #include <cctype>      // std::toupper
 #include <cmath>       // std::floor, std::fabs, std::isfinite
 #include <cstddef>     // std::size_t
-#include <cstdint>     // std::uint32_t, std::int64_t
+#include <cstdint>     // std::int64_t, std::uint8_t
 #include <cstdio>      // std::snprintf
 #include <deque>       // std::deque
-#include <iterator>    // std::prev
 #include <map>         // std::map
 #include <optional>    // std::optional
 #include <set>         // std::set
 #include <sstream>     // std::ostringstream
 #include <string>      // std::string
 #include <string_view> // std::string_view
-#include <utility>     // std::move, std::pair
+#include <utility>     // std::move
 #include <vector>      // std::vector
 
 // Reading the table format, and the words a page says about what it reads.
@@ -47,7 +45,8 @@ auto number_text(const JSON &value) -> std::string {
     if (std::isfinite(real) && std::floor(real) == real &&
         std::fabs(real) < 1e21) {
       std::array<char, 32> buffer{};
-      std::snprintf(buffer.data(), buffer.size(), "%.0f", real);
+      [[maybe_unused]] const auto written{
+          std::snprintf(buffer.data(), buffer.size(), "%.0f", real)};
       const std::string result{buffer.data()};
       return result == "-0" ? "0" : result;
     }
@@ -373,7 +372,7 @@ auto linkable(const std::string_view address) -> bool {
 
 // What a length counts, by the kind it is on.
 // What a count of a kind of value counts, for one or for many.
-auto count_words(const std::string &name, const bool one) -> std::string {
+auto count_words(const std::string &name, const bool one) -> std::string_view {
   if (name == "string") {
     return one ? " character" : " characters";
   }
@@ -448,8 +447,9 @@ auto label(const JSON *value, const Draw &draw) -> std::string {
   if (name == "choice") {
     const auto options{list(value, "options")};
     if (!options.empty() &&
-        std::all_of(options.cbegin(), options.cend(),
-                    [](const auto *option) { return kind(option) == "ref"; })) {
+        std::ranges::all_of(options, [](const auto *option) {
+          return kind(option) == "ref";
+        })) {
       std::vector<std::string> names;
       names.reserve(options.size());
       for (const auto *option : options) {
@@ -459,8 +459,7 @@ auto label(const JSON *value, const Draw &draw) -> std::string {
       return "either " + sourcemeta::core::join(names, " or ");
     }
 
-    if (!options.empty() &&
-        std::all_of(options.cbegin(), options.cend(), is_simple) &&
+    if (!options.empty() && std::ranges::all_of(options, is_simple) &&
         !truthy(at(value, "overlap"))) {
       std::vector<std::string> phrases;
       phrases.reserve(options.size());
@@ -541,6 +540,9 @@ auto pattern_note(const JSON *value) -> std::optional<std::string> {
   return pattern_note(at(value, "pattern"), first_example(value));
 }
 
+// Every caller hands this straight into a sentence it builds, which owns the
+// string, so viewing it would only move the allocation to the call site
+// NOLINTNEXTLINE(modernize-use-string-view)
 auto range_word(const JSON *bounds, const std::string &edge) -> std::string {
   if (edge == "min") {
     return truthy(at(bounds, "minExclusive")) ? "above" : "from";
@@ -647,11 +649,10 @@ auto condition_text(const JSON *condition) -> std::string {
   }
 
   if (!properties.empty() &&
-      std::all_of(properties.cbegin(), properties.cend(),
-                  [](const auto *property) {
-                    return !truthy(at(property, "value")) &&
-                           truthy(at(property, "required"));
-                  })) {
+      std::ranges::all_of(properties, [](const auto *property) {
+        return !truthy(at(property, "value")) &&
+               truthy(at(property, "required"));
+      })) {
     std::vector<std::string> names;
     names.reserve(properties.size());
     for (const auto *property : properties) {
@@ -715,14 +716,15 @@ auto not_phrases(const JSON *value, const Draw &draw)
   }
 
   const auto properties{list(value, "properties")};
-  const auto filled{kind(value) == "object" && !properties.empty() &&
-                    std::all_of(properties.cbegin(), properties.cend(),
-                                [](const auto *property) {
-                                  return truthy(at(property, "required")) &&
-                                         !truthy(at(property, "value"));
-                                }) &&
-                    only_keys(value, {"kind", "properties", "otherTypesAllowed",
-                                      "title", "description"})};
+  const auto filled{
+      kind(value) == "object" && !properties.empty() &&
+      std::ranges::all_of(properties,
+                          [](const auto *property) {
+                            return truthy(at(property, "required")) &&
+                                   !truthy(at(property, "value"));
+                          }) &&
+      only_keys(value, {"kind", "properties", "otherTypesAllowed", "title",
+                        "description"})};
   const auto why{truthy(at(value, "description"))
                      ? " (" + text(value, "description") + ")"
                      : std::string{}};
@@ -792,8 +794,7 @@ auto with_article(const std::string &words) -> std::string {
   }
 
   const auto vowel{!lower.empty() &&
-                   std::string_view{"aeiou"}.find(lower.front()) !=
-                       std::string_view::npos};
+                   std::string_view{"aeiou"}.contains(lower.front())};
   return (vowel ? "an " : "a ") + words;
 }
 
@@ -848,8 +849,7 @@ auto as_group(const JSON *value, Draw &draw) -> std::optional<Group> {
     (kind(option) == "object" ? objects : rest).push_back(option);
   }
 
-  if (objects.size() != 1 ||
-      !std::all_of(rest.cbegin(), rest.cend(), [](const auto *option) {
+  if (objects.size() != 1 || !std::ranges::all_of(rest, [](const auto *option) {
         return is_simple(option) && !truthy(at(option, "description"));
       })) {
     return std::nullopt;
@@ -910,7 +910,7 @@ auto content_of(const JSON *value, const Draw &draw) -> const JSON * {
 // Whether any form of a choice carries the author's words.
 auto forms_say(const JSON *value) -> bool {
   const auto options{list(value, "options")};
-  return std::any_of(options.cbegin(), options.cend(), [](const auto *option) {
+  return std::ranges::any_of(options, [](const auto *option) {
     return truthy(option) &&
            (truthy(at(option, "description")) ||
             (kind(option) == "choice" && forms_say(option)) ||
@@ -960,6 +960,8 @@ auto plural(const std::size_t amount, const std::string &one,
          (amount == 1 ? one : many);
 }
 
-auto used(const JSON *shape) -> std::size_t { return count(shape, "usedAt"); }
+auto used(const JSON *shape) -> std::size_t {
+  return count(shape, "usedAt");
+}
 
 } // namespace sourcemeta::blaze

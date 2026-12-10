@@ -2,11 +2,13 @@ class EqualNumericBoundsToEnum final : public SchemaTransformRule {
 public:
   using mutates = std::true_type;
   using reframe_after_transform = std::true_type;
+
   EqualNumericBoundsToEnum()
       : SchemaTransformRule{
             "equal_numeric_bounds_to_enum",
             "Setting `minimum` and `maximum` to the same number only leaves "
-            "one possible value"} {};
+            "one possible value"} {
+  }
 
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,

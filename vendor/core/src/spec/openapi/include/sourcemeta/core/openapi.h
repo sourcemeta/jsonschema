@@ -8,12 +8,9 @@
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonpointer.h>
 #include <sourcemeta/core/jsonschema.h>
-
-// NOLINTBEGIN(misc-include-cleaner)
 #include <sourcemeta/core/openapi_dependencies.h>
 #include <sourcemeta/core/openapi_error.h>
 #include <sourcemeta/core/openapi_types.h>
-// NOLINTEND(misc-include-cleaner)
 
 #include <concepts>    // std::invocable, std::predicate
 #include <cstddef>     // std::size_t

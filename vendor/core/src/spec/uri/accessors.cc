@@ -3,18 +3,22 @@
 #include <sourcemeta/core/uri.h>
 
 #include <cstdint>     // std::uint32_t
-#include <optional>    // std::optional
+#include <optional>    // std::optional, std::nullopt
 #include <string_view> // std::string_view
 
 namespace sourcemeta::core {
 
-auto URI::is_relative() const -> bool { return !this->scheme().has_value(); }
+auto URI::is_relative() const -> bool {
+  return !this->scheme().has_value();
+}
 
 auto URI::is_absolute() const noexcept -> bool {
   return this->scheme_.has_value();
 }
 
-auto URI::is_internationalized() const noexcept -> bool { return this->iri_; }
+auto URI::is_internationalized() const noexcept -> bool {
+  return this->iri_;
+}
 
 auto URI::is_urn() const -> bool {
   const auto scheme{this->scheme()};
@@ -121,7 +125,9 @@ auto URI::host() const -> std::optional<std::string_view> {
   return this->host_;
 }
 
-auto URI::port() const -> std::optional<std::uint32_t> { return this->port_; }
+auto URI::port() const -> std::optional<std::uint32_t> {
+  return this->port_;
+}
 
 auto URI::path() const -> std::optional<std::string_view> {
   if (this->path_.has_value()) {

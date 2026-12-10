@@ -15,7 +15,10 @@
 namespace {
 
 // Indices match TerminalStream: Stdin = 0, Stdout = 1, Stderr = 2
+// Const does not compile here: storing into an atomic is not a const
+// operation, and the policy is settable at runtime
 std::array<std::atomic<sourcemeta::core::TerminalColorPolicy>, 3>
+    // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
     stream_policies{{sourcemeta::core::TerminalColorPolicy::WhenInteractive,
                      sourcemeta::core::TerminalColorPolicy::WhenInteractive,
                      sourcemeta::core::TerminalColorPolicy::WhenInteractive}};

@@ -12,7 +12,9 @@
 #endif
 #include <windows.h> // ULONG, LPCWSTR
 
+// clang-format off
 #include <bcrypt.h> // BCrypt*, BCRYPT_*
+// clang-format on
 
 #include "crypto_windows.h"
 
@@ -25,7 +27,7 @@
 #include <optional>    // std::optional, std::nullopt
 #include <string>      // std::string
 #include <string_view> // std::string_view
-#include <utility>     // std::move, std::unreachable
+#include <utility>     // std::unreachable
 
 namespace {
 
@@ -313,7 +315,8 @@ auto sign_hash(BCRYPT_KEY_HANDLE key, void *padding,
 
 namespace sourcemeta::core {
 
-PrivateKey::PrivateKey(Internal *internal) noexcept : internal_{internal} {}
+PrivateKey::PrivateKey(Internal *internal) noexcept : internal_{internal} {
+}
 
 PrivateKey::~PrivateKey() {
   if (internal_ != nullptr) {
@@ -458,7 +461,7 @@ auto make_ec_private_key(const EllipticCurve curve,
                                .edwards_curve = {}}};
 }
 
-auto generate_ec_private_key(const EllipticCurve curve, const RandomGenerator &)
+auto generate_ec_private_key(const EllipticCurve curve, const RandomSource &)
     -> std::optional<PrivateKey> {
   BCRYPT_ALG_HANDLE algorithm{nullptr};
   if (!BCRYPT_SUCCESS(BCryptOpenAlgorithmProvider(
@@ -523,7 +526,7 @@ auto rsassa_pkcs1_v15_sign(const PrivateKey &key,
 }
 
 auto rsassa_pss_sign(const PrivateKey &key, const SignatureHashFunction hash,
-                     const std::string_view message, const RandomGenerator &)
+                     const std::string_view message, const RandomSource &)
     -> std::optional<std::string> {
   const auto *internal{key.internal()};
   if (internal == nullptr || internal->kind != PrivateKey::Type::RSA) {

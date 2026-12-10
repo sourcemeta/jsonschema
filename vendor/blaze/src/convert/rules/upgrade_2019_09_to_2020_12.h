@@ -1,7 +1,7 @@
 class Upgrade201909To202012 final : public SchemaTransformRule {
 public:
-  Upgrade201909To202012()
-      : SchemaTransformRule{"upgrade_2019_09_to_2020_12"} {};
+  Upgrade201909To202012() : SchemaTransformRule{"upgrade_2019_09_to_2020_12"} {
+  }
 
   auto begin_pass() const -> void override {
     this->plans_.clear();

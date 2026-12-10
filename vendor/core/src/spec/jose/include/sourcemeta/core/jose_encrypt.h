@@ -5,9 +5,8 @@
 #include <sourcemeta/core/jose_export.h>
 #endif
 
-#include <sourcemeta/core/jose_jwk.h>
-
 #include <sourcemeta/core/crypto.h>
+#include <sourcemeta/core/jose_jwk.h>
 #include <sourcemeta/core/json.h>
 
 #include <optional>    // std::optional
@@ -44,14 +43,14 @@ namespace sourcemeta::core {
 /// assert(object.has_value());
 /// ```
 /// The content key and the initialization vector are drawn from the given
-/// generator. On a build with a system provider the ephemeral key agreement
+/// source. On a build with a system provider the ephemeral key agreement
 /// and the RSA-OAEP seed are drawn by the provider instead, so output is not
-/// reproducible from the generator alone. A refusal from the generator is
+/// reproducible from the source alone. A refusal from the source is
 /// raised rather than reported as no value.
 SOURCEMETA_CORE_JOSE_EXPORT
 auto jwe_encrypt(const JSON &header, const std::string_view plaintext,
                  const JWK &key,
-                 const RandomGenerator &generator = system_random_generator)
+                 const RandomSource &source = system_random_source())
     -> std::optional<std::string>;
 
 } // namespace sourcemeta::core
