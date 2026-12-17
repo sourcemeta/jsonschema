@@ -6,7 +6,7 @@ _jsonschema_files() {
   local extension
   for extension in "$@"
   do
-    compgen -f -X "!*${extension}" -- "${current}"
+    compgen -f -X "!*${extension}" -- "${current}" || true
   done
 }
 
@@ -289,6 +289,10 @@ _jsonschema() {
             --resolve|-r|--default-dialect|-d|--configuration|-C|--header|-H|--color|--extension|-e|--ignore|-i|--entrypoint|-p)
               i=$((i + 2))
               ;;
+            -)
+              positional=$((positional + 1))
+              i=$((i + 1))
+              ;;
             -*)
               i=$((i + 1))
               ;;
@@ -301,6 +305,10 @@ _jsonschema() {
         if [ "${positional}" -eq 0 ]
         then
           COMPREPLY=( $(_jsonschema_files "${current}" .json .yaml .yml) )
+          if [[ -z "${current}" || "-" == "${current}"* ]]
+          then
+            COMPREPLY+=( "-" )
+          fi
         else
           COMPREPLY=( $(_jsonschema_files "${current}" .jsonl .jsonl.gz) )
           if [[ -z "${current}" || "-" == "${current}"* ]]

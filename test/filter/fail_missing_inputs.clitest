@@ -8,9 +8,7 @@ EOF
 RUN filter missing.json dataset.jsonl STDIN /dev/null IN . INTO result_schema.txt EXPECTING 6
 RUN filter schema.json missing.jsonl STDIN /dev/null IN . INTO result_dataset.txt EXPECTING 6
 
-WRITE dir/dummy.jsonl UNTIL EOF
-{}
-EOF
+MAKE DIRECTORY dir
 RUN filter schema.json dir STDIN /dev/null IN . INTO result_dir.txt EXPECTING 6
 
 REPLACE $CWD WITH '[CWD]' IN result_schema.txt
