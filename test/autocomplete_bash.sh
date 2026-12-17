@@ -229,4 +229,12 @@ test_completion_excludes "jsonschema encode " "b.yaml" "Encoding does not take Y
 test_completion "jsonschema decode " "e.binpack" "Decoding takes a .binpack file"
 test_completion_excludes "jsonschema decode " "a.json" "Decoding does not take JSON"
 
+test_completion "jsonschema filter " "a.json" "Filter first arg may be a .json schema"
+test_completion "jsonschema filter " "b.yaml" "Filter first arg may be a .yaml schema"
+test_completion_excludes "jsonschema filter " "d.jsonl" "Filter first arg is not a dataset"
+test_completion "jsonschema filter a.json " "d.jsonl" "Filter second arg may be a .jsonl dataset"
+test_completion "jsonschema filter a.json " "-" "Filter second arg may be -"
+test_completion_excludes "jsonschema filter a.json " "a.json" "Filter second arg is not a schema"
+test_completion "jsonschema filter --entrypoint /foo a.json " "d.jsonl" "Filter second arg tracks options"
+
 echo "PASS" 1>&2

@@ -22,3 +22,13 @@ WRITE expected.txt UNTIL EOF
 EOF
 
 COMPARE result_0.txt AGAINST expected.txt
+
+RUN filter schema.json a.jsonl b.jsonl --json STDIN /dev/null IN . INTO result_0_json.txt EXPECTING 5
+
+WRITE expected_json.txt UNTIL EOF
+1> {
+1>   "error": "This command expects a path to a schema and a path to a JSONL dataset"
+1> }
+EOF
+
+COMPARE result_0_json.txt AGAINST expected_json.txt

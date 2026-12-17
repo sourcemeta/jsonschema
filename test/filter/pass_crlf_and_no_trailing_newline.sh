@@ -24,8 +24,10 @@ EOF
 printf '1\r\n2\r\n3' > "$TMP/dataset.jsonl"
 printf '2\n3\n' > "$TMP/expected.txt"
 
-"$CLI" filter "$HOST_TMP/schema.json" "$HOST_TMP/dataset.jsonl" | tr -d '\r' > "$TMP/out_file.txt"
+"$CLI" filter "$HOST_TMP/schema.json" "$HOST_TMP/dataset.jsonl" > "$TMP/raw_file.txt"
+tr -d '\r' < "$TMP/raw_file.txt" > "$TMP/out_file.txt"
 diff "$TMP/out_file.txt" "$TMP/expected.txt"
 
-printf '1\r\n2\r\n3' | "$CLI" filter "$HOST_TMP/schema.json" - | tr -d '\r' > "$TMP/out_stdin.txt"
+printf '1\r\n2\r\n3' | "$CLI" filter "$HOST_TMP/schema.json" - > "$TMP/raw_stdin.txt"
+tr -d '\r' < "$TMP/raw_stdin.txt" > "$TMP/out_stdin.txt"
 diff "$TMP/out_stdin.txt" "$TMP/expected.txt"

@@ -18,3 +18,13 @@ WRITE expected_0.txt UNTIL EOF
 EOF
 
 COMPARE result_0.txt AGAINST expected_0.txt
+
+RUN filter schema.json data.json --json STDIN /dev/null IN . INTO result_0_json.txt EXPECTING 5
+
+WRITE expected_0_json.txt UNTIL EOF
+1> {
+1>   "error": "The dataset must be a .jsonl or .jsonl.gz file, or '-' for standard input"
+1> }
+EOF
+
+COMPARE result_0_json.txt AGAINST expected_0_json.txt

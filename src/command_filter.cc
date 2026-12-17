@@ -19,65 +19,6 @@
 #include <string>      // std::string
 #include <string_view> // std::string_view
 
-namespace {
-
-auto compile_plain_schema(
-    const sourcemeta::core::JSON &schema,
-    const sourcemeta::core::Options &options,
-    const sourcemeta::core::SchemaResolver &resolver,
-    const std::string &dialect, const std::string &default_id,
-    const std::filesystem::path &display_path,
-    const sourcemeta::core::PointerPositionTracker &positions)
-    -> sourcemeta::blaze::Template {
-  const auto bundled{sourcemeta::jsonschema::bundle_for_evaluation(
-      schema, resolver, dialect, default_id, display_path, positions)};
-
-  const auto frame{sourcemeta::jsonschema::frame_for_evaluation(
-      bundled, resolver, dialect, default_id, display_path, positions)};
-
-  std::string entrypoint_uri{frame.root()};
-  if (options.contains("entrypoint") && !options.at("entrypoint").empty()) {
-    try {
-      entrypoint_uri = sourcemeta::jsonschema::resolve_entrypoint(
-          frame, options.at("entrypoint").front());
-    } catch (const sourcemeta::blaze::CompilerInvalidEntryPoint &error) {
-      throw sourcemeta::core::FileError<
-          sourcemeta::blaze::CompilerInvalidEntryPoint>(display_path, error);
-    }
-  }
-
-  return sourcemeta::jsonschema::compile_for_evaluation(
-      bundled, resolver, frame, entrypoint_uri,
-      sourcemeta::blaze::Mode::FastValidation,
-      sourcemeta::jsonschema::format_assertion_tweaks(options), display_path,
-      positions);
-}
-
-auto compile_openapi_schema(
-    sourcemeta::core::JSON &document, const sourcemeta::core::Options &options,
-    const sourcemeta::core::SchemaResolver &resolver,
-    const std::optional<sourcemeta::blaze::Configuration> &configuration,
-    const std::string &dialect, const std::string &openapi_base,
-    const std::filesystem::path &display_path,
-    const sourcemeta::core::PointerPositionTracker &positions)
-    -> sourcemeta::blaze::Template {
-  return sourcemeta::jsonschema::with_openapi_entrypoint(
-      document, options, resolver,
-      sourcemeta::jsonschema::openapi_resolver(
-          options, options.contains("http"), dialect, configuration),
-      openapi_base, display_path, positions,
-      [&](const sourcemeta::core::SchemaFrame &frame,
-          const std::string &entrypoint_uri) {
-        return sourcemeta::jsonschema::compile_for_evaluation(
-            document, resolver, frame, entrypoint_uri,
-            sourcemeta::blaze::Mode::FastValidation,
-            sourcemeta::jsonschema::format_assertion_tweaks(options),
-            display_path, positions);
-      });
-}
-
-} // namespace
-
 auto sourcemeta::jsonschema::filter(const sourcemeta::core::Options &options)
     -> void {
   if (options.positional().size() != 2) {
@@ -108,13 +49,13 @@ auto sourcemeta::jsonschema::filter(const sourcemeta::core::Options &options)
     throw sourcemeta::core::IOIsADirectoryError{schema_path};
   }
 
+  std::filesystem::path canonical_dataset;
   if (!dataset_from_stdin) {
     if (std::filesystem::is_directory(dataset_path)) {
       throw sourcemeta::core::IOIsADirectoryError{dataset_path};
     }
 
-    const auto canonical_dataset{
-        sourcemeta::core::weakly_canonical(dataset_path)};
+    canonical_dataset = sourcemeta::core::weakly_canonical(dataset_path);
     if (!canonical_dataset.generic_string().ends_with(".jsonl.gz") &&
         canonical_dataset.extension() != ".jsonl") {
       throw PositionalArgumentError{
@@ -159,43 +100,40 @@ auto sourcemeta::jsonschema::filter(const sourcemeta::core::Options &options)
 
   const auto &custom_resolver{
       resolver(options, options.contains("http"), dialect, configuration)};
-  const auto schema_default_id{sourcemeta::jsonschema::default_id(
-      schema_resolution_base, schema_from_stdin)};
 
-  const auto schema_template{
-      is_openapi
-          ? compile_openapi_schema(
-                parsed_schema.document, options, custom_resolver, configuration,
-                dialect,
-                sourcemeta::jsonschema::openapi_default_id(
-                    schema_resolution_base, schema_from_stdin),
-                display_path, parsed_schema.positions)
-          : compile_plain_schema(parsed_schema.document, options,
-                                 custom_resolver, dialect, schema_default_id,
-                                 display_path, parsed_schema.positions)};
+  const auto schema_template{compile_schema_for_evaluation(
+      parsed_schema.document, is_openapi, options, custom_resolver,
+      configuration, dialect, schema_resolution_base, schema_from_stdin,
+      display_path, parsed_schema.positions,
+      sourcemeta::blaze::Mode::FastValidation)};
 
   sourcemeta::blaze::Evaluator evaluator;
   std::size_t empty_datasets{0};
+  const auto &dataset_display_path{dataset_from_stdin ? stdin_path()
+                                                      : canonical_dataset};
 
   const auto filter_record = [&](const sourcemeta::core::JSON &document,
                                  const std::size_t) -> void {
-    if (evaluator.validate(schema_template, document)) {
-      sourcemeta::core::stringify(document, std::cout);
-      std::cout << '\n';
-      if (dataset_from_stdin) {
-        std::cout.flush();
+    try {
+      if (evaluator.validate(schema_template, document)) {
+        sourcemeta::core::stringify(document, std::cout);
+        std::cout << '\n';
+        if (dataset_from_stdin) {
+          std::cout.flush();
+        }
+        if (!std::cout) {
+          throw std::runtime_error{"Failed to write to standard output"};
+        }
       }
-      if (!std::cout) {
-        throw std::runtime_error{"Failed to write to standard output"};
-      }
+    } catch (const sourcemeta::blaze::EvaluationError &error) {
+      throw sourcemeta::core::FileError<sourcemeta::blaze::EvaluationError>(
+          dataset_display_path, error.what());
     }
   };
 
   if (dataset_from_stdin) {
     for_each_stdin_jsonl_record(options, empty_datasets, filter_record);
   } else {
-    const auto canonical_dataset{
-        sourcemeta::core::weakly_canonical(dataset_path)};
     for_each_jsonl_record(canonical_dataset, options, empty_datasets,
                           filter_record);
   }

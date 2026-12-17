@@ -281,7 +281,33 @@ _jsonschema() {
       then
         COMPREPLY=( $(compgen -W "${options} ${global_options}" -- "${current}") )
       else
-        COMPREPLY=( $(_jsonschema_files "${current}" .json .yaml .yml .jsonl .jsonl.gz) )
+        local positional=0
+        local i=2
+        while [ "${i}" -lt "${COMP_CWORD}" ]
+        do
+          case "${COMP_WORDS[i]}" in
+            --resolve|-r|--default-dialect|-d|--configuration|-C|--header|-H|--color|--extension|-e|--ignore|-i|--entrypoint|-p)
+              i=$((i + 2))
+              ;;
+            -*)
+              i=$((i + 1))
+              ;;
+            *)
+              positional=$((positional + 1))
+              i=$((i + 1))
+              ;;
+          esac
+        done
+        if [ "${positional}" -eq 0 ]
+        then
+          COMPREPLY=( $(_jsonschema_files "${current}" .json .yaml .yml) )
+        else
+          COMPREPLY=( $(_jsonschema_files "${current}" .jsonl .jsonl.gz) )
+          if [[ -z "${current}" || "-" == "${current}"* ]]
+          then
+            COMPREPLY+=( "-" )
+          fi
+        fi
       fi
       ;;
     version|help)

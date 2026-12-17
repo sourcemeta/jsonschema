@@ -161,7 +161,7 @@ WRITE expected.txt UNTIL EOF
 1>        default. Pass --fast/-f to optimise for speed at the expense of
 1>        validation error quality.
 1>
-1>    filter <schema.json|.yaml> <dataset.jsonl|.jsonl.gz|->
+1>    filter <schema.json|.yaml|-> <dataset.jsonl|.jsonl.gz|->
 1>           [--extension/-e <extension>] [--ignore/-i <schemas-or-directories>]
 1>           [--entrypoint/-p <pointer|uri>] [--format-assertion/-F]
 1>

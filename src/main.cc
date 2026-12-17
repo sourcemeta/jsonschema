@@ -163,7 +163,7 @@ constexpr std::string_view USAGE_COMMANDS{R"EOF(   version / --version / -v
        default. Pass --fast/-f to optimise for speed at the expense of
        validation error quality.
 
-   filter <schema.json|.yaml> <dataset.jsonl|.jsonl.gz|->
+   filter <schema.json|.yaml|-> <dataset.jsonl|.jsonl.gz|->
           [--extension/-e <extension>] [--ignore/-i <schemas-or-directories>]
           [--entrypoint/-p <pointer|uri>] [--format-assertion/-F]
 

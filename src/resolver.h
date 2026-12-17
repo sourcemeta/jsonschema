@@ -1690,6 +1690,75 @@ inline auto openapi_resolver(
       .first->second;
 }
 
+template <typename Compile>
+inline auto compile_schema_with(
+    sourcemeta::core::JSON &document, const bool is_openapi,
+    const sourcemeta::core::Options &options,
+    const sourcemeta::core::SchemaResolver &custom_resolver,
+    const std::optional<sourcemeta::blaze::Configuration> &configuration,
+    const std::string &dialect,
+    const std::filesystem::path &schema_resolution_base,
+    const bool schema_from_stdin, const std::filesystem::path &display_path,
+    const sourcemeta::core::PointerPositionTracker &positions,
+    const Compile &compile) -> sourcemeta::blaze::Template {
+  if (is_openapi) {
+    return with_openapi_entrypoint(
+        document, options, custom_resolver,
+        openapi_resolver(options, options.contains("http"), dialect,
+                         configuration),
+        openapi_default_id(schema_resolution_base, schema_from_stdin),
+        display_path, positions,
+        [&](const sourcemeta::core::SchemaFrame &frame,
+            const std::string &entrypoint_uri) {
+          return compile(document, frame, entrypoint_uri);
+        });
+  }
+
+  const auto schema_default_id{
+      default_id(schema_resolution_base, schema_from_stdin)};
+  const auto bundled{bundle_for_evaluation(document, custom_resolver, dialect,
+                                           schema_default_id, display_path,
+                                           positions)};
+  const auto frame{frame_for_evaluation(bundled, custom_resolver, dialect,
+                                        schema_default_id, display_path,
+                                        positions)};
+
+  std::string entrypoint_uri{frame.root()};
+  if (options.contains("entrypoint") && !options.at("entrypoint").empty()) {
+    try {
+      entrypoint_uri =
+          resolve_entrypoint(frame, options.at("entrypoint").front());
+    } catch (const sourcemeta::blaze::CompilerInvalidEntryPoint &error) {
+      throw sourcemeta::core::FileError<
+          sourcemeta::blaze::CompilerInvalidEntryPoint>(display_path, error);
+    }
+  }
+
+  return compile(bundled, frame, entrypoint_uri);
+}
+
+inline auto compile_schema_for_evaluation(
+    sourcemeta::core::JSON &document, const bool is_openapi,
+    const sourcemeta::core::Options &options,
+    const sourcemeta::core::SchemaResolver &custom_resolver,
+    const std::optional<sourcemeta::blaze::Configuration> &configuration,
+    const std::string &dialect,
+    const std::filesystem::path &schema_resolution_base,
+    const bool schema_from_stdin, const std::filesystem::path &display_path,
+    const sourcemeta::core::PointerPositionTracker &positions,
+    const sourcemeta::blaze::Mode mode) -> sourcemeta::blaze::Template {
+  return compile_schema_with(
+      document, is_openapi, options, custom_resolver, configuration, dialect,
+      schema_resolution_base, schema_from_stdin, display_path, positions,
+      [&](const sourcemeta::core::JSON &bundled,
+          const sourcemeta::core::SchemaFrame &frame,
+          const std::string &entrypoint_uri) {
+        return compile_for_evaluation(
+            bundled, custom_resolver, frame, entrypoint_uri, mode,
+            format_assertion_tweaks(options), display_path, positions);
+      });
+}
+
 } // namespace sourcemeta::jsonschema
 
 #endif

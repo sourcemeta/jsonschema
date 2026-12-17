@@ -198,7 +198,7 @@ _jsonschema() {
             '(--entrypoint -p)'{--entrypoint,-p}'[Compile a subschema by JSON Pointer or URI]:entrypoint:' \
             '(--format-assertion -F)'{--format-assertion,-F}'[Compile format as an assertion]' \
             '1:schema file:_files -g "*.json *.yaml *.yml"' \
-            '2:dataset file:_files -g "*.jsonl *.jsonl.gz"'
+            '2:dataset file:_alternative "values:standard input:(-)" "files:dataset:_files -g \"*.jsonl *.jsonl.gz\""'
           ;;
         version|help)
           _arguments \

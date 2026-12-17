@@ -57,3 +57,41 @@ EOF
 COMPARE result_malformed.txt AGAINST expected_malformed.txt
 COMPARE result_dialect.txt AGAINST expected_dialect.txt
 COMPARE result_ref.txt AGAINST expected_ref.txt
+
+RUN filter malformed.json dataset.jsonl --json STDIN /dev/null IN . INTO result_malformed_json.txt EXPECTING 6
+RUN filter unknown_dialect.json dataset.jsonl --json STDIN /dev/null IN . INTO result_dialect_json.txt EXPECTING 4
+RUN filter unresolved_ref.json dataset.jsonl --json STDIN /dev/null IN . INTO result_ref_json.txt EXPECTING 4
+
+REPLACE $CWD WITH '[CWD]' IN result_malformed_json.txt
+REPLACE $CWD WITH '[CWD]' IN result_dialect_json.txt
+REPLACE $CWD WITH '[CWD]' IN result_ref_json.txt
+
+WRITE expected_malformed_json.txt UNTIL EOF
+1> {
+1>   "error": "Failed to parse the JSON document",
+1>   "line": 2,
+1>   "column": 1,
+1>   "filePath": "[CWD]/malformed.json"
+1> }
+EOF
+
+WRITE expected_dialect_json.txt UNTIL EOF
+1> {
+1>   "error": "Could not resolve the metaschema of the schema",
+1>   "identifier": "https://example.com/unknown-dialect",
+1>   "filePath": "[CWD]/unknown_dialect.json"
+1> }
+EOF
+
+WRITE expected_ref_json.txt UNTIL EOF
+1> {
+1>   "error": "Could not resolve the reference to an external schema",
+1>   "identifier": "https://example.com/missing.json",
+1>   "filePath": "[CWD]/unresolved_ref.json",
+1>   "location": "/$ref"
+1> }
+EOF
+
+COMPARE result_malformed_json.txt AGAINST expected_malformed_json.txt
+COMPARE result_dialect_json.txt AGAINST expected_dialect_json.txt
+COMPARE result_ref_json.txt AGAINST expected_ref_json.txt
