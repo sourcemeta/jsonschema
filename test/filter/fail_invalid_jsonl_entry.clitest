@@ -1,0 +1,73 @@
+WRITE schema.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["ok"],
+  "properties": {
+    "ok": { "const": true }
+  }
+}
+EOF
+
+WRITE dataset.jsonl UNTIL EOF
+{"ok": true}
+{"ok": false}
+{"ok":  }
+{"ok": true}
+EOF
+
+RUN filter schema.json dataset.jsonl STDIN /dev/null IN . INTO result_0.txt EXPECTING 6
+
+REPLACE $CWD WITH '[CWD]' IN result_0.txt
+
+WRITE expected_0.txt UNTIL EOF
+1> {"ok":true}
+2> error: Failed to parse the JSON document
+2>   at line 3
+2>   at column 9
+2>   at file path [CWD]/dataset.jsonl
+EOF
+
+COMPARE result_0.txt AGAINST expected_0.txt
+
+RUN filter schema.json - STDIN dataset.jsonl IN . INTO result_stdin.txt EXPECTING 6
+
+WRITE expected_stdin.txt UNTIL EOF
+1> {"ok":true}
+2> error: Failed to parse the JSON document
+2>   at line 3
+2>   at column 9
+2>   at file path tag:sourcemeta.com,2026:jsonschema/stdin
+EOF
+
+COMPARE result_stdin.txt AGAINST expected_stdin.txt
+
+RUN filter schema.json dataset.jsonl --json STDIN /dev/null IN . INTO result_0_json.txt EXPECTING 6
+
+REPLACE $CWD WITH '[CWD]' IN result_0_json.txt
+
+WRITE expected_0_json.txt UNTIL EOF
+1> {"ok":true}
+1> {
+1>   "error": "Failed to parse the JSON document",
+1>   "line": 3,
+1>   "column": 9,
+1>   "filePath": "[CWD]/dataset.jsonl"
+1> }
+EOF
+
+COMPARE result_0_json.txt AGAINST expected_0_json.txt
+
+RUN filter schema.json - --json STDIN dataset.jsonl IN . INTO result_stdin_json.txt EXPECTING 6
+
+WRITE expected_stdin_json.txt UNTIL EOF
+1> {"ok":true}
+1> {
+1>   "error": "Failed to parse the JSON document",
+1>   "line": 3,
+1>   "column": 9,
+1>   "filePath": "tag:sourcemeta.com,2026:jsonschema/stdin"
+1> }
+EOF
+
+COMPARE result_stdin_json.txt AGAINST expected_stdin_json.txt

@@ -1,0 +1,27 @@
+WRITE schema.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["active"],
+  "properties": {
+    "active": { "const": true },
+    "name": { "type": "string" }
+  }
+}
+EOF
+
+WRITE dataset.jsonl UNTIL EOF
+{ "name": "Alice", "active": true }
+{ "name": "Bob", "active": false }
+{ "name": "Charlie", "active": true }
+{ "name": "Diana" }
+EOF
+
+RUN filter schema.json dataset.jsonl STDIN /dev/null IN . INTO result_0.txt EXPECTING 0
+
+WRITE expected_0.txt UNTIL EOF
+1> {"name":"Alice","active":true}
+1> {"name":"Charlie","active":true}
+EOF
+
+COMPARE result_0.txt AGAINST expected_0.txt

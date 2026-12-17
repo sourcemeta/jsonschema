@@ -21,6 +21,7 @@ _jsonschema() {
     'install:Fetch and install external schema dependencies'
     'upgrade:Upgrade a schema to a newer JSON Schema dialect'
     'rdf:Turn an instance into Linked Data / JSON-LD'
+    'filter:Filter a JSONL dataset using a JSON Schema'
     'llm:Ask a model for a document and validate what comes back'
     'version:Print version information'
     'help:Print help information'
@@ -188,6 +189,16 @@ _jsonschema() {
             '(--ignore -i)'{--ignore,-i}'[Ignore schemas or directories]:path:_files' \
             '1:schema file:_files -g "*.json *.yaml *.yml"' \
             '2:instance file:_files -g "*.json *.yaml *.yml"'
+          ;;
+        filter)
+          _arguments \
+            ${global_options[@]} \
+            '(--extension -e)'{--extension,-e}'[Specify file extension]:extension:_jsonschema_extensions' \
+            '(--ignore -i)'{--ignore,-i}'[Ignore schemas or directories]:path:_files' \
+            '(--entrypoint -p)'{--entrypoint,-p}'[Compile a subschema by JSON Pointer or URI]:entrypoint:' \
+            '(--format-assertion -F)'{--format-assertion,-F}'[Compile format as an assertion]' \
+            '1:schema file:_alternative "values:standard input:(-)" "files:schema:_files -g \"*.json *.yaml *.yml\""' \
+            '2:dataset file:_alternative "values:standard input:(-)" "files:dataset:_files -g \"*.jsonl *.jsonl.gz\""'
           ;;
         version|help)
           _arguments \

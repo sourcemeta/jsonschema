@@ -1,0 +1,70 @@
+WRITE schema.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object"
+}
+EOF
+
+RUN filter missing.json dataset.jsonl STDIN /dev/null IN . INTO result_schema.txt EXPECTING 6
+RUN filter schema.json missing.jsonl STDIN /dev/null IN . INTO result_dataset.txt EXPECTING 6
+
+MAKE DIRECTORY dir
+RUN filter schema.json dir STDIN /dev/null IN . INTO result_dir.txt EXPECTING 6
+
+REPLACE $CWD WITH '[CWD]' IN result_schema.txt
+
+WRITE expected_schema.txt UNTIL EOF
+2> error: No such file or directory
+2>   at file path [CWD]/missing.json
+EOF
+
+REPLACE $CWD WITH '[CWD]' IN result_dataset.txt
+
+WRITE expected_dataset.txt UNTIL EOF
+2> error: No such file or directory
+2>   at file path [CWD]/missing.jsonl
+EOF
+
+REPLACE $CWD WITH '[CWD]' IN result_dir.txt
+
+WRITE expected_dir.txt UNTIL EOF
+2> error: The input was supposed to be a file but it is a directory
+2>   at file path [CWD]/dir
+EOF
+
+COMPARE result_schema.txt AGAINST expected_schema.txt
+COMPARE result_dataset.txt AGAINST expected_dataset.txt
+COMPARE result_dir.txt AGAINST expected_dir.txt
+
+RUN filter missing.json dataset.jsonl --json STDIN /dev/null IN . INTO result_schema_json.txt EXPECTING 6
+RUN filter schema.json missing.jsonl --json STDIN /dev/null IN . INTO result_dataset_json.txt EXPECTING 6
+RUN filter schema.json dir --json STDIN /dev/null IN . INTO result_dir_json.txt EXPECTING 6
+
+REPLACE $CWD WITH '[CWD]' IN result_schema_json.txt
+REPLACE $CWD WITH '[CWD]' IN result_dataset_json.txt
+REPLACE $CWD WITH '[CWD]' IN result_dir_json.txt
+
+WRITE expected_schema_json.txt UNTIL EOF
+1> {
+1>   "error": "No such file or directory",
+1>   "filePath": "[CWD]/missing.json"
+1> }
+EOF
+
+WRITE expected_dataset_json.txt UNTIL EOF
+1> {
+1>   "error": "No such file or directory",
+1>   "filePath": "[CWD]/missing.jsonl"
+1> }
+EOF
+
+WRITE expected_dir_json.txt UNTIL EOF
+1> {
+1>   "error": "The input was supposed to be a file but it is a directory",
+1>   "filePath": "[CWD]/dir"
+1> }
+EOF
+
+COMPARE result_schema_json.txt AGAINST expected_schema_json.txt
+COMPARE result_dataset_json.txt AGAINST expected_dataset_json.txt
+COMPARE result_dir_json.txt AGAINST expected_dir_json.txt

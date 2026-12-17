@@ -1,0 +1,97 @@
+WRITE malformed.json UNTIL EOF
+{ "type":
+EOF
+
+WRITE unknown_dialect.json UNTIL EOF
+{
+  "$schema": "https://example.com/unknown-dialect",
+  "type": "object"
+}
+EOF
+
+WRITE unresolved_ref.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "https://example.com/missing.json"
+}
+EOF
+
+WRITE dataset.jsonl UNTIL EOF
+{"a": 1}
+EOF
+
+RUN filter malformed.json dataset.jsonl STDIN /dev/null IN . INTO result_malformed.txt EXPECTING 6
+RUN filter unknown_dialect.json dataset.jsonl STDIN /dev/null IN . INTO result_dialect.txt EXPECTING 4
+RUN filter unresolved_ref.json dataset.jsonl STDIN /dev/null IN . INTO result_ref.txt EXPECTING 4
+
+REPLACE $CWD WITH '[CWD]' IN result_malformed.txt
+
+WRITE expected_malformed.txt UNTIL EOF
+2> error: Failed to parse the JSON document
+2>   at line 2
+2>   at column 1
+2>   at file path [CWD]/malformed.json
+EOF
+
+REPLACE $CWD WITH '[CWD]' IN result_dialect.txt
+
+WRITE expected_dialect.txt UNTIL EOF
+2> error: Could not resolve the metaschema of the schema
+2>   at identifier https://example.com/unknown-dialect
+2>   at file path [CWD]/unknown_dialect.json
+2>
+2> This is likely because you forgot to import such schema using `--resolve/-r`
+EOF
+
+REPLACE $CWD WITH '[CWD]' IN result_ref.txt
+
+WRITE expected_ref.txt UNTIL EOF
+2> error: Could not resolve the reference to an external schema
+2>   at identifier https://example.com/missing.json
+2>   at file path [CWD]/unresolved_ref.json
+2>   at location "/$ref"
+2>
+2> This is likely because you forgot to import such schema using `--resolve/-r`
+EOF
+
+COMPARE result_malformed.txt AGAINST expected_malformed.txt
+COMPARE result_dialect.txt AGAINST expected_dialect.txt
+COMPARE result_ref.txt AGAINST expected_ref.txt
+
+RUN filter malformed.json dataset.jsonl --json STDIN /dev/null IN . INTO result_malformed_json.txt EXPECTING 6
+RUN filter unknown_dialect.json dataset.jsonl --json STDIN /dev/null IN . INTO result_dialect_json.txt EXPECTING 4
+RUN filter unresolved_ref.json dataset.jsonl --json STDIN /dev/null IN . INTO result_ref_json.txt EXPECTING 4
+
+REPLACE $CWD WITH '[CWD]' IN result_malformed_json.txt
+REPLACE $CWD WITH '[CWD]' IN result_dialect_json.txt
+REPLACE $CWD WITH '[CWD]' IN result_ref_json.txt
+
+WRITE expected_malformed_json.txt UNTIL EOF
+1> {
+1>   "error": "Failed to parse the JSON document",
+1>   "line": 2,
+1>   "column": 1,
+1>   "filePath": "[CWD]/malformed.json"
+1> }
+EOF
+
+WRITE expected_dialect_json.txt UNTIL EOF
+1> {
+1>   "error": "Could not resolve the metaschema of the schema",
+1>   "identifier": "https://example.com/unknown-dialect",
+1>   "filePath": "[CWD]/unknown_dialect.json"
+1> }
+EOF
+
+WRITE expected_ref_json.txt UNTIL EOF
+1> {
+1>   "error": "Could not resolve the reference to an external schema",
+1>   "identifier": "https://example.com/missing.json",
+1>   "filePath": "[CWD]/unresolved_ref.json",
+1>   "location": "/$ref"
+1> }
+EOF
+
+COMPARE result_malformed_json.txt AGAINST expected_malformed_json.txt
+COMPARE result_dialect_json.txt AGAINST expected_dialect_json.txt
+COMPARE result_ref_json.txt AGAINST expected_ref_json.txt

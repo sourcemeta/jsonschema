@@ -1,0 +1,34 @@
+WRITE schema.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object"
+}
+EOF
+
+WRITE a.jsonl UNTIL EOF
+{}
+EOF
+
+WRITE b.jsonl UNTIL EOF
+{}
+EOF
+
+RUN filter schema.json a.jsonl b.jsonl STDIN /dev/null IN . INTO result_0.txt EXPECTING 5
+
+WRITE expected.txt UNTIL EOF
+2> error: This command expects a path to a schema and a path to a JSONL dataset
+2>
+2> For example: jsonschema filter path/to/schema.json path/to/dataset.jsonl
+EOF
+
+COMPARE result_0.txt AGAINST expected.txt
+
+RUN filter schema.json a.jsonl b.jsonl --json STDIN /dev/null IN . INTO result_0_json.txt EXPECTING 5
+
+WRITE expected_json.txt UNTIL EOF
+1> {
+1>   "error": "This command expects a path to a schema and a path to a JSONL dataset"
+1> }
+EOF
+
+COMPARE result_0_json.txt AGAINST expected_json.txt
