@@ -1,0 +1,30 @@
+WRITE schema.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["id"],
+  "properties": {
+    "id": { "type": "integer", "minimum": 2 }
+  }
+}
+EOF
+
+WRITE dataset.jsonl UNTIL EOF
+{"id": 1, "tag": "a"}
+{"id": 2, "tag": "b"}
+{"id": 3, "tag": "c"}
+EOF
+
+COMPRESS GZIP dataset.jsonl INTO dataset.jsonl.gz
+
+RUN filter schema.json dataset.jsonl STDIN /dev/null IN . INTO raw_result.txt EXPECTING 0
+RUN filter schema.json dataset.jsonl.gz STDIN /dev/null IN . INTO gz_result.txt EXPECTING 0
+
+COMPARE gz_result.txt AGAINST raw_result.txt
+
+WRITE expected.txt UNTIL EOF
+1> {"id":2,"tag":"b"}
+1> {"id":3,"tag":"c"}
+EOF
+
+COMPARE gz_result.txt AGAINST expected.txt

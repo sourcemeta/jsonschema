@@ -1,0 +1,21 @@
+WRITE schema.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object"
+}
+EOF
+
+WRITE corrupt.jsonl.gz UNTIL EOF
+this is not valid gzip data
+EOF
+
+RUN filter schema.json corrupt.jsonl.gz STDIN /dev/null IN . INTO result_0.txt EXPECTING 6
+
+REPLACE $CWD WITH '[CWD]' IN result_0.txt
+
+WRITE expected_0.txt UNTIL EOF
+2> error: Invalid gzip magic bytes
+2>   at file path [CWD]/corrupt.jsonl.gz
+EOF
+
+COMPARE result_0.txt AGAINST expected_0.txt

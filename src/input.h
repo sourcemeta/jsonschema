@@ -145,6 +145,77 @@ merge_configuration_ignore(const std::filesystem::path &configuration_path,
   }
 }
 
+template <typename Callback>
+inline auto for_each_jsonl_record(const std::filesystem::path &canonical,
+                                  const sourcemeta::core::Options &options,
+                                  std::size_t &empty_datasets,
+                                  const Callback &callback) -> void {
+  const auto canonical_string{canonical.generic_string()};
+  if (canonical_string.ends_with(".jsonl.gz")) {
+    LOG_VERBOSE(options) << "Interpreting input as GZIP-compressed JSONL: "
+                         << canonical_string << "\n";
+    std::ifstream stream{sourcemeta::core::canonical(canonical),
+                         std::ios::binary};
+    stream.exceptions(std::ifstream::badbit);
+    std::size_t index{0};
+    try {
+      for (const auto &document : sourcemeta::core::JSONL{
+               stream, sourcemeta::core::JSONL::Mode::GZIP}) {
+        callback(document, index);
+        index += 1;
+      }
+    } catch (const sourcemeta::core::GZIPError &error) {
+      throw sourcemeta::core::FileError<sourcemeta::core::GZIPError>(canonical,
+                                                                     error);
+    } catch (const sourcemeta::core::JSONParseError &error) {
+      throw sourcemeta::core::JSONFileParseError(canonical, error);
+    }
+
+    if (index == 0) {
+      empty_datasets += 1;
+    }
+    return;
+  }
+
+  LOG_VERBOSE(options) << "Interpreting input as JSONL: " << canonical_string
+                       << "\n";
+  auto stream{sourcemeta::core::read_file(canonical)};
+  std::size_t index{0};
+  try {
+    for (const auto &document : sourcemeta::core::JSONL{stream}) {
+      callback(document, index);
+      index += 1;
+    }
+  } catch (const sourcemeta::core::JSONParseError &error) {
+    throw sourcemeta::core::JSONFileParseError(canonical, error);
+  }
+
+  if (index == 0) {
+    empty_datasets += 1;
+  }
+}
+
+template <typename Callback>
+inline auto
+for_each_stdin_jsonl_record(const sourcemeta::core::Options &options,
+                            std::size_t &empty_datasets,
+                            const Callback &callback) -> void {
+  LOG_VERBOSE(options) << "Interpreting standard input as JSONL\n";
+  std::size_t index{0};
+  try {
+    for (const auto &document : sourcemeta::core::JSONL{std::cin}) {
+      callback(document, index);
+      index += 1;
+    }
+  } catch (const sourcemeta::core::JSONParseError &error) {
+    throw sourcemeta::core::JSONFileParseError(stdin_path(), error);
+  }
+
+  if (index == 0) {
+    empty_datasets += 1;
+  }
+}
+
 namespace {
 
 struct ParsedJSON {
@@ -485,6 +556,33 @@ read_from_stdin(std::string *raw_input = nullptr,
   return std::move(documents.front());
 }
 
+inline auto is_jsonl_path(const std::filesystem::path &path) -> bool {
+  return path.generic_string().ends_with(".jsonl.gz") ||
+         path.extension() == ".jsonl";
+}
+
+template <typename Sink>
+inline auto stream_jsonl_file(const std::filesystem::path &canonical,
+                              const sourcemeta::core::Options &options,
+                              std::size_t &empty_datasets, const Sink &sink)
+    -> void {
+  const auto canonical_string{canonical.generic_string()};
+  for_each_jsonl_record(
+      canonical, options, empty_datasets,
+      [&canonical, &canonical_string,
+       &sink](const sourcemeta::core::JSON &document, const std::size_t index) {
+        // TODO: Get real positions for JSONL
+        sourcemeta::core::PointerPositionTracker positions;
+        sink(InputJSON{.first = canonical_string,
+                       .resolution_base = canonical,
+                       .second = document,
+                       .positions = std::move(positions),
+                       .index = index,
+                       .multidocument = true,
+                       .property_storage = {}});
+      });
+}
+
 inline auto
 handle_input_file(const std::filesystem::path &canonical,
                   std::vector<sourcemeta::jsonschema::InputJSON> &result,
@@ -492,62 +590,10 @@ handle_input_file(const std::filesystem::path &canonical,
                   const InputFormatting formatting, std::size_t &empty_datasets)
     -> void {
   const auto canonical_string{canonical.generic_string()};
-  if (canonical_string.ends_with(".jsonl.gz")) {
-    LOG_VERBOSE(options) << "Interpreting input as GZIP-compressed JSONL: "
-                         << canonical_string << "\n";
-    std::ifstream stream{sourcemeta::core::canonical(canonical),
-                         std::ios::binary};
-    stream.exceptions(std::ifstream::badbit);
-    std::size_t index{0};
-    try {
-      for (const auto &document : sourcemeta::core::JSONL{
-               stream, sourcemeta::core::JSONL::Mode::GZIP}) {
-        // TODO: Get real positions for JSONL
-        sourcemeta::core::PointerPositionTracker positions;
-        result.push_back({.first = canonical_string,
-                          .resolution_base = canonical,
-                          .second = document,
-                          .positions = std::move(positions),
-                          .index = index,
-                          .multidocument = true,
-                          .property_storage = {}});
-        index += 1;
-      }
-    } catch (const sourcemeta::core::GZIPError &error) {
-      throw sourcemeta::core::FileError<sourcemeta::core::GZIPError>(canonical,
-                                                                     error);
-    } catch (const sourcemeta::core::JSONParseError &error) {
-      throw sourcemeta::core::JSONFileParseError(canonical, error);
-    }
-
-    if (index == 0) {
-      empty_datasets += 1;
-    }
-  } else if (canonical.extension() == ".jsonl") {
-    LOG_VERBOSE(options) << "Interpreting input as JSONL: " << canonical_string
-                         << "\n";
-    auto stream{sourcemeta::core::read_file(canonical)};
-    std::size_t index{0};
-    try {
-      for (const auto &document : sourcemeta::core::JSONL{stream}) {
-        // TODO: Get real positions for JSONL
-        sourcemeta::core::PointerPositionTracker positions;
-        result.push_back({.first = canonical_string,
-                          .resolution_base = canonical,
-                          .second = document,
-                          .positions = std::move(positions),
-                          .index = index,
-                          .multidocument = true,
-                          .property_storage = {}});
-        index += 1;
-      }
-    } catch (const sourcemeta::core::JSONParseError &error) {
-      throw sourcemeta::core::JSONFileParseError(canonical, error);
-    }
-
-    if (index == 0) {
-      empty_datasets += 1;
-    }
+  if (is_jsonl_path(canonical)) {
+    stream_jsonl_file(
+        canonical, options, empty_datasets,
+        [&result](InputJSON &&entry) { result.push_back(std::move(entry)); });
   } else if (canonical.extension() == ".yaml" ||
              canonical.extension() == ".yml") {
     if (std::filesystem::is_empty(canonical)) {
@@ -872,6 +918,11 @@ for_each_json_streaming(const std::vector<std::string_view> &arguments,
     });
 
     for (const auto &path : paths) {
+      if (is_jsonl_path(path)) {
+        stream_jsonl_file(path, options, empty_datasets, sink);
+        continue;
+      }
+
       std::vector<InputJSON> entries;
       handle_input_file(path, entries, options, InputFormatting::Discard,
                         empty_datasets);

@@ -23,7 +23,7 @@ _jsonschema() {
     previous=""
   fi
 
-  commands="validate metaschema compile test fmt lint bundle inspect encode decode codegen install upgrade rdf llm version help"
+  commands="validate metaschema compile test fmt lint bundle inspect encode decode codegen install upgrade rdf filter llm version help"
 
   global_options="--verbose -v --resolve -r --default-dialect -d --json -j --http -h --debug -g --header -H --configuration -C --color"
 
@@ -273,6 +273,15 @@ _jsonschema() {
         COMPREPLY=( $(compgen -W "${options} ${global_options}" -- "${current}") )
       else
         COMPREPLY=( $(_jsonschema_files "${current}" .json .yaml .yml) )
+      fi
+      ;;
+    filter)
+      local options="--extension -e --ignore -i --entrypoint -p --format-assertion -F"
+      if [[ ${current} == -* ]]
+      then
+        COMPREPLY=( $(compgen -W "${options} ${global_options}" -- "${current}") )
+      else
+        COMPREPLY=( $(_jsonschema_files "${current}" .json .yaml .yml .jsonl .jsonl.gz) )
       fi
       ;;
     version|help)

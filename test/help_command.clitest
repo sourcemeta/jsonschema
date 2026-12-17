@@ -173,6 +173,13 @@ WRITE expected.txt UNTIL EOF
 1>        default. Pass --fast/-f to optimise for speed at the expense of
 1>        validation error quality.
 1>
+1>    filter <schema.json|.yaml> <dataset.jsonl|.jsonl.gz|->
+1>           [--extension/-e <extension>] [--ignore/-i <schemas-or-directories>]
+1>           [--entrypoint/-p <pointer|uri>] [--format-assertion/-F]
+1>
+1>        Filter a JSONL dataset (raw, GZIP-compressed, or via standard input)
+1>        and print the documents matching the given schema to standard output.
+1>
 1>    llm <schema.json|.yaml> --ask/-a <prompt> --url/-u <completion-url>
 1>        --model/-m <model> [--param/-p <pointer>=<value>] [--raw/-R]
 1>        [--upgrade/-U draft4|draft6|draft7|2019-09|2020-12]
