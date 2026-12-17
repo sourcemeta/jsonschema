@@ -3,90 +3,132 @@
 set -o errexit
 set -o nounset
 
-# An ephemeral loopback server exercises the real CLI in both output modes.
-node --input-type=module - "$1" <<'EOF'
-import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
-import http from 'node:http';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+TMP="$(mktemp -d)"
+PORT=5895
 
-const directory = await mkdtemp(join(tmpdir(), 'jsonschema-trailing-'));
-const schema = join(directory, 'schema.json');
-await writeFile(schema, JSON.stringify({
-  $schema: 'https://json-schema.org/draft/2020-12/schema',
-  type: 'object',
-  properties: { capital: { type: 'string' } },
-  required: ['capital'],
-  additionalProperties: false
-}));
-
-const cases = [
-  { raw: '{"capital":"Berlin"} Hope that helps!', line: 1, column: 22 },
-  { raw: '{"capital":"Berlin"}{"capital":"Paris"}', line: 1, column: 21 },
-  { raw: '{"capital":"Berlin"}\r\n\t Extra', line: 2, column: 3 },
-  // Core's JSON parser counts UTF-8 bytes in columns, including inside strings.
-  { raw: '{"capital":"😀"} text', line: 1, column: 20 },
-  // Vertical tab is not JSON whitespace (RFC 8259 Section 2).
-  { raw: '{"capital":"Berlin"}\u000b', line: 1, column: 21 },
-  { raw: '{"capital":"Berlin"} \t\r\n', valid: true }
-];
+cat << 'EOF_SERVER' > "$TMP/server.js"
+const http = require('http');
+const documents = {
+  '/prose': '{"capital":"Berlin"} Hope that helps!',
+  '/second': '{"capital":"Berlin"}{"capital":"Paris"}',
+  '/crlf': '{"capital":"Berlin"}\r\n\t Extra',
+  '/unicode': '{"capital":"😀"} text',
+  '/vertical-tab': '{"capital":"Berlin"}\u000b',
+  '/whitespace': '{"capital":"Berlin"} \t\r\n'
+};
 const server = http.createServer((request, response) => {
-  request.resume();
   response.setHeader('content-type', 'application/json');
-  response.end(JSON.stringify({ choices: [{
-    finish_reason: 'stop', message: { content: cases[Number(request.url.slice(1))].raw }
-  }] }));
+  response.end(JSON.stringify({
+    choices: [ {
+      finish_reason: "stop",
+      message: { content: documents[request.url], role: "assistant" }
+    } ]
+  }));
 });
-await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+server.listen(parseInt(process.argv[2], 10));
+EOF_SERVER
 
-try {
-  for (const [index, entry] of cases.entries()) {
-    const url = `http://127.0.0.1:${server.address().port}/${index}`;
-    for (const json of [false, true]) {
-      const child = spawn(process.argv[2], ['llm', schema, '--ask', 'hello',
-        '--url', url, '--model', 'mock', ...(json ? ['--json'] : [])]);
-      let stdout = '';
-      let stderr = '';
-      child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
-      child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
-      const status = await new Promise((resolve, reject) => {
-        child.on('error', reject);
-        child.on('close', resolve);
-      });
-      assert.equal(status, entry.valid ? 0 : 2, entry.raw);
-      if (entry.valid) {
-        if (json) {
-          const report = JSON.parse(stdout);
-          assert.equal(report.valid, true);
-          assert.equal(report.raw, entry.raw);
-          assert.deepEqual(report.document, { capital: 'Berlin' });
-          assert.equal(report.output.valid, true);
-          assert.equal(report.finishReason, 'stop');
-        } else {
-          assert.equal(stdout, entry.raw);
-        }
-        assert.equal(stderr, '');
-      } else if (json) {
-        assert.deepEqual(JSON.parse(stdout), {
-          valid: false,
-          error: 'Unexpected trailing content after the JSON value',
-          raw: entry.raw,
-          line: entry.line,
-          column: entry.column
-        });
-        assert.equal(stderr, '');
-      } else {
-        assert.equal(stdout, entry.raw + '\n');
-        assert.equal(stderr, `\nfail: ${url}\n` +
-          'error: Unexpected trailing content after the JSON value\n' +
-          `    at line ${entry.line}, column ${entry.column}\n`);
-      }
-    }
-  }
-} finally {
-  await new Promise(resolve => server.close(resolve));
-  await rm(directory, { recursive: true, force: true });
+node "$TMP/server.js" "$PORT" &
+SERVER_PID="$!"
+
+clean() {
+  kill "$SERVER_PID" 2>/dev/null || true
+  rm -rf "$TMP"
 }
-EOF
+trap clean EXIT
+
+sleep 2
+
+cat << 'EOF_SCHEMA' > "$TMP/schema.json"
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object"
+}
+EOF_SCHEMA
+
+# Prose, a second value and non-JSON whitespace remain strict failures.
+for CASE in prose second crlf unicode vertical-tab; do
+  case "$CASE" in
+    prose)
+      printf '%s\n' '{"capital":"Berlin"} Hope that helps!' > "$TMP/expected.txt"
+      RAW='{"capital":"Berlin"} Hope that helps!'
+      ;;
+    second)
+      printf '%s\n' '{"capital":"Berlin"}{"capital":"Paris"}' > "$TMP/expected.txt"
+      RAW='{"capital":"Berlin"}{"capital":"Paris"}'
+      ;;
+    crlf)
+      printf '{"capital":"Berlin"}\r\n\t Extra\n' > "$TMP/expected.txt"
+      RAW='{"capital":"Berlin"}\r\n\t Extra'
+      ;;
+    unicode)
+      printf '%s\n' '{"capital":"😀"} text' > "$TMP/expected.txt"
+      RAW='{"capital":"😀"} text'
+      ;;
+    vertical-tab)
+      printf '{"capital":"Berlin"}\013\n' > "$TMP/expected.txt"
+      RAW='{"capital":"Berlin"}\u000B'
+      ;;
+  esac
+
+  "$1" llm "$TMP/schema.json" --ask hello \
+    --url "http://localhost:${PORT}/${CASE}" --model my-model \
+    > "$TMP/output.txt" 2> "$TMP/error.txt" && EXIT_CODE="$?" || EXIT_CODE="$?"
+  test "$EXIT_CODE" = "2"
+  diff "$TMP/output.txt" "$TMP/expected.txt"
+
+  cat << EOF_ERROR > "$TMP/expected_error.txt"
+
+fail: http://localhost:${PORT}/${CASE}
+error: Unexpected trailing content after the JSON value
+EOF_ERROR
+
+  diff "$TMP/error.txt" "$TMP/expected_error.txt"
+
+  "$1" llm "$TMP/schema.json" --ask hello \
+    --url "http://localhost:${PORT}/${CASE}" --model my-model --json \
+    > "$TMP/output_json.txt" 2> "$TMP/error_json.txt" && EXIT_CODE="$?" || EXIT_CODE="$?"
+  test "$EXIT_CODE" = "2"
+  test ! -s "$TMP/error_json.txt"
+
+  # Escape quotes for the raw JSON string; existing backslash escapes stay intact.
+  ESCAPED_RAW="$(printf '%s' "$RAW" | sed 's/"/\\"/g')"
+  cat << EOF_JSON > "$TMP/expected_json.txt"
+{
+  "valid": false,
+  "error": "Unexpected trailing content after the JSON value",
+  "raw": "$ESCAPED_RAW"
+}
+EOF_JSON
+
+  diff "$TMP/output_json.txt" "$TMP/expected_json.txt"
+done
+
+# Space, tab, carriage return and line feed are permitted trailing whitespace.
+"$1" llm "$TMP/schema.json" --ask hello \
+  --url "http://localhost:${PORT}/whitespace" --model my-model \
+  > "$TMP/output.txt" 2> "$TMP/error.txt"
+printf '{"capital":"Berlin"} \t\r\n' > "$TMP/expected.txt"
+diff "$TMP/output.txt" "$TMP/expected.txt"
+test ! -s "$TMP/error.txt"
+
+"$1" llm "$TMP/schema.json" --ask hello \
+  --url "http://localhost:${PORT}/whitespace" --model my-model --json \
+  > "$TMP/output_json.txt" 2> "$TMP/error_json.txt"
+test ! -s "$TMP/error_json.txt"
+
+cat << 'EOF_JSON' > "$TMP/expected_json.txt"
+{
+  "valid": true,
+  "raw": "{\"capital\":\"Berlin\"} \t\r\n",
+  "document": {
+    "capital": "Berlin"
+  },
+  "output": {
+    "valid": true
+  },
+  "finishReason": "stop"
+}
+EOF_JSON
+
+diff "$TMP/output_json.txt" "$TMP/expected_json.txt"

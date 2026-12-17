@@ -167,10 +167,8 @@ jsonschema llm path/to/schema.json --ask "..." \
 ### Keep a failing result for later
 
 The command rejects content after the first JSON value, including extra prose
-or a second value. The diagnostic identifies the first non-whitespace byte
-after that value. Lines and columns are one-based; columns count UTF-8 bytes,
-as in JSON parse errors. With `--json`, the report includes `line` and `column`.
-Trailing JSON whitespace (space, tab, carriage return and line feed) is allowed.
+or a second value, with an unexpected trailing content diagnostic. Trailing JSON
+whitespace (space, tab, carriage return and line feed) is allowed.
 
 ```sh
 jsonschema llm path/to/schema.json --ask "..." \

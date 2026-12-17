@@ -856,20 +856,6 @@ auto sourcemeta::jsonschema::llm(const sourcemeta::core::Options &options)
   // Bytes past the first document mean the model wrote more than the one answer
   // the schema asked for, which no amount of validation would notice
   if (!at_end_of_stream(generated, generated_stream)) {
-    const auto offset{generated.find_first_not_of(
-        " \t\r\n", static_cast<std::size_t>(generated_stream.tellg()))};
-    assert(offset != std::string::npos);
-    std::size_t line{1};
-    std::size_t column{1};
-    for (std::size_t index{0}; index < offset; index++) {
-      if (generated[index] == '\n') {
-        line += 1;
-        column = 1;
-      } else {
-        column += 1;
-      }
-    }
-
     if (json_output) {
       auto result{sourcemeta::core::JSON::make_object()};
       result.assign("valid", sourcemeta::core::JSON{false});
@@ -877,8 +863,6 @@ auto sourcemeta::jsonschema::llm(const sourcemeta::core::Options &options)
                                  "Unexpected trailing content after the JSON "
                                  "value"});
       result.assign("raw", sourcemeta::core::JSON{generated});
-      result.assign("line", sourcemeta::core::JSON{line});
-      result.assign("column", sourcemeta::core::JSON{column});
       sourcemeta::core::prettify(result, std::cout);
       std::cout << "\n";
     } else {
@@ -887,7 +871,6 @@ auto sourcemeta::jsonschema::llm(const sourcemeta::core::Options &options)
                 << format_validation_status(ValidationStatus::Fail) << " "
                 << url << "\n";
       std::cerr << "error: Unexpected trailing content after the JSON value\n";
-      std::cerr << "    at line " << line << ", column " << column << "\n";
     }
 
     throw Fail{EXIT_EXPECTED_FAILURE};
