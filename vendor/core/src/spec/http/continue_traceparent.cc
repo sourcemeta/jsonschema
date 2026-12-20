@@ -12,7 +12,8 @@
 
 namespace sourcemeta::core {
 
-auto http_continue_traceparent(const std::string_view value, const bool sampled)
+auto http_continue_traceparent(const std::string_view value, const bool sampled,
+                               const RandomSource &source)
     -> std::optional<std::array<char, 55>> {
   // The value that arrived is the only source for the trace, so one that does
   // not parse leaves nothing to carry on from
@@ -21,7 +22,7 @@ auto http_continue_traceparent(const std::string_view value, const bool sampled)
   }
 
   std::array<std::uint8_t, 8> parent{};
-  http_draw_identifier(parent);
+  http_draw_identifier(parent, source);
 
   // The revision is the one this library implements rather than the one that
   // was read, since a value is reconstructed "according to the highest version

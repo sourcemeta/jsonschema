@@ -189,6 +189,10 @@ inline auto write_double_quoted(OutputStream &stream, const std::string &value)
     -> void {
   stream.put('"');
   for (const char character : value) {
+    // The escape below is chosen on the byte rather than the character, because
+    // whether a character carries a sign is left to the platform, and a sign
+    // puts every byte past the ASCII range below the first printable one
+    const auto byte{static_cast<unsigned char>(character)};
     switch (character) {
       case '"':
         stream.write("\\\"", 2);
@@ -209,8 +213,9 @@ inline auto write_double_quoted(OutputStream &stream, const std::string &value)
         stream.write("\\0", 2);
         break;
       default:
-        if (character >= '\x01' && character < '\x20') {
-          const auto byte{static_cast<unsigned char>(character)};
+        // A zero byte is the one below the first printable one that has a case
+        // of its own above, so the rest of them are turned down to here
+        if (byte < 0x20) {
           stream.write("\\x", 2);
           stream.put(HEX_DIGITS[byte >> 4U]);
           stream.put(HEX_DIGITS[byte & 0x0FU]);

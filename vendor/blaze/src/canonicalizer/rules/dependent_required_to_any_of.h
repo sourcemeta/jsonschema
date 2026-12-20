@@ -28,14 +28,7 @@ public:
         dependent_required->as_object(),
         [](const auto &entry) -> auto { return entry.second.is_array(); }));
 
-    if (!vocabularies.contains_any(
-            {SchemaVocabularies::Known::JSON_SCHEMA_2019_09_APPLICATOR,
-             SchemaVocabularies::Known::JSON_SCHEMA_2020_12_APPLICATOR})) {
-      throw SchemaError(
-          "Cannot canonicalise `dependentRequired` without the Applicator "
-          "vocabulary");
-    }
-
+    assert(!dependent_required_without_applicator(schema, vocabularies));
     return true;
   }
 

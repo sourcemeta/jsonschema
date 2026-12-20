@@ -87,6 +87,29 @@ inline auto may_precede_extended_autolink(const char character) noexcept
          character == '_' || character == '~' || character == '(';
 }
 
+// GFM section 6.9 takes from the tail of an extended autolink the trailing
+// punctuation it lists, a closing parenthesis the link carries no opener for,
+// and a semicolon closing an entity reference lookalike. Those are the only
+// characters the trim below has to read, so anything else is where the link
+// ends
+inline auto is_autolink_tail_character(const char character) noexcept -> bool {
+  switch (character) {
+    case ')':
+    case '?':
+    case '!':
+    case '.':
+    case ',':
+    case ':':
+    case '*':
+    case '_':
+    case '~':
+    case ';':
+      return true;
+    default:
+      return false;
+  }
+}
+
 // The end of an extended autolink once its trailing punctuation, unbalanced
 // parentheses, and entity references are removed as GFM section 6.9 describes.
 // What reaches here opens with the `www.` or the scheme that made it an
@@ -105,54 +128,42 @@ inline auto trim_autolink_end(const std::string_view data,
   }
 
   auto link_end{end};
-  while (true) {
+  while (is_autolink_tail_character(data[link_end - 1])) {
     assert(link_end > 0);
-    switch (data[link_end - 1]) {
-      case ')':
-        if (closing <= opening) {
-          return link_end;
-        }
-
-        --closing;
-        --link_end;
-        break;
-      // GFM section 6.9: "Trailing punctuation (specifically, ?, !, ., ,, :,
-      // *, _, and ~) will not be considered part of the autolink"
-      case '?':
-      case '!':
-      case '.':
-      case ',':
-      case ':':
-      case '*':
-      case '_':
-      case '~':
-        --link_end;
-        break;
-      case ';': {
-        // GFM section 6.9 only excludes a semicolon from an autolink along
-        // with an entity reference lookalike, which is "& followed by one or
-        // more alphanumeric characters". A domain carries a period and a
-        // scheme carries a colon, so the walk back over the characters such a
-        // reference is written with stops within the link
-        assert(link_end >= 2);
-        auto entity_start{link_end - 2};
-        while (sourcemeta::core::is_alphanum(data[entity_start])) {
-          assert(entity_start > 0);
-          --entity_start;
-        }
-
-        if (entity_start < link_end - 2 && data[entity_start] == '&') {
-          link_end = entity_start;
-          break;
-        }
-
+    const auto character{data[link_end - 1]};
+    if (character == ')') {
+      if (closing <= opening) {
         return link_end;
       }
 
-      default:
+      --closing;
+      --link_end;
+    } else if (character == ';') {
+      // GFM section 6.9 only excludes a semicolon from an autolink along with
+      // an entity reference lookalike, which is "& followed by one or more
+      // alphanumeric characters". A domain carries a period and a scheme
+      // carries a colon, so the walk back over the characters such a reference
+      // is written with stops within the link
+      assert(link_end >= 2);
+      auto entity_start{link_end - 2};
+      while (sourcemeta::core::is_alphanum(data[entity_start])) {
+        assert(entity_start > 0);
+        --entity_start;
+      }
+
+      if (entity_start >= link_end - 2 || data[entity_start] != '&') {
         return link_end;
+      }
+
+      link_end = entity_start;
+    } else {
+      // GFM section 6.9: "Trailing punctuation (specifically, ?, !, ., ,, :,
+      // *, _, and ~) will not be considered part of the autolink"
+      --link_end;
     }
   }
+
+  return link_end;
 }
 
 // Whether the lengths of the delimiter runs of an opener and a closer of the

@@ -275,6 +275,14 @@ auto owner(const Nodes &nodes, const sourcemeta::core::WeakPointer &pointer)
   return sourcemeta::core::EMPTY_WEAK_POINTER;
 }
 
+/// Note a node as reached, queueing it for the walk when it is new
+auto mark_reached(const sourcemeta::core::WeakPointer &node, Nodes &reached,
+                  std::vector<sourcemeta::core::WeakPointer> &pending) -> void {
+  if (reached.insert(node).second) {
+    pending.push_back(node);
+  }
+}
+
 /// The subschemas that say what an instance looks like. While a dialect keeps
 /// its subschemas nested, the keywords above one are enough to tell what it is
 /// for, and a reference that names such a subschema changes nothing about
@@ -309,14 +317,7 @@ auto describing(const Subschemas &subschemas, const Edges &edges,
 
   Nodes reached;
   std::vector<sourcemeta::core::WeakPointer> pending;
-  const auto mark{
-      [&reached, &pending](const sourcemeta::core::WeakPointer &node) -> void {
-        if (reached.insert(node).second) {
-          pending.push_back(node);
-        }
-      }};
-
-  mark(sourcemeta::core::EMPTY_WEAK_POINTER);
+  mark_reached(sourcemeta::core::EMPTY_WEAK_POINTER, reached, pending);
   while (!pending.empty()) {
     const auto node{pending.back()};
     pending.pop_back();
@@ -326,7 +327,7 @@ auto describing(const Subschemas &subschemas, const Edges &edges,
     }
 
     for (const auto &target : match->second) {
-      mark(target);
+      mark_reached(target, reached, pending);
     }
   }
 

@@ -211,13 +211,9 @@ inline auto scan_html_tag(const std::string_view input,
   }
 
   position += name_length;
-  while (true) {
-    const auto spaces{scan_spacechars(input, position)};
-    if (spaces == 0 ||
-        !is_attribute_name_start(character_at(input, position + spaces))) {
-      break;
-    }
-
+  auto spaces{scan_spacechars(input, position)};
+  while (spaces > 0 &&
+         is_attribute_name_start(character_at(input, position + spaces))) {
     auto name_end{position + spaces + 1};
     while (name_end < input.size() &&
            is_attribute_name_character(input[name_end])) {
@@ -225,9 +221,10 @@ inline auto scan_html_tag(const std::string_view input,
     }
 
     position = name_end + scan_attribute_value_specification(input, name_end);
+    spaces = scan_spacechars(input, position);
   }
 
-  position += scan_spacechars(input, position);
+  position += spaces;
   if (character_at(input, position) == '/') {
     ++position;
   }
@@ -621,18 +618,15 @@ inline auto scan_open_code_fence(const std::string_view input,
     return 0;
   }
 
-  while (true) {
-    const auto character{input[position]};
-    if (character == '\n') {
-      return length;
-    }
-
-    if (marker == '`' && character == '`') {
+  while (input[position] != '\n') {
+    if (marker == '`' && input[position] == '`') {
       return 0;
     }
 
     ++position;
   }
+
+  return length;
 }
 
 // The closing fence of a fenced code block of GFM section 4.5, returning the
@@ -697,13 +691,8 @@ inline auto scan_footnote_definition(const std::string_view input,
   }
 
   auto position{offset + 2};
-  while (true) {
-    const auto character{input[position]};
-    if (character == ']' || character == ' ' || character == '\n' ||
-        character == '\t') {
-      break;
-    }
-
+  while (input[position] != ']' && input[position] != ' ' &&
+         input[position] != '\n' && input[position] != '\t') {
     ++position;
   }
 
@@ -803,13 +792,8 @@ inline auto scan_table_cell(const std::string_view input,
                             const std::size_t offset) noexcept -> std::size_t {
   assert(input.ends_with('\n'));
   auto position{offset};
-  while (true) {
-    const auto character{input[position]};
-    if (character == '\n') {
-      break;
-    }
-
-    if (character == '|' &&
+  while (input[position] != '\n') {
+    if (input[position] == '|' &&
         (position == offset || input[position - 1] != '\\')) {
       break;
     }

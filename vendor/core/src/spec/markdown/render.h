@@ -89,7 +89,9 @@ public:
     const auto &nodes{this->document_.nodes};
     auto current{ROOT_NODE};
     bool entering{true};
-    while (true) {
+    // The root carries neither a sibling nor a parent, so the step that leaves
+    // a node carries the walk off the end of the tree once the root is left
+    while (current != NO_NODE) {
       this->render_node(current, entering);
       const auto &node{nodes[current]};
       // An image renders the text of its descendants as its alternative text
@@ -103,10 +105,6 @@ public:
         }
 
         continue;
-      }
-
-      if (current == ROOT_NODE) {
-        break;
       }
 
       entering = node.next != NO_NODE;
@@ -614,12 +612,8 @@ private:
 
   auto append_filtered_html(std::string_view html) -> void {
     auto &writer{this->writer_};
-    while (true) {
-      const auto bracket{html.find('<')};
-      if (bracket == std::string_view::npos) {
-        break;
-      }
-
+    for (auto bracket{html.find('<')}; bracket != std::string_view::npos;
+         bracket = html.find('<')) {
       writer.raw(html.substr(0, bracket));
       html.remove_prefix(bracket);
       writer.raw(is_filtered_tag(html) ? "&lt;" : "<");

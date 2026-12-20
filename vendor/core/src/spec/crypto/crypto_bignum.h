@@ -27,6 +27,7 @@ namespace sourcemeta::core {
 using BignumDoubleWord = uint128_t;
 
 template <std::size_t Capacity> struct BasicBignum {
+  static_assert(Capacity > 0);
   static constexpr std::size_t CAPACITY{Capacity};
   std::array<std::uint64_t, Capacity> words{};
   std::size_t size{0};
@@ -93,9 +94,9 @@ inline auto bignum_from_bytes(const std::string_view input) noexcept
   for (std::size_t index = input.size(); index > 0; --index) {
     const auto byte{static_cast<std::uint8_t>(input[index - 1])};
     const auto word_index{bytes_consumed / 8};
-    if (word_index >= Capacity) {
-      break;
-    }
+    // The public key size limit is half the capacity, so no input this takes
+    // reaches the end of the buffer
+    assert(word_index < Capacity);
 
     result.words[word_index] |= static_cast<std::uint64_t>(byte)
                                 << (8 * (bytes_consumed % 8));
@@ -111,11 +112,8 @@ template <std::size_t Capacity = BIGNUM_CAPACITY>
 inline auto bignum_from_u64(const std::uint64_t value) noexcept
     -> BasicBignum<Capacity> {
   BasicBignum<Capacity> result;
-  if (value > 0) {
-    result.words[0] = value;
-    result.size = 1;
-  }
-
+  result.words[0] = value;
+  result.size = static_cast<std::size_t>(value != 0);
   return result;
 }
 
@@ -157,12 +155,14 @@ inline auto bignum_compare(const BasicBignum<Capacity> &left,
 template <std::size_t Capacity>
 inline auto bignum_bit_length(const BasicBignum<Capacity> &value) noexcept
     -> std::size_t {
-  if (value.size == 0) {
-    return 0;
-  }
-
-  return ((value.size - 1) * 64) +
-         static_cast<std::size_t>(std::bit_width(value.words[value.size - 1]));
+  // A value of no words is zero, which the product below answers for rather
+  // than a test of its own. The index steps back only where there is a word to
+  // step back to, so the read stays inside the buffer either way
+  const auto words{value.size};
+  const auto present{static_cast<std::size_t>(words != 0)};
+  const auto top{value.words[words - present]};
+  return present *
+         (((words - 1) * 64) + static_cast<std::size_t>(std::bit_width(top)));
 }
 
 template <std::size_t Capacity>
@@ -176,14 +176,19 @@ inline auto bignum_get_bit(const BasicBignum<Capacity> &value,
   return ((value.words[word] >> (bit % 64)) & 1U) != 0;
 }
 
-// The same read without the size-dependent early return, so the signing ladders
-// do not reveal the secret scalar's length through the branch. The bit index is
-// bounded by the public curve size, so the guard is on public data
+// The same read without the size-dependent early return, for every caller whose
+// bit index is already bounded by the bit length of the value it reads, so that
+// the words past the size the guard answers for are never asked about. The
+// signing ladders need it so the branch does not reveal the secret scalar's
+// length, and their bit index is bounded by the public curve size instead
 template <std::size_t Capacity>
 inline auto bignum_get_bit_fixed(const BasicBignum<Capacity> &value,
                                  const std::size_t bit) noexcept -> bool {
   const auto word{bit / 64};
-  return word < Capacity && ((value.words[word] >> (bit % 64)) & 1U) != 0;
+  // Every bit index this reads comes from the bit length of a value the buffer
+  // already holds
+  assert(word < Capacity);
+  return ((value.words[word] >> (bit % 64)) & 1U) != 0;
 }
 
 // Assumes the result fits in the capacity
@@ -201,12 +206,11 @@ inline auto bignum_shift_left(const BasicBignum<Capacity> &value,
   auto *result_data{result.words.data()};
   for (std::size_t index = 0; index < value.size; ++index) {
     const auto destination{index + word_shift};
-    if (destination >= Capacity) {
-      break;
-    }
-
+    // Every shift this takes is a normalization of at most a word, over a value
+    // the key size limit holds to half the capacity
+    assert(destination + 1 < Capacity);
     result_data[destination] |= value_data[index] << bit_shift;
-    if (bit_shift > 0 && destination + 1 < Capacity) {
+    if (bit_shift > 0) {
       result_data[destination + 1] |= value_data[index] >> (64U - bit_shift);
     }
   }
@@ -255,27 +259,10 @@ inline auto bignum_reduce(BasicBignum<Capacity> &value,
   const auto divisor_words{modulus.size};
 
   // A zero modulus defines no residue to reduce into, and the division below
-  // would read past the divisor looking for its top two words. Nothing here
-  // reduces into one, as every modulus is the prime or the order of a curve or
-  // the modulus of a key, but turning it away is what holds those reads inside
-  // the divisor whether or not assertions are compiled in
-  if (divisor_words == 0) {
-    return;
-  }
-
-  // A single-word divisor folds the value down word by word
-  if (divisor_words == 1) {
-    const auto divisor{modulus.words[0]};
-    const auto *value_data{value.words.data()};
-    BignumDoubleWord remainder{0};
-    for (std::size_t index = value.size; index > 0; --index) {
-      remainder = (remainder << 64U) | value_data[index - 1];
-      remainder %= divisor;
-    }
-
-    value = bignum_from_u64<Capacity>(static_cast<std::uint64_t>(remainder));
-    return;
-  }
+  // would read past the divisor looking for its top word. Nothing here reduces
+  // into one, as every modulus is the prime or the order of a curve or the
+  // modulus of a key
+  assert(divisor_words != 0);
 
   // Normalize so the divisor's top word has its high bit set, which bounds the
   // error of each quotient word estimate to at most two
@@ -287,8 +274,16 @@ inline auto bignum_reduce(BasicBignum<Capacity> &value,
   auto *dividend_data{dividend.words.data()};
   const auto dividend_words{dividend.size};
   const auto quotient_words{dividend_words - divisor_words};
-  const auto top{divisor_data[divisor_words - 1]};
-  const auto next{divisor_data[divisor_words - 2]};
+  // Both indices are inside the buffer for every divisor of one word or more,
+  // and folding them into it is what says so to the optimizer: a zero-word
+  // divisor would otherwise read off the front, which an assertion cannot
+  // prevent in a build that compiles assertions out
+  const auto top{divisor_data[(divisor_words - 1) % Capacity]};
+  // The word below the top one reads as zero for a divisor that has none,
+  // which leaves the correction below a no-op. A single-word divisor needs no
+  // correction, as the two words its estimate comes from give it exactly
+  const auto next{divisor_data[(divisor_words - 2) % Capacity] *
+                  static_cast<std::uint64_t>(divisor_words >= 2)};
   const BignumDoubleWord base{static_cast<BignumDoubleWord>(1) << 64U};
 
   for (std::size_t step = quotient_words + 1; step > 0; --step) {
@@ -299,11 +294,11 @@ inline auto bignum_reduce(BasicBignum<Capacity> &value,
         (static_cast<BignumDoubleWord>(dividend_data[offset + divisor_words])
          << 64U) |
         dividend_data[offset + divisor_words - 1]};
+    const auto lower{dividend_data[(offset + divisor_words - 2) % Capacity]};
     auto estimate{numerator / top};
     auto estimate_remainder{numerator - (estimate * top)};
     while (estimate >= base ||
-           estimate * next > (estimate_remainder << 64U) +
-                                 dividend_data[offset + divisor_words - 2]) {
+           estimate * next > (estimate_remainder << 64U) + lower) {
       estimate -= 1;
       estimate_remainder += top;
       if (estimate_remainder >= base) {
@@ -355,7 +350,7 @@ inline auto bignum_reduce(BasicBignum<Capacity> &value,
   // The remainder occupies the low words, still scaled by the normalization
   dividend.size = divisor_words;
   bignum_normalize(dividend);
-  value = shift > 0 ? bignum_shift_right(dividend, shift) : dividend;
+  value = bignum_shift_right(dividend, shift);
 }
 
 // Assumes both operands fit in half the capacity
@@ -384,9 +379,9 @@ inline auto bignum_multiply(const BasicBignum<Capacity> &left,
     }
 
     const auto carry_destination{left_index + right.size};
-    if (carry_destination < Capacity) {
-      result_data[carry_destination] += carry;
-    }
+    // Both operands fit in half the capacity, which is what the product needs
+    assert(carry_destination < Capacity);
+    result_data[carry_destination] += carry;
   }
 
   bignum_normalize(result);
@@ -410,7 +405,7 @@ inline auto bignum_mod_exp(const BasicBignum<Capacity> &base,
     result = bignum_square_fixed(result, result.size);
     bignum_normalize(result);
     bignum_reduce(result, modulus);
-    if (bignum_get_bit(exponent, index - 1)) {
+    if (bignum_get_bit_fixed(exponent, index - 1)) {
       result = bignum_multiply(result, reduced_base);
       bignum_reduce(result, modulus);
     }
@@ -438,7 +433,10 @@ inline auto bignum_add(const BasicBignum<Capacity> &left,
   }
 
   result.size = larger;
-  if (carry > 0 && larger < Capacity) {
+  // Both operands are held to half the capacity, so the carry word is always
+  // inside the buffer
+  assert(larger < Capacity);
+  if (carry > 0) {
     result_data[larger] = carry;
     result.size = larger + 1;
   }
@@ -531,9 +529,13 @@ inline auto bignum_mod_halve(const BasicBignum<Capacity> &value,
 
 // Modular inverse by the binary extended Euclidean algorithm, which needs only
 // halving, subtraction, and comparison rather than the modular exponentiation
-// a Fermat inverse over a prime modulus would spend. The modulus must be odd.
-// Returns zero when the value has no inverse, which is when it shares a factor
-// with the modulus or reduces to zero
+// a Fermat inverse over a prime modulus would spend. The modulus must be odd,
+// and the value must share no factor with it: every caller asks over a prime
+// modulus for a value already held inside it, which is the point at infinity
+// screened out before a projective coordinate is inverted, a range check
+// against a prime group order, and a curve constant. Neither side of the
+// recurrence below reaches zero where that holds, which is also what keeps the
+// halving from spinning forever on one
 template <std::size_t Capacity>
 inline auto bignum_mod_inverse(const BasicBignum<Capacity> &value,
                                const BasicBignum<Capacity> &modulus) noexcept
@@ -541,18 +543,13 @@ inline auto bignum_mod_inverse(const BasicBignum<Capacity> &value,
   const auto one{bignum_from_u64<Capacity>(1)};
   auto first{value};
   bignum_reduce(first, modulus);
+  assert(!bignum_is_zero(first));
   auto second{modulus};
   auto first_coefficient{one};
   BasicBignum<Capacity> second_coefficient;
 
   while (bignum_compare(first, one) != 0 && bignum_compare(second, one) != 0) {
-    // A side reaching zero means the greatest common divisor exceeds one, so no
-    // inverse exists. Stopping here also keeps the halving below from spinning
-    // forever on a zero value
-    if (bignum_is_zero(first) || bignum_is_zero(second)) {
-      return {};
-    }
-
+    assert(!bignum_is_zero(first) && !bignum_is_zero(second));
     while ((first.words[0] & 1U) == 0) {
       first = bignum_shift_right(first, 1);
       first_coefficient = bignum_mod_halve(first_coefficient, modulus);
@@ -781,8 +778,10 @@ inline auto bignum_drop_low_words(const BasicBignum<Capacity> &value,
   BasicBignum<Capacity> result;
   const auto *value_data{value.words.data()};
   auto *result_data{result.words.data()};
-  for (std::size_t index = 0; index < width && index + words < Capacity;
-       ++index) {
+  // The width asked for and the words skipped together stay inside the buffer,
+  // since both come from a value the key size limit holds to half the capacity
+  assert(width + words <= Capacity);
+  for (std::size_t index = 0; index < width; ++index) {
     result_data[index] = value_data[index + words];
   }
 
@@ -816,11 +815,9 @@ inline auto bignum_divide(const BasicBignum<Capacity> &numerator,
   const auto bits{bignum_bit_length(numerator)};
   for (std::size_t index = bits; index > 0; --index) {
     remainder = bignum_shift_left(remainder, 1);
-    if (bignum_get_bit(numerator, index - 1)) {
+    if (bignum_get_bit_fixed(numerator, index - 1)) {
       remainder.words[0] |= 1U;
-      if (remainder.size == 0) {
-        remainder.size = 1;
-      }
+      remainder.size = std::max(remainder.size, std::size_t{1});
     }
 
     if (bignum_compare(remainder, denominator) >= 0) {
@@ -1054,6 +1051,17 @@ field_square_ct(const BasicBignum<Capacity> &value,
                                    : context.reduce(square, context);
 }
 
+// Move a reduced value into the Montgomery form of a context already known to
+// reduce through Montgomery multiplication
+template <std::size_t Capacity>
+inline auto
+field_into_montgomery_ct(const BasicBignum<Capacity> &value,
+                         const BasicBarrettContext<Capacity> &context) noexcept
+    -> BasicBignum<Capacity> {
+  assert(context.montgomery_factor != 0);
+  return field_mod_multiply_ct(value, context.montgomery_square, context);
+}
+
 // Move a reduced value into the representation of a context, its Montgomery
 // form x * R modulo the modulus when the context reduces through Montgomery
 // multiplication, and the value itself otherwise
@@ -1066,7 +1074,7 @@ field_to_montgomery_ct(const BasicBignum<Capacity> &value,
     return value;
   }
 
-  return field_mod_multiply_ct(value, context.montgomery_square, context);
+  return field_into_montgomery_ct(value, context);
 }
 
 // Move a value back out of the representation of a context
@@ -1224,8 +1232,10 @@ bignum_mod_exp_ct(const BasicBignum<Capacity> &base,
   const SecureBignumScope montgomery_square_scope{montgomery.montgomery_square};
   const auto width{context.words};
   std::array<BasicBignum<Capacity>, 16> powers{};
-  powers[0] = field_to_montgomery_ct(bignum_from_u64<Capacity>(1), montgomery);
-  powers[1] = field_to_montgomery_ct(barrett_reduce(base, context), montgomery);
+  powers[0] =
+      field_into_montgomery_ct(bignum_from_u64<Capacity>(1), montgomery);
+  powers[1] =
+      field_into_montgomery_ct(barrett_reduce(base, context), montgomery);
   for (std::size_t index = 2; index < powers.size(); ++index) {
     powers[index] =
         field_mod_multiply_ct(powers[index - 1], powers[1], montgomery);
@@ -1254,7 +1264,7 @@ bignum_mod_exp_ct(const BasicBignum<Capacity> &base,
     result = field_mod_multiply_ct(result, selected, montgomery);
   }
 
-  return field_from_montgomery_ct(result, montgomery);
+  return montgomery_reduce_ct(result, montgomery);
 }
 
 template <std::size_t Capacity>

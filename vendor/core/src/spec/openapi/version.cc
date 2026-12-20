@@ -2,7 +2,6 @@
 
 #include <optional>    // std::optional, std::nullopt
 #include <string_view> // std::string_view, std::string_view_literals
-#include <utility>     // std::unreachable
 
 namespace {
 using namespace std::string_view_literals;
@@ -61,32 +60,34 @@ auto is_openapi_minor(const sourcemeta::core::JSON::StringView version,
 
 namespace sourcemeta::core {
 
+// Clang reads an exhaustive switch as carrying an arm for the value that never
+// arrives, which this fold closes by labelling as the default the one arm that
+// leaves the switch for the answer below it, so every compiler answers a value
+// no enumerator names the same way. The directives sit at file scope, since one
+// inside a function takes a region nothing reaches
+#if defined(__clang__)
+#define SOURCEMETA_CORE_OPENAPI_LEAVING_CASE(value) default:
+#else
+#define SOURCEMETA_CORE_OPENAPI_LEAVING_CASE(value) case value:
+#endif
+
+// OpenAPI Specification 3.1.1, Section 4.1: "The `major`.`minor` portion of the
+// version string (for example `3.1`) SHALL designate the OAS feature set"
 auto openapi_version_name(const OpenAPIVersion version) noexcept
     -> JSON::StringView {
   switch (version) {
-    // OpenAPI Specification 3.1.1, Section 4.1: "The `major`.`minor` portion
-    // of the version string (for example `3.1`) SHALL designate the OAS
-    // feature set"
+    SOURCEMETA_CORE_OPENAPI_LEAVING_CASE(OpenAPIVersion::OPENAPI_3_2)
+    break;
     case OpenAPIVersion::OPENAPI_3_0:
       return "3.0"sv;
     case OpenAPIVersion::OPENAPI_3_1:
       return "3.1"sv;
-      // Clang keeps an arm for the value that never arrives and counts it as
-      // one that nothing took, so the last enumerator is written as the default
-      // there, while the compilers reading a case label are the ones holding
-      // this switch to naming them all
-#if defined(__clang__)
-    default:
-#else
-    case OpenAPIVersion::OPENAPI_3_2:
-#endif
-      return "3.2"sv;
-#if !defined(__clang__)
-    default:
-      std::unreachable();
-#endif
   }
+
+  return "3.2"sv;
 }
+
+#undef SOURCEMETA_CORE_OPENAPI_LEAVING_CASE
 
 auto openapi_version_string(const JSON &document)
     -> std::optional<JSON::StringView> {

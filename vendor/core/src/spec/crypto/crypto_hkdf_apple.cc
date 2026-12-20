@@ -45,7 +45,8 @@ auto hkdf_extract(const KDFHash hash, const std::string_view salt,
     return true;
   }
 
-  return hkdf_extract_loop(hash, salt, input_key_material, output);
+  hkdf_extract_loop(hash, salt, input_key_material, output);
+  return true;
 }
 
 auto hkdf_expand(const KDFHash hash, const std::string_view pseudorandom_key,
@@ -57,7 +58,8 @@ auto hkdf_expand(const KDFHash hash, const std::string_view pseudorandom_key,
     return true;
   }
 
-  return hkdf_expand_loop(hash, pseudorandom_key, info, output, length);
+  hkdf_expand_loop(hash, pseudorandom_key, info, output, length);
+  return true;
 }
 
 auto hkdf_derive(const KDFHash hash, const std::string_view input_key_material,
@@ -71,7 +73,8 @@ auto hkdf_derive(const KDFHash hash, const std::string_view input_key_material,
     return true;
   }
 
-  return hkdf_derive_loop(hash, input_key_material, salt, info, output, length);
+  hkdf_derive_loop(hash, input_key_material, salt, info, output, length);
+  return true;
 }
 
 } // namespace sourcemeta::core

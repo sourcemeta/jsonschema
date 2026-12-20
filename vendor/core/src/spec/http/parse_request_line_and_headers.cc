@@ -13,7 +13,7 @@ auto http_parse_request_line_and_headers(const std::string_view input)
       HTTPRequestLineAndHeadersStatus::Malformed};
   HTTPRequestLineAndHeaders result;
   std::size_t offset{0};
-  while (true) {
+  while (offset < input.size()) {
     const auto end{input.find_first_of("\r\n", offset)};
     if (end == std::string_view::npos) {
       return {};
@@ -76,6 +76,10 @@ auto http_parse_request_line_and_headers(const std::string_view input)
 
     offset = end + 2;
   }
+
+  // The input ran out on a line boundary without the empty line that closes
+  // the block, so what it carries so far is incomplete rather than malformed
+  return {};
 }
 
 } // namespace sourcemeta::core

@@ -1,6 +1,7 @@
 #ifndef SOURCEMETA_CORE_MCP_VALIDATION_H_
 #define SOURCEMETA_CORE_MCP_VALIDATION_H_
 
+#include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/http.h>
 #include <sourcemeta/core/mcp.h>
 #include <sourcemeta/core/text.h>
@@ -127,29 +128,39 @@ optional_fields(const JSON &value,
   });
 }
 
-// The specification describes four string fields by naming an external format
-// and then only recommending it, in prose rather than in capitals. These hold
-// such a field to its format anyway, which is stricter than what is required.
+// The checks below hold a string field to an external format the
+// specification names for it. For most of them that format arrives as a
+// recommendation, in prose rather than in capitals, or as a schema annotation,
+// which under the dialect MCP declares for itself is an annotation and not an
+// assertion. Those are stricter than what is required. The payload of a media
+// block is the exception: the encoding there is stated in capitals, so holding
+// it to that encoding is what is required rather than more than it.
 //
-// What makes the strictness safe is where it applies. A recommendation about a
-// format is addressed to whoever writes the value, so holding a value this
-// module builds to it refuses only what this module would have emitted, which
-// costs no interoperability. A value arriving from a peer is a different
+// What makes the added strictness safe is where it applies. A recommendation
+// about a format is addressed to whoever writes the value, so holding a value
+// this module builds to it refuses only what this module would have emitted,
+// which costs no interoperability. A value arriving from a peer is a different
 // matter, and refusing a handshake over the shape of an icon would cost a
-// great deal, so the receive path asks only that such a field be a string.
+// great deal, so on the receive path such a field is asked only to be text.
 //
 // Almost every path reaching these checks builds a value, so the distinction
 // needs carrying in one place only: an implementation descriptor is validated
 // in both directions, and the flag it takes says which direction this is.
 //
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/index#json-schema-usage
 // https://modelcontextprotocol.io/specification/2026-07-28/basic/index#general-fields
 
-// "The moment the resource was last modified, as an ISO 8601 formatted string"
-// with the example "2025-01-12T15:00:58Z". This holds it to RFC 3339, which is
-// the profile of ISO 8601 that example is written in and the one that
-// interoperates, rather than to the wider calendar formats ISO 8601 also
-// admits
-// https://www.rfc-editor.org/rfc/rfc3339
+// "Should be an ISO 8601 formatted string (e.g., "2025-01-12T15:00:58Z")". The
+// revision attaches no requirement to this member and narrows the term no
+// further for it, so refusing a wider form on the way out is this module's
+// policy rather than a reading of the term. What recommends that policy is that
+// section 5 of RFC 3339 is the only profile MCP ever pins the term to, doing so
+// for the task timestamps, that its grammar spells out both the date separator
+// and the time one and so admits exactly the form this member's own example is
+// written in, and that the descriptor paths already refuse anything else
+// https://www.rfc-editor.org/rfc/rfc3339#section-5.6
+// https://modelcontextprotocol.io/specification/2025-11-25/schema#annotations-lastmodified
+// https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/tasks#ttl-and-resource-management
 inline auto timestamp_field(const JSON &value, const JSON::StringView name,
                             const JSON::Object::hash_type &hash) -> bool {
   const auto *item{value.try_at(name, hash)};
@@ -174,6 +185,35 @@ inline auto media_type_field(const JSON &value, const JSON::StringView name,
   return item->is_string() &&
          sourcemeta::core::is_valid_utf8(item->to_string()) &&
          sourcemeta::core::http_parse_media_type(item->to_string()).has_value();
+}
+
+// "The image data MUST be base64-encoded and include a valid MIME type", and
+// the same is asked of audio and of the payload a binary resource carries. The
+// encoding named there names itself: "This encoding may be referred to as
+// "base64"". That document settles the three things MCP leaves open, each time
+// by deferring to whoever refers to it, which MCP does without saying anything
+// further. On padding, "Implementations MUST include appropriate pad characters
+// at the end of encoded data unless the specification referring to this
+// document explicitly states otherwise". On line feeds, "Implementations MUST
+// NOT add line feeds to base-encoded data unless the specification referring to
+// this document explicitly directs base encoders to add line feeds after a
+// specific number of characters". On the bits a pad character stands in for,
+// "These pad bits MUST be set to zero by conforming encoders". So an outgoing
+// payload is held to the canonical padded form, which is also a subset of ASCII
+// and therefore text already
+// https://www.rfc-editor.org/rfc/rfc4648#section-3
+// https://www.rfc-editor.org/rfc/rfc4648#section-4
+// https://modelcontextprotocol.io/specification/2026-07-28/server/prompts
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#blobresourcecontents
+inline auto base64_field(const JSON &value, const JSON::StringView name,
+                         const JSON::Object::hash_type &hash,
+                         const bool required = false) -> bool {
+  const auto *item{value.try_at(name, hash)};
+  if (item == nullptr) {
+    return !required;
+  }
+
+  return item->is_string() && sourcemeta::core::is_base64(item->to_string());
 }
 
 // "A standard URI pointing to an icon resource", and for a resource the
@@ -1034,6 +1074,15 @@ inline auto valid_resource(const MCPProtocolVersion version, const JSON &value,
     if (carries_blob && !sourcemeta::core::is_valid_utf8(blob->to_string())) {
       return false;
     }
+    // What the binary member carries is "A base64-encoded string representing
+    // the binary data of the item", and an entry a revision asks for in that
+    // encoding goes out in it. A peer's entry is read as the text it is, the
+    // way the media type beside it is
+    // https://modelcontextprotocol.io/specification/2026-07-28/schema#blobresourcecontents
+    if (carries_blob && !received &&
+        !sourcemeta::core::is_base64(blob->to_string())) {
+      return false;
+    }
     return carries_text || carries_blob;
   }
   const auto *size{
@@ -1060,14 +1109,17 @@ inline auto valid_content(const MCPProtocolVersion version, const JSON &value,
                                     sourcemeta::core::MCP_HASH_TEXT, true);
   }
   if (name == "image" || name == "audio") {
-    return validation::string_field(value, "data",
-                                    sourcemeta::core::MCP_HASH_DATA, true) &&
-           (received ? validation::string_field(
-                           value, "mimeType",
-                           sourcemeta::core::MCP_HASH_MIME_TYPE, true)
-                     : validation::media_type_field(
-                           value, "mimeType",
-                           sourcemeta::core::MCP_HASH_MIME_TYPE, true));
+    return (received
+                ? validation::string_field(
+                      value, "data", sourcemeta::core::MCP_HASH_DATA, true) &&
+                      validation::string_field(
+                          value, "mimeType",
+                          sourcemeta::core::MCP_HASH_MIME_TYPE, true)
+                : validation::base64_field(
+                      value, "data", sourcemeta::core::MCP_HASH_DATA, true) &&
+                      validation::media_type_field(
+                          value, "mimeType",
+                          sourcemeta::core::MCP_HASH_MIME_TYPE, true));
   }
   if (name == "resource") {
     const auto *resource{validation::field(

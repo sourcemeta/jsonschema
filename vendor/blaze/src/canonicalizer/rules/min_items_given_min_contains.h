@@ -18,20 +18,24 @@ public:
         vocabularies.contains_any(
             {SchemaVocabularies::Known::JSON_SCHEMA_2020_12_VALIDATION,
              SchemaVocabularies::Known::JSON_SCHEMA_2019_09_VALIDATION}) &&
-        schema.is_object() && !schema.defines("minItems"));
+        schema.is_object() && schema.defines("contains"));
 
     const auto *type{schema.try_at("type")};
     ONLY_CONTINUE_IF(type && type->is_string() && type->to_string() == "array");
+
+    static const sourcemeta::core::JSON ZERO{0};
+    const auto *minimum_contains{schema.try_at("minContains")};
+    ONLY_CONTINUE_IF(minimum_contains && minimum_contains->is_integral() &&
+                     *minimum_contains > ZERO);
+
+    const auto *minimum_items{schema.try_at("minItems")};
+    ONLY_CONTINUE_IF(
+        minimum_items == nullptr ||
+        (minimum_items->is_integral() && *minimum_items < *minimum_contains));
     return true;
   }
 
   auto transform(sourcemeta::core::JSON &schema) const -> void override {
-    if (schema.defines("contains") && schema.defines("minContains") &&
-        schema.at("minContains").is_integer()) {
-      schema.assign("minItems", sourcemeta::core::JSON{
-                                    schema.at("minContains").to_integer()});
-    } else {
-      schema.assign("minItems", sourcemeta::core::JSON{0});
-    }
+    schema.assign("minItems", schema.at("minContains"));
   }
 };

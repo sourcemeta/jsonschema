@@ -3,6 +3,7 @@
 
 #include <sourcemeta/core/numeric_decimal.h>
 
+#include <algorithm>   // std::max
 #include <bit>         // std::bit_cast, std::bit_width, std::countr_zero
 #include <cassert>     // assert
 #include <cmath>       // std::modf, std::floor, std::isfinite
@@ -72,11 +73,18 @@ constexpr auto is_positive_digit(const char character) -> bool {
 }
 
 /// @ingroup numeric
-/// Check whether a value fits in an unsigned 8-bit byte
+/// Check whether a value fits in an unsigned 8-bit byte. A value standing
+/// between two whole numbers does not fit one
 template <typename T> constexpr auto is_byte(const T &value) -> bool {
   if constexpr (std::same_as<T, Decimal>) {
     return value.is_finite() && value.is_integral() && value >= Decimal{0} &&
            value <= Decimal{255};
+  } else if constexpr (std::floating_point<T>) {
+    // A byte counts in whole numbers, so a value standing between two of them
+    // is no more one than a value standing outside the range at all, which is
+    // what the decimal above asks of its own value too
+    return value >= 0 && value <= std::numeric_limits<std::uint8_t>::max() &&
+           static_cast<T>(static_cast<std::uint8_t>(value)) == value;
   } else {
     return value >= 0 && value <= std::numeric_limits<std::uint8_t>::max();
   }
@@ -257,11 +265,32 @@ constexpr auto is_within(const T &value, const std::int64_t lower,
 template <typename T>
 constexpr auto is_within(const T &value, const std::uint64_t lower,
                          const std::uint64_t higher) noexcept -> bool {
-  if (value >= 0) {
-    return static_cast<std::uint64_t>(value) >= lower &&
-           static_cast<std::uint64_t>(value) <= higher;
+  if constexpr (std::floating_point<T>) {
+    // Two to the sixty fourth stands above every bound these parameters hold,
+    // and is where the conversion below stops holding the whole part it takes
+    constexpr T BEYOND_BOUNDS{static_cast<T>(std::uint64_t{1} << 63) *
+                              static_cast<T>(2)};
+    if (value >= 0 && value < BEYOND_BOUNDS) {
+      // Weigh the whole part against the bounds as they are written rather
+      // than against a conversion of them, since a bound too fine for the
+      // format to hold rounds onto a value standing outside the range, and
+      // turn away a fraction reaching past the upper bound, which falls
+      // outside the range just as a larger whole number does
+      const std::uint64_t whole{static_cast<std::uint64_t>(value)};
+      return whole >= lower &&
+             (whole < higher ||
+              (whole == higher && static_cast<T>(whole) == value));
+    }
+
+    return false;
+  } else {
+    if (value >= 0) {
+      return static_cast<std::uint64_t>(value) >= lower &&
+             static_cast<std::uint64_t>(value) <= higher;
+    }
+
+    return false;
   }
-  return false;
 }
 
 /// @ingroup numeric
@@ -289,31 +318,29 @@ template <typename T> auto abs(const T &value) {
 /// @ingroup numeric
 /// Find the smallest exponent in [exponent_start, exponent_end] such that
 /// base raised to the next power exceeds the given value, i.e.
-/// `(base ^ exponent) <= value < (base ^ (exponent + 1))`
+/// `(base ^ exponent) <= value < (base ^ (exponent + 1))`. When no exponent in
+/// the range satisfies that, the nearest bound of the range is the answer:
+/// `exponent_start` when the value falls below every power the range offers,
+/// and `exponent_end` when it reaches past all of them. The base must be two
+/// or more: a base of one raises no power past the value it starts from, and a
+/// base of zero names no power at all
 constexpr auto closest_smallest_exponent(const std::uint64_t value,
                                          const std::uint8_t base,
                                          const std::uint8_t exponent_start,
                                          const std::uint8_t exponent_end)
     -> std::uint8_t {
   assert(exponent_start <= exponent_end);
-  std::uint64_t result{base};
-  for (std::uint8_t exponent{1}; exponent < exponent_end; exponent++) {
-    // Test whether the next power exceeds the value without forming it, since
-    // result multiplied by base could wrap the accumulator
-    const bool next_power_exceeds_value{result > value / base};
-    if (next_power_exceeds_value) {
-      if (exponent >= exponent_start) {
-        return exponent;
-      }
-
-      continue;
-    }
-
+  assert(base > 1);
+  std::uint64_t result{1};
+  std::uint8_t exponent{0};
+  // Test whether the next power exceeds the value without forming it, since
+  // the running power multiplied by the base could wrap the accumulator
+  while (exponent < exponent_end && result <= value / base) {
     result *= base;
+    exponent++;
   }
 
-  assert(result <= value);
-  return exponent_end;
+  return std::max(exponent, exponent_start);
 }
 
 /// @ingroup numeric
@@ -346,7 +373,7 @@ constexpr auto real_digits(Real value, std::uint64_t &point_position)
   std::uint64_t shifts{0};
 
   Real fractional_part{std::modf(value, &integral_part)};
-  while (fractional_part != 0.0) {
+  while (fractional_part != Real{0}) {
     value *= 10;
     shifts += 1;
     fractional_part = std::modf(correct_ieee754(value), &integral_part);

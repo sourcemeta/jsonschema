@@ -1143,6 +1143,7 @@ inline auto compiler_draft3_applicator_properties_with_options(
       context.schema().defines("additionalProperties") &&
       context.schema().at("additionalProperties").is_boolean() &&
       !context.schema().at("additionalProperties").to_boolean() &&
+      !context.schema().defines("patternProperties") &&
       required.size() == context.value().size() &&
       std::ranges::all_of(properties,
                           [&required](const auto &property) -> auto {
@@ -1158,7 +1159,7 @@ inline auto compiler_draft3_applicator_properties_with_options(
         types.insert(std::get<ValueType>(property.second.front().value));
       }
 
-      if (types.size() == 1 && !context.schema().defines("patternProperties")) {
+      if (types.size() == 1) {
         if (assume_object &&
             is_closed_properties_required(context.schema(), required)) {
           sourcemeta::core::PropertyHashJSON<ValueString> hasher;

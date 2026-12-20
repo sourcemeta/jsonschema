@@ -1,8 +1,9 @@
 #include <sourcemeta/core/http.h>
 #include <sourcemeta/core/text.h>
 
-#include <algorithm>   // std::ranges::all_of, std::all_of, std::find
+#include <algorithm>   // std::ranges::all_of, std::all_of, std::find, std::min
 #include <array>       // std::array
+#include <cassert>     // assert
 #include <cstddef>     // std::size_t
 #include <string_view> // std::string_view
 
@@ -45,14 +46,16 @@ auto http_is_tracestate(const std::string_view value) noexcept -> bool {
   std::array<std::string_view, MAXIMUM_MEMBERS> keys;
   std::size_t seen{0};
   std::size_t members{0};
-  auto rest{value};
-  while (true) {
+  std::size_t position{0};
+  // The end of the value stands in for the separator the last member lacks, so
+  // the cursor passes it once every member has been read
+  while (position <= value.size()) {
     // The limit counts the empty members too, since each is a list-member of
     // its own
     if (members >= MAXIMUM_MEMBERS) {
       return false;
     }
-    const auto comma{rest.find(',')};
+    const auto comma{value.find(',', position)};
 
     // "Spaces and horizontal tabs surrounding list-members are ignored", so
     // they are stripped from every member wherever it sits, and what is left
@@ -66,7 +69,8 @@ auto http_is_tracestate(const std::string_view value) noexcept -> bool {
     // https://www.w3.org/TR/trace-context/#tracestate-header-field-values
     // https://www.w3.org/TR/trace-context/#list
     // https://www.rfc-editor.org/rfc/rfc9110#section-5.5
-    const auto entry{trim(rest.substr(0, comma), http_is_ows)};
+    const auto entry{
+        trim(value.substr(position, comma - position), http_is_ows)};
 
     // "Empty and whitespace-only list members are allowed. Vendors MUST accept
     // empty tracestate headers but SHOULD avoid sending them", which is there
@@ -121,27 +125,27 @@ auto http_is_tracestate(const std::string_view value) noexcept -> bool {
       // "The value is an opaque string containing up to 256 printable ASCII
       // [RFC0020] characters (i.e., the range 0x20 to 0x7E) except comma (,)
       // and (=)", and it ends in a mandatory non-blank character, which
-      // stripping the surrounding whitespace has already settled. Baggage
-      // instead counts zero or more of its own octets, so it permits an empty
-      // value
+      // stripping the surrounding whitespace has already settled. The comma is
+      // the separator this member was cut at above, so one can never stand
+      // inside what is left. Baggage instead counts zero or more of its own
+      // octets, so it permits an empty value
       // https://www.w3.org/TR/trace-context/#value
       // https://www.w3.org/TR/baggage/#definition
       if (content.empty() || content.size() > 256 ||
           !std::ranges::all_of(content, [](const char character) {
+            assert(character != ',');
             const auto byte{static_cast<unsigned char>(character)};
-            return byte >= 0x20 && byte <= 0x7E && character != ',' &&
-                   character != '=';
+            return byte >= 0x20 && byte <= 0x7E && character != '=';
           })) {
         return false;
       }
     }
 
     ++members;
-    if (comma == std::string_view::npos) {
-      return true;
-    }
-    rest.remove_prefix(comma + 1);
+    position = std::min(comma, value.size()) + 1;
   }
+
+  return true;
 }
 
 } // namespace sourcemeta::core

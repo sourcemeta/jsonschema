@@ -186,14 +186,17 @@ inline auto walk_describe_fragment(const SerializedNode *nodes,
     return DescribeWalk::NoMatch;
   }
 
-  const char *position = fragment.data() + 1;
-  const char *const fragment_end = fragment.data() + fragment.size();
-
-  if (position >= fragment_end) {
+  if (fragment.size() == 1) {
     return DescribeWalk::Reached;
   }
 
-  while (true) {
+  const char *position = fragment.data();
+  const char *const fragment_end = fragment.data() + fragment.size();
+
+  // The separator that opens a segment is stepped over inside the walk, so
+  // a cursor still standing on one is what says another segment follows
+  while (position < fragment_end) {
+    ++position;
     const char *segment_start = position;
     const auto *const separator = static_cast<const char *>(std::memchr(
         position, '/', static_cast<std::size_t>(fragment_end - position)));
@@ -233,11 +236,6 @@ inline auto walk_describe_fragment(const SerializedNode *nodes,
     } else {
       return DescribeWalk::NoMatch;
     }
-
-    if (position >= fragment_end) {
-      break;
-    }
-    ++position;
   }
 
   return DescribeWalk::Reached;
@@ -608,12 +606,15 @@ auto URITemplateRouterView::match(
   }
 
   std::uint32_t current_node = 0;
-  const char *position = path.data() + 1;
+  const char *position = path.data();
   const char *const path_end = path.data() + path.size();
 
   std::size_t variable_index = 0;
 
-  while (true) {
+  // The separator that opens a segment is stepped over inside the walk, so
+  // a cursor still standing on one is what says another segment follows
+  while (position < path_end) {
+    ++position;
     const char *segment_start = position;
     const auto *const separator = static_cast<const char *>(std::memchr(
         position, '/', static_cast<std::size_t>(path_end - position)));
@@ -672,11 +673,6 @@ auto URITemplateRouterView::match(
     } else {
       return finalize_match(otherwise_context, 0, 0);
     }
-
-    if (position >= path_end) {
-      break;
-    }
-    ++position;
   }
 
   const auto &final_node = nodes[current_node];

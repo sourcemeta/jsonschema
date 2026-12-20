@@ -93,7 +93,7 @@ template <typename Iterator, typename Callback>
            std::invocable<Callback, std::iter_reference_t<Iterator>,
                           std::size_t, std::size_t>
 auto parallel_for_each(
-    Iterator first, Iterator last, Callback &&callback,
+    const Iterator &first, const Iterator &last, Callback &&callback,
     const std::size_t parallelism = std::thread::hardware_concurrency(),
     const std::size_t stack_size_bytes = 0) -> void {
   const auto effective_parallelism{
@@ -135,6 +135,7 @@ auto parallel_for_each(
   // Worker function that runs the actual per-item work and captures the
   // environment by reference. It will be heap-copied into the native thread
   // API.
+  // NOLINTNEXTLINE(custom-avoid-named-lambda)
   auto worker_callable = [&tasks, &queue_mutex, &effective_callback, &exception,
                           &exception_mutex,
                           worker_parallelism = effective_parallelism, total] {

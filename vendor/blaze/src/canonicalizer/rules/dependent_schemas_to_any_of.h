@@ -24,14 +24,7 @@ public:
     ONLY_CONTINUE_IF(dependent_schemas && dependent_schemas->is_object() &&
                      !dependent_schemas->empty());
 
-    if (!vocabularies.contains_any(
-            {SchemaVocabularies::Known::JSON_SCHEMA_2019_09_VALIDATION,
-             SchemaVocabularies::Known::JSON_SCHEMA_2020_12_VALIDATION})) {
-      throw SchemaError(
-          "Cannot canonicalise `dependentSchemas` without the Validation "
-          "vocabulary");
-    }
-
+    assert(!dependent_schemas_without_validation(schema, vocabularies));
     return true;
   }
 

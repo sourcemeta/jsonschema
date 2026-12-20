@@ -1,9 +1,10 @@
 #ifndef SOURCEMETA_CORE_DIFF_MYERS_H_
 #define SOURCEMETA_CORE_DIFF_MYERS_H_
 
-#include <cassert> // assert
-#include <cstddef> // std::size_t, std::ptrdiff_t
-#include <vector>  // std::vector
+#include <cassert>  // assert
+#include <cstddef>  // std::size_t, std::ptrdiff_t
+#include <optional> // std::optional
+#include <vector>   // std::vector
 
 namespace sourcemeta::core::internal {
 
@@ -46,45 +47,58 @@ inline auto myers_middle_snake(const std::vector<std::size_t> &original,
   workspace.backward[static_cast<std::size_t>(offset + 1)] = 0;
 
   [[maybe_unused]] const auto limit{(original_size + modified_size + 1) / 2};
-  // A middle snake always lands within the bounds the search was given, so one
-  // of the returns below is always taken. Spelling the search as a loop with no
-  // exit of its own is what says as much to every compiler, which otherwise has
-  // to be told separately that the end of the function is never reached
-  for (std::ptrdiff_t depth{0};; ++depth) {
+  // A middle snake always lands within the bounds the search was given, so the
+  // walk below always settles on one, and the depth that finds it is what ends
+  // the walk. Carrying the answer out rather than returning from inside is what
+  // tells every compiler that the function always reaches its end with one
+  std::optional<MyersSnake> snake;
+  for (std::ptrdiff_t depth{0}; !snake.has_value(); depth += 1) {
     assert(depth <= limit);
     for (std::ptrdiff_t diagonal{-depth}; diagonal <= depth; diagonal += 2) {
       const auto lower{
           workspace.forward[static_cast<std::size_t>(offset + diagonal - 1)]};
       const auto upper{
           workspace.forward[static_cast<std::size_t>(offset + diagonal + 1)]};
-      auto x{(diagonal == -depth || (diagonal != depth && lower < upper))
-                 ? upper
-                 : lower + 1};
-      auto y{x - diagonal};
-      const auto snake_x{x};
-      const auto snake_y{y};
+      auto current_x{
+          (diagonal == -depth || (diagonal != depth && lower < upper))
+              ? upper
+              : lower + 1};
+      auto current_y{current_x - diagonal};
+      const auto snake_x{current_x};
+      const auto snake_y{current_y};
 
-      while (x < original_size && y < modified_size &&
-             original[original_start + static_cast<std::size_t>(x)] ==
-                 modified[modified_start + static_cast<std::size_t>(y)]) {
-        x += 1;
-        y += 1;
+      while (
+          current_x < original_size && current_y < modified_size &&
+          original[original_start + static_cast<std::size_t>(current_x)] ==
+              modified[modified_start + static_cast<std::size_t>(current_y)]) {
+        current_x += 1;
+        current_y += 1;
       }
 
-      workspace.forward[static_cast<std::size_t>(offset + diagonal)] = x;
+      workspace.forward[static_cast<std::size_t>(offset + diagonal)] =
+          current_x;
 
       if (is_odd && delta - diagonal >= -(depth - 1) &&
           delta - diagonal <= depth - 1 &&
-          x + workspace.backward[static_cast<std::size_t>(offset + delta -
-                                                          diagonal)] >=
+          current_x + workspace.backward[static_cast<std::size_t>(
+                          offset + delta - diagonal)] >=
               original_size) {
-        return {.original_start =
-                    original_start + static_cast<std::size_t>(snake_x),
-                .modified_start =
-                    modified_start + static_cast<std::size_t>(snake_y),
-                .original_end = original_start + static_cast<std::size_t>(x),
-                .modified_end = modified_start + static_cast<std::size_t>(y)};
+        snake = MyersSnake{.original_start = original_start +
+                                             static_cast<std::size_t>(snake_x),
+                           .modified_start = modified_start +
+                                             static_cast<std::size_t>(snake_y),
+                           .original_end = original_start +
+                                           static_cast<std::size_t>(current_x),
+                           .modified_end = modified_start +
+                                           static_cast<std::size_t>(current_y)};
+        break;
       }
+    }
+
+    // Only one of the two directions answers for a given difference, so the
+    // other is walked only where the first has not settled it
+    if (snake.has_value()) {
+      continue;
     }
 
     for (std::ptrdiff_t diagonal{-depth}; diagonal <= depth; diagonal += 2) {
@@ -92,39 +106,46 @@ inline auto myers_middle_snake(const std::vector<std::size_t> &original,
           workspace.backward[static_cast<std::size_t>(offset + diagonal - 1)]};
       const auto upper{
           workspace.backward[static_cast<std::size_t>(offset + diagonal + 1)]};
-      auto x{(diagonal == -depth || (diagonal != depth && lower < upper))
-                 ? upper
-                 : lower + 1};
-      auto y{x - diagonal};
-      const auto snake_x{x};
-      const auto snake_y{y};
+      auto current_x{
+          (diagonal == -depth || (diagonal != depth && lower < upper))
+              ? upper
+              : lower + 1};
+      auto current_y{current_x - diagonal};
+      const auto snake_x{current_x};
+      const auto snake_y{current_y};
 
-      while (x < original_size && y < modified_size &&
-             original[original_start +
-                      static_cast<std::size_t>(original_size - x - 1)] ==
-                 modified[modified_start +
-                          static_cast<std::size_t>(modified_size - y - 1)]) {
-        x += 1;
-        y += 1;
+      while (
+          current_x < original_size && current_y < modified_size &&
+          original[original_start +
+                   static_cast<std::size_t>(original_size - current_x - 1)] ==
+              modified[modified_start + static_cast<std::size_t>(
+                                            modified_size - current_y - 1)]) {
+        current_x += 1;
+        current_y += 1;
       }
 
-      workspace.backward[static_cast<std::size_t>(offset + diagonal)] = x;
+      workspace.backward[static_cast<std::size_t>(offset + diagonal)] =
+          current_x;
 
       if (!is_odd && delta - diagonal >= -depth && delta - diagonal <= depth &&
-          x + workspace.forward[static_cast<std::size_t>(offset + delta -
-                                                         diagonal)] >=
+          current_x + workspace.forward[static_cast<std::size_t>(
+                          offset + delta - diagonal)] >=
               original_size) {
-        return {.original_start = original_start +
-                                  static_cast<std::size_t>(original_size - x),
-                .modified_start = modified_start +
-                                  static_cast<std::size_t>(modified_size - y),
-                .original_end = original_start + static_cast<std::size_t>(
-                                                     original_size - snake_x),
-                .modified_end = modified_start + static_cast<std::size_t>(
-                                                     modified_size - snake_y)};
+        snake = MyersSnake{
+            .original_start = original_start + static_cast<std::size_t>(
+                                                   original_size - current_x),
+            .modified_start = modified_start + static_cast<std::size_t>(
+                                                   modified_size - current_y),
+            .original_end = original_start +
+                            static_cast<std::size_t>(original_size - snake_x),
+            .modified_end = modified_start +
+                            static_cast<std::size_t>(modified_size - snake_y)};
+        break;
       }
     }
   }
+
+  return *snake;
 }
 
 inline auto myers_compare(const std::vector<std::size_t> &original,

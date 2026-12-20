@@ -129,12 +129,24 @@ inline auto set_shorthand_class(std::bitset<128> &characters,
   }
 }
 
+// A control escape takes whatever character stands after the letter it is
+// written with, and so reaches one character further than every other escape,
+// which spells what it names in hex digits and braces alone. It is therefore
+// the only escape that can hold a bracket or an operator. A scan that stepped
+// over escapes two characters at a time would read the character this one
+// takes as a bracket or an operator and so cut the escape in two
+// (pcre2pattern, Non-printing characters)
+inline auto is_control_escape(const std::string &content, std::size_t position)
+    -> bool {
+  return position + 2 < content.size() && content[position + 1] == 'c';
+}
+
 inline auto find_bracket_end(const std::string &content, std::size_t start,
                              bool track_nested = true) -> std::size_t {
   for (std::size_t depth = 1, position = start; position < content.size();
        ++position) {
     if (content[position] == '\\' && position + 1 < content.size()) {
-      ++position;
+      position += is_control_escape(content, position) ? 2U : 1U;
     } else if (track_nested && content[position] == '[') {
       ++depth;
     } else if (content[position] == ']' && --depth == 0) {
@@ -197,14 +209,26 @@ inline auto parse_escape(const std::string &content, std::size_t position,
     }
   }
 
+  // A control escape takes the code point standing after it, upper cased where
+  // that is a lower case letter, and inverts bit six of the result. The engine
+  // this translates for reads every printable code point there that way, not
+  // only the letters ECMA-262 names, and turns the rest away. A class carrying
+  // one is handed to that engine untranslated wherever no set operation forces
+  // the rewrite below, so reading one any other way here would give a single
+  // escape two meanings (pcre2pattern, Non-printing characters)
   if (next == 'c' && position + 2 < content.size()) {
-    const char control = content[position + 2];
-    if ((control >= 'A' && control <= 'Z') ||
-        (control >= 'a' && control <= 'z')) {
-      end = position + 3;
-      code_point = control % 32;
+    const auto control = static_cast<unsigned char>(content[position + 2]);
+    end = position + 3;
+    if (control < ' ' || control > '~') {
+      code_point = ESCAPE_BEYOND_RANGE;
       return;
     }
+
+    const auto upper{(control >= 'a' && control <= 'z')
+                         ? static_cast<unsigned char>(control - 32)
+                         : control};
+    code_point = upper ^ 0x40;
+    return;
   }
 
   end = position + 2;
@@ -226,7 +250,7 @@ inline auto first_operator(const std::string &content, std::size_t start)
        ++position) {
     const char current = content[position];
     if (current == '\\') {
-      ++position;
+      position += is_control_escape(content, position) ? 2U : 1U;
     } else if (current == '[') {
       ++depth;
     } else if (current == ']' && depth > 0) {
@@ -243,14 +267,14 @@ inline auto first_operator(const std::string &content, std::size_t start)
 inline auto has_nested_brackets(const std::string &content) -> bool {
   for (std::size_t position = 0; position < content.size(); ++position) {
     if (content[position] == '\\') {
-      ++position;
+      position += is_control_escape(content, position) ? 2U : 1U;
     } else if (content[position] == '[') {
       // Found a potential nested bracket - check if it has a closing ]
       // Skip past this [ and look for its matching ]
       std::size_t inner_pos = position + 1;
       while (inner_pos < content.size()) {
         if (content[inner_pos] == '\\' && inner_pos + 1 < content.size()) {
-          inner_pos += 2;
+          inner_pos += is_control_escape(content, inner_pos) ? 3U : 2U;
         } else if (content[inner_pos] == ']') {
           // Found a matching ] - this is a proper nested bracket
           return true;
@@ -270,21 +294,25 @@ inline auto has_nested_brackets(const std::string &content) -> bool {
 inline auto expand_set_ops(const std::string &content, std::bitset<128> &result)
     -> bool;
 
+// What it is given is the whole body of a class, already taken from between the
+// brackets, and a class nested within it is stepped over whole, so the end of
+// the content is what ends the walk rather than a bracket standing in it.
+//
 // A class is expanded into a set of code points that only reaches as far as
 // the last ASCII one, so a member named beyond it cannot be carried. Reporting
 // that back lets the caller decline the rewrite, where dropping the member
 // silently would hand back a class that turns such input away and, where it
 // was the only member, one that turns everything away
-inline auto parse_class_to_bitset(const std::string &content, std::size_t start,
+inline auto parse_class_to_bitset(const std::string &content,
                                   std::bitset<128> &characters,
-                                  bool &representable) -> std::size_t {
-  std::size_t position = start;
-  bool negated = position < content.size() && content[position] == '^';
+                                  bool &representable) -> void {
+  std::size_t position = 0;
+  bool negated = !content.empty() && content[position] == '^';
   if (negated) {
     ++position;
   }
 
-  while (position < content.size() && content[position] != ']') {
+  while (position < content.size()) {
     if (content[position] == '\\' && position + 1 < content.size() &&
         SHORTHAND_CHARS.contains(content[position + 1])) {
       set_shorthand_class(characters, content[position + 1]);
@@ -302,7 +330,7 @@ inline auto parse_class_to_bitset(const std::string &content, std::size_t start,
           representable = false;
         }
       } else {
-        parse_class_to_bitset(nested, 0, nested_chars, representable);
+        parse_class_to_bitset(nested, nested_chars, representable);
       }
 
       characters |= nested_chars;
@@ -329,7 +357,7 @@ inline auto parse_class_to_bitset(const std::string &content, std::size_t start,
     }
 
     if (end < content.size() && content[end] == '-' &&
-        end + 1 < content.size() && content[end + 1] != ']') {
+        end + 1 < content.size()) {
       std::size_t range_end{0};
       int second{0};
       parse_escape(content, end + 1, range_end, second);
@@ -363,8 +391,6 @@ inline auto parse_class_to_bitset(const std::string &content, std::size_t start,
       characters.flip(code);
     }
   }
-
-  return position;
 }
 
 inline auto append_char(std::string &result, std::size_t value) -> void {
@@ -440,8 +466,8 @@ inline auto is_valid_escape(const std::string &content, std::size_t position)
   }
 
   if (next == 'c' && position + 2 < content.size()) {
-    const char ctrl = content[position + 2];
-    return (ctrl >= 'A' && ctrl <= 'Z') || (ctrl >= 'a' && ctrl <= 'z');
+    const auto control = static_cast<unsigned char>(content[position + 2]);
+    return control >= ' ' && control <= '~';
   }
 
   return V_FLAG_SYNTAX.contains(next);
@@ -504,7 +530,7 @@ inline auto parse_operand(const std::string &operand,
   }
 
   bool representable{true};
-  parse_class_to_bitset(operand, 0, characters, representable);
+  parse_class_to_bitset(operand, characters, representable);
   return representable;
 }
 
@@ -513,7 +539,7 @@ inline auto expand_set_ops(const std::string &content, std::bitset<128> &result)
   auto [op_pos, op_char] = first_operator(content, 0);
   if (op_pos == std::string::npos) {
     bool representable{true};
-    parse_class_to_bitset(content, 0, result, representable);
+    parse_class_to_bitset(content, result, representable);
     return representable;
   }
 
@@ -521,8 +547,10 @@ inline auto expand_set_ops(const std::string &content, std::bitset<128> &result)
     return false;
   }
 
+  // The scan reports where the next operator stands, or that none does, which
+  // is what settles whether there is another operand to take
   std::size_t position{op_pos};
-  while (true) {
+  while (position != std::string::npos) {
     // The scan that reaches every operator here reports it whole
     assert(position + 1 < content.size());
     assert(content[position + 1] == content[position]);
@@ -545,10 +573,6 @@ inline auto expand_set_ops(const std::string &content, std::bitset<128> &result)
 
     result =
         op_char == '-' ? (result & ~operand_chars) : (result & operand_chars);
-    if (next == std::string::npos) {
-      break;
-    }
-
     position = next;
   }
 
@@ -604,40 +628,6 @@ inline auto translate_property(const std::string_view name, const bool negated)
   return std::nullopt;
 }
 
-inline auto is_escaped(const std::string &pattern, std::size_t index) -> bool {
-  std::size_t count = 0;
-  for (auto position = index; position > 0 && pattern[position - 1] == '\\';
-       --position) {
-    ++count;
-  }
-
-  return (count % 2) == 1;
-}
-
-// Whether the closing brace at the given position terminates a bounded
-// quantifier, as opposed to standing for a literal brace character
-inline auto closes_brace_quantifier(const std::string &pattern,
-                                    std::size_t brace_position) -> bool {
-  auto cursor{brace_position};
-  bool has_digits{false};
-  while (cursor > 0 && is_digit(pattern[cursor - 1])) {
-    has_digits = true;
-    --cursor;
-  }
-
-  if (cursor > 0 && pattern[cursor - 1] == ',') {
-    --cursor;
-    has_digits = false;
-    while (cursor > 0 && is_digit(pattern[cursor - 1])) {
-      has_digits = true;
-      --cursor;
-    }
-  }
-
-  return has_digits && cursor > 0 && pattern[cursor - 1] == '{' &&
-         !is_escaped(pattern, cursor - 1);
-}
-
 struct ShorthandExpansion {
   char escape;
   std::string_view inside_class;
@@ -670,15 +660,6 @@ inline auto find_shorthand(char escape) -> const ShorthandExpansion * {
 
 } // namespace
 
-// The result of translating a permissive dialect pattern into
-// PCRE2-compatible form
-struct PermissiveResult {
-  // True if the input pattern is strict ECMA-262.
-  bool ecma_valid;
-  // The PCRE2-compatible transformed pattern, if any.
-  std::optional<std::string> transformed;
-};
-
 // Character classes nest through set operations and the expansion below is
 // recursive, so a pattern that nests past this many levels is rejected up front
 // to keep the recursion from overflowing the stack on attacker-controlled input
@@ -689,7 +670,7 @@ inline auto exceeds_class_depth(const std::string &pattern) -> bool {
   for (std::size_t position = 0; position < pattern.size(); ++position) {
     if (pattern[position] == '\\') {
       // Skip the escaped character so an escaped bracket does not open a class
-      position += 1;
+      position += is_control_escape(pattern, position) ? 2U : 1U;
       continue;
     }
 
@@ -704,31 +685,6 @@ inline auto exceeds_class_depth(const std::string &pattern) -> bool {
   }
 
   return false;
-}
-
-// A group opener, which this dialect allows only in the forms the
-// specification names (RFC 9485 Section 3)
-inline auto check_group_opener(const std::string &pattern,
-                               const std::size_t position, bool &ecma_valid)
-    -> void {
-  // (*...) backtracking control verbs
-  if (pattern[position + 1] == '*') {
-    ecma_valid = false;
-  }
-  // (?X...): ECMA only allows (?:  (?=  (?!  (?<=  (?<!  (?<name>
-  if (pattern[position + 1] == '?' && position + 2 < pattern.size()) {
-    const char third = pattern[position + 2];
-    bool valid_extension{third == ':' || third == '=' || third == '!'};
-    if (!valid_extension && third == '<' && position + 3 < pattern.size()) {
-      const char fourth = pattern[position + 3];
-      valid_extension =
-          fourth == '=' || fourth == '!' || (fourth >= 'a' && fourth <= 'z') ||
-          (fourth >= 'A' && fourth <= 'Z') || fourth == '_' || fourth == '$';
-    }
-    if (!valid_extension) {
-      ecma_valid = false;
-    }
-  }
 }
 
 // A `\uXXXX` escape, which this dialect spells as `\x{XXXX}`. Answers
@@ -784,36 +740,22 @@ inline auto translate_property_escape(const std::string &pattern,
 }
 
 inline auto translate_permissive(const std::string &pattern)
-    -> PermissiveResult {
+    -> std::optional<std::string> {
   if (exceeds_class_depth(pattern)) {
-    return {.ecma_valid = false, .transformed = std::nullopt};
+    return std::nullopt;
   }
 
   std::string result;
   result.reserve(pattern.size() * 2);
   bool in_class = false;
-  bool ecma_valid = true;
 
   for (std::size_t position = 0; position < pattern.size(); ++position) {
     const char current = pattern[position];
 
-    // PCRE-only group constructs that are not part of ECMA-262
-    if (current == '(' && !is_escaped(pattern, position) && !in_class &&
-        position + 1 < pattern.size()) {
-      check_group_opener(pattern, position, ecma_valid);
-    }
-
-    // PCRE-only possessive quantifiers: *+ ++ ?+ {n,m}+
-    if (current == '+' && position > 0 && !in_class) {
-      const char prev = pattern[position - 1];
-      if (!is_escaped(pattern, position - 1) &&
-          (prev == '*' || prev == '+' || prev == '?' ||
-           (prev == '}' && closes_brace_quantifier(pattern, position - 1)))) {
-        ecma_valid = false;
-      }
-    }
-
-    if (current == '[' && !is_escaped(pattern, position) && !in_class) {
+    // A backslash run before a bracket is taken two at a time by the escape
+    // handling below, and an odd one left over takes the bracket with it, so a
+    // bracket reached here opens or closes a class rather than standing for one
+    if (current == '[' && !in_class) {
       // Find end both ways and check which applies
       const auto simple_end = find_bracket_end(pattern, position + 1, false);
       const auto nested_end = find_bracket_end(pattern, position + 1, true);
@@ -828,9 +770,6 @@ inline auto translate_permissive(const std::string &pattern)
       const bool is_posix_class =
           nested_content.size() >= 4 && nested_content[0] == '[' &&
           nested_content[1] == ':' && nested_content.ends_with(":]");
-      if (is_posix_class) {
-        ecma_valid = false;
-      }
 
       // Check for v-flag operators in nested content
       const bool nested_has_ops =
@@ -861,7 +800,7 @@ inline auto translate_permissive(const std::string &pattern)
       if (use_v_flag) {
         const auto expanded = expand_char_class(nested_content);
         if (!expanded) {
-          return {.ecma_valid = false, .transformed = std::nullopt};
+          return std::nullopt;
         }
 
         result += *expanded;
@@ -872,7 +811,7 @@ inline auto translate_permissive(const std::string &pattern)
       // No v-flag syntax - use standard mode
       // This handles standard patterns like [^!*,;{}[\]~\n] where [ is literal
       in_class = true;
-    } else if (current == ']' && !is_escaped(pattern, position)) {
+    } else if (current == ']') {
       in_class = false;
     }
 
@@ -886,6 +825,16 @@ inline auto translate_permissive(const std::string &pattern)
       result += current;
       result += next;
       ++position;
+      continue;
+    }
+
+    // Handed over as it stands, and taken whole so that the character it takes
+    // is not read as a bracket opening or closing a class
+    if (is_control_escape(pattern, position)) {
+      result += current;
+      result += next;
+      result += pattern[position + 2];
+      position += 2;
       continue;
     }
 
@@ -906,7 +855,7 @@ inline auto translate_permissive(const std::string &pattern)
       }
       // Reject unterminated \k<name or empty name \k<>
       if (position >= pattern.size() || position == name_start) {
-        return {.ecma_valid = false, .transformed = std::nullopt};
+        return std::nullopt;
       }
       result += '>';
       continue;
@@ -927,19 +876,11 @@ inline auto translate_permissive(const std::string &pattern)
 
       ++position;
     } else {
-      // Escape sequences that are not valid in ECMA-262 strict mode
-      constexpr std::string_view ECMA_REMAINING_ESCAPES{"tnrfvcx0"};
-      const bool is_ecma_escape{ECMA_REMAINING_ESCAPES.contains(next) ||
-                                V_FLAG_SYNTAX.contains(next) ||
-                                (next >= '1' && next <= '9')};
-      if (!is_ecma_escape) {
-        ecma_valid = false;
-      }
       result += current;
     }
   }
 
-  return {.ecma_valid = ecma_valid, .transformed = std::move(result)};
+  return result;
 }
 
 } // namespace sourcemeta::core

@@ -58,10 +58,11 @@ auto digest_name(const sourcemeta::core::KDFHash hash) noexcept -> const
 constexpr unsigned char EMPTY{0x00};
 
 auto octets(const std::string_view value) noexcept -> unsigned char * {
-  return value.empty()
-             ? const_cast<unsigned char *>(&EMPTY)
-             : const_cast<unsigned char *>(
-                   reinterpret_cast<const unsigned char *>(value.data()));
+  const auto *const bytes{
+      value.empty() ? &EMPTY
+                    : reinterpret_cast<const unsigned char *>(value.data())};
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+  return const_cast<unsigned char *>(bytes);
 }
 
 // The parameter interface is not const-qualified but never writes through the
@@ -70,16 +71,17 @@ auto derive(const sourcemeta::core::KDFHash hash, const int mode,
             const std::string_view key, const std::string_view salt,
             const std::string_view info, unsigned char *const output,
             const std::size_t length) -> bool {
-  static const HkdfAlgorithm algorithm;
-  auto *context{EVP_KDF_CTX_new(algorithm.handle)};
+  static const HkdfAlgorithm ALGORITHM;
+  auto *context{EVP_KDF_CTX_new(ALGORITHM.handle)};
   if (context == nullptr) {
     return false;
   }
 
   int kdf_mode{mode};
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+  auto *const digest{const_cast<char *>(digest_name(hash))};
   std::array<OSSL_PARAM, 6> parameters{
-      {OSSL_PARAM_construct_utf8_string(
-           OSSL_KDF_PARAM_DIGEST, const_cast<char *>(digest_name(hash)), 0),
+      {OSSL_PARAM_construct_utf8_string(OSSL_KDF_PARAM_DIGEST, digest, 0),
        OSSL_PARAM_construct_int(OSSL_KDF_PARAM_MODE, &kdf_mode),
        OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_KEY, octets(key),
                                          key.size()),

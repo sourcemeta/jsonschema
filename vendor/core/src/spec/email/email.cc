@@ -5,7 +5,9 @@
 
 #include "helpers.h"
 
-#include <cassert> // assert
+#include <algorithm> // std::min
+#include <cassert>   // assert
+#include <cstddef>   // std::size_t
 
 namespace sourcemeta::core {
 
@@ -180,22 +182,23 @@ auto is_html_email(const std::string_view value) -> bool {
     }
   }
 
-  auto domain{value.substr(separator + 1)};
-  while (true) {
+  const auto domain{value.substr(separator + 1)};
+  // The end of the domain stands in for the dot the last label lacks, so the
+  // cursor passes it once every label has been read
+  std::size_t position{0};
+  while (position <= domain.size()) {
     // HTML Standard valid email address: label = let-dig [ [ ldh-str ]
     // let-dig ], which is the label of a host name, limited to a length of 63
     // characters by RFC 1034 §3.5
-    const auto dot{domain.find('.')};
-    if (!is_hostname_label(domain.substr(0, dot))) {
+    const auto dot{domain.find('.', position)};
+    if (!is_hostname_label(domain.substr(position, dot - position))) {
       return false;
     }
 
-    if (dot == std::string_view::npos) {
-      return true;
-    }
-
-    domain.remove_prefix(dot + 1);
+    position = std::min(dot, domain.size()) + 1;
   }
+
+  return true;
 }
 
 auto email_domain(const std::string_view value) -> std::string_view {

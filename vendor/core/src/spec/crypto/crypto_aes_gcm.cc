@@ -26,34 +26,38 @@ auto is_valid_key_size(const std::size_t size) -> bool {
 }
 } // namespace
 
-auto aes_gcm_encrypt(const std::string_view key, const std::string_view iv,
+auto aes_gcm_encrypt(const std::string_view key,
+                     const std::string_view initialization_vector,
                      const std::string_view associated_data,
                      const std::string_view plaintext,
                      const std::uint32_t maximum_input_bytes)
     -> std::optional<AESGCMCiphertext> {
   const auto bound{std::min(maximum_input_bytes, AES_GCM_MAXIMUM_INPUT_BYTES)};
-  if (!is_valid_key_size(key.size()) || iv.size() != IV_BYTES ||
-      plaintext.size() > bound || associated_data.size() > bound) {
+  if (!is_valid_key_size(key.size()) ||
+      initialization_vector.size() != IV_BYTES || plaintext.size() > bound ||
+      associated_data.size() > bound) {
     return std::nullopt;
   }
 
-  return aes_gcm_seal(key, iv, associated_data, plaintext);
+  return aes_gcm_seal(key, initialization_vector, associated_data, plaintext);
 }
 
-auto aes_gcm_decrypt(const std::string_view key, const std::string_view iv,
+auto aes_gcm_decrypt(const std::string_view key,
+                     const std::string_view initialization_vector,
                      const std::string_view associated_data,
                      const std::string_view ciphertext,
                      const std::string_view tag,
                      const std::uint32_t maximum_input_bytes)
     -> std::optional<std::string> {
   const auto bound{std::min(maximum_input_bytes, AES_GCM_MAXIMUM_INPUT_BYTES)};
-  if (!is_valid_key_size(key.size()) || iv.size() != IV_BYTES ||
-      tag.size() != TAG_BYTES || ciphertext.size() > bound ||
-      associated_data.size() > bound) {
+  if (!is_valid_key_size(key.size()) ||
+      initialization_vector.size() != IV_BYTES || tag.size() != TAG_BYTES ||
+      ciphertext.size() > bound || associated_data.size() > bound) {
     return std::nullopt;
   }
 
-  return aes_gcm_open(key, iv, associated_data, ciphertext, tag);
+  return aes_gcm_open(key, initialization_vector, associated_data, ciphertext,
+                      tag);
 }
 
 auto aes_256_gcm_seal(const std::string_view key,
@@ -74,7 +78,8 @@ auto aes_256_gcm_seal(const std::string_view key,
   }
 
   // The bound travels with the call, so a plaintext past it is refused here as
-  // well
+  // well, which is a refusal every backend can give rather than a provider's
+  // own
   const auto result{
       aes_gcm_encrypt(key, nonce, "", plaintext, maximum_input_bytes)};
   if (!result.has_value()) {

@@ -3,6 +3,7 @@
 
 #include "ip_helpers.h"
 
+#include <algorithm>   // std::min
 #include <array>       // std::array
 #include <cassert>     // assert
 #include <cstddef>     // std::size_t
@@ -120,11 +121,11 @@ auto fill_ipv6_run(const std::string_view run,
 
   std::size_t length{offset};
   std::size_t position{0};
-  while (true) {
+  // The end of the run stands in for the separator the last group lacks, so
+  // the cursor passes it once every group has been read
+  while (position <= run.size()) {
     const auto colon{run.find(':', position)};
-    const auto piece{run.substr(position, colon == std::string_view::npos
-                                              ? std::string_view::npos
-                                              : colon - position)};
+    const auto piece{run.substr(position, colon - position)};
     if (piece.contains('.')) {
       for (const auto octet : ipv4_octets(piece)) {
         output[length] = octet;
@@ -143,11 +144,7 @@ auto fill_ipv6_run(const std::string_view run,
       length += 2;
     }
 
-    if (colon == std::string_view::npos) {
-      break;
-    }
-
-    position = colon + 1;
+    position = std::min(colon, run.size()) + 1;
   }
 
   return length - offset;

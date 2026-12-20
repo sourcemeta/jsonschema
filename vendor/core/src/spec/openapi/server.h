@@ -222,7 +222,9 @@ inline auto openapi_substitute_server_variables(const JSON::StringView address,
 inline auto openapi_server_authority_end(const JSON::StringView address)
     -> JSON::StringView::size_type {
   JSON::StringView::size_type cursor{0};
-  while (true) {
+  // Stepping over an expression may leave the cursor at the end of the
+  // template, where there is no text left for anything to stand in
+  while (cursor < address.size()) {
     const auto boundary{address.find_first_of("/?#", cursor)};
     const auto expression{openapi_next_brace_expression(address, cursor)};
     // Reading what every variable stands for by default is what reaches
@@ -241,6 +243,8 @@ inline auto openapi_server_authority_end(const JSON::StringView address)
 
     cursor = expression.closing + 1;
   }
+
+  return JSON::StringView::npos;
 }
 
 // Whether what a variable stands for can bear on the kind of reference the

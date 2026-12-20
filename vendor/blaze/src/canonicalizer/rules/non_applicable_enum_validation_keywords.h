@@ -10,8 +10,8 @@ public:
   condition(const sourcemeta::core::JSON &schema,
             const sourcemeta::core::JSON &,
             const sourcemeta::core::SchemaVocabularies &vocabularies,
-            const sourcemeta::core::SchemaFrame &,
-            const sourcemeta::core::SchemaFrame::Location &,
+            const sourcemeta::core::SchemaFrame &frame,
+            const sourcemeta::core::SchemaFrame::Location &location,
             const sourcemeta::core::SchemaWalker &walker,
             const sourcemeta::core::SchemaResolver &) const -> bool override {
     ONLY_CONTINUE_IF(
@@ -55,6 +55,13 @@ public:
       // Check if there's any overlap between keyword's applicable types and
       // enum types
       if ((metadata.instances & enum_types).none()) {
+        // Skip keywords that have references pointing to them
+        if (frame.has_references_through(
+                location.pointer,
+                sourcemeta::core::WeakPointer::Token{std::cref(entry.first)})) {
+          continue;
+        }
+
         positions.push_back(sourcemeta::core::Pointer{entry.first});
       }
     }

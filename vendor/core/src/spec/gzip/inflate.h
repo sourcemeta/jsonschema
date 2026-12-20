@@ -16,15 +16,18 @@
 #include <string_view> // std::string_view
 #include <utility>     // std::cmp_greater
 
-// Clang settles that no other state arrives and keeps an arm for the one that
-// never does, so the last of them is written as the default there, while the
-// compilers reading a case label are the ones holding the switch to naming them
-// all. The directives stay out of the function because one standing after a
-// break inside it reads as a line that never ran
+// Clang settles that no other state arrives and keeps an arm for each one that
+// never does, so the last state a member passes through is written as the
+// default there, while the compilers reading a case label are the ones holding
+// the switch to naming them all, the state the walk ends on included. The
+// directives stay out of the function because one standing after a break inside
+// it reads as a line that never ran
 #if defined(__clang__)
-#define SOURCEMETA_CORE_GZIP_DECODED_EVERY_MEMBER default:
+#define SOURCEMETA_CORE_GZIP_READ_THE_WHOLE_MEMBER default:
 #else
-#define SOURCEMETA_CORE_GZIP_DECODED_EVERY_MEMBER case State::Done:
+#define SOURCEMETA_CORE_GZIP_READ_THE_WHOLE_MEMBER                             \
+  case State::Trailer:                                                         \
+  case State::Done:
 #endif
 
 namespace sourcemeta::core {
@@ -563,7 +566,7 @@ inflate_build_table(const std::uint8_t *lengths, const std::size_t symbol_count,
   std::size_t next_subtable{primary_size};
   std::uint32_t current_prefix{0xffffffffU};
   std::size_t current_subtable{0};
-  while (true) {
+  while (position < used_symbols) {
     const std::uint32_t prefix{codeword &
                                static_cast<std::uint32_t>(primary_size - 1)};
     if (prefix != current_prefix) {
@@ -584,21 +587,23 @@ inflate_build_table(const std::uint8_t *lengths, const std::size_t symbol_count,
       table[current_subtable + slot] = entry;
     }
 
-    const std::uint32_t last{(std::uint32_t{1} << length) - 1};
-    if (codeword == last) {
-      return std::nullopt;
-    }
-
-    const auto flipped{codeword ^ last};
-    const std::uint32_t bit{std::uint32_t{1}
-                            << (31 - std::countl_zero(flipped))};
-    codeword = (codeword & (bit - 1)) | bit;
-    count -= 1;
-    while (count == 0) {
-      length += 1;
-      count = counts[length];
+    // The last codeword of a canonical code is all ones, which leaves no bit
+    // to carry a step onto
+    if (position < used_symbols) {
+      const std::uint32_t last{(std::uint32_t{1} << length) - 1};
+      const auto flipped{codeword ^ last};
+      const std::uint32_t bit{std::uint32_t{1}
+                              << (31 - std::countl_zero(flipped))};
+      codeword = (codeword & (bit - 1)) | bit;
+      count -= 1;
+      while (count == 0) {
+        length += 1;
+        count = counts[length];
+      }
     }
   }
+
+  return std::nullopt;
 }
 
 enum class InflateStatus : std::uint8_t { Done, NeedInput, OutputFull };
@@ -632,7 +637,9 @@ public:
                  static_cast<std::size_t>(buffers.output_next -
                                           buffers.output_begin));
 
-    while (true) {
+    // Every state but the last leaves another one behind it, so the walk
+    // through a member is over once it arrives there
+    while (this->state_ != State::Done) {
       switch (this->state_) {
         case State::MemberStart:
           if (!this->start_member(buffers)) {
@@ -696,16 +703,16 @@ public:
 
           break;
         }
-        case State::Trailer:
+          SOURCEMETA_CORE_GZIP_READ_THE_WHOLE_MEMBER
           if (!this->read_trailer(buffers)) {
             return this->leave(buffers, InflateStatus::NeedInput);
           }
 
           break;
-          SOURCEMETA_CORE_GZIP_DECODED_EVERY_MEMBER
-          return this->leave(buffers, InflateStatus::Done);
       }
     }
+
+    return this->leave(buffers, InflateStatus::Done);
   }
 
   // Whole bytes already moved from the input into the bit buffer but not yet
@@ -1405,7 +1412,9 @@ private:
       bits_available |= 56;
       auto entry{literal_length_table[low_bits(
           bit_buffer, INFLATE_LITERAL_LENGTH_TABLE_BITS)]};
-      while (true) {
+      // Each round reads the entry its predecessor left behind, and the paths
+      // below each answer for the margins they can cross
+      while (!block_ended) {
         if ((entry & INFLATE_ENTRY_LITERAL) != 0) {
           if (!decode_literal_run(literal_length_table, bit_buffer,
                                   bits_available, input_next, input_limit,
@@ -1434,7 +1443,7 @@ private:
             bit_buffer >>= entry & 0x1fU;
             bits_available -= entry & 0x1fU;
             block_ended = true;
-            break;
+            continue;
           }
 
           if ((entry & INFLATE_ENTRY_INVALID_CODE) != 0) {
@@ -1580,11 +1589,9 @@ private:
   }
 
   auto decode_huffman_careful(InflateBuffers &buffers) -> InflateStatus {
-    while (true) {
-      if (!buffers.input_final && available_input(buffers) < 8) {
-        return InflateStatus::NeedInput;
-      }
-
+    // A codeword spans at most this many bytes, so the decoder gives way once
+    // fewer are left and more are still to come
+    while (buffers.input_final || available_input(buffers) >= 8) {
       this->refill_careful(buffers);
       auto entry{this->literal_length_table_[low_bits(
           this->bit_buffer_, INFLATE_LITERAL_LENGTH_TABLE_BITS)]};
@@ -1675,6 +1682,8 @@ private:
         return InflateStatus::OutputFull;
       }
     }
+
+    return InflateStatus::NeedInput;
   }
 
   State state_{State::MemberStart};
@@ -1705,6 +1714,6 @@ private:
 
 } // namespace sourcemeta::core
 
-#undef SOURCEMETA_CORE_GZIP_DECODED_EVERY_MEMBER
+#undef SOURCEMETA_CORE_GZIP_READ_THE_WHOLE_MEMBER
 
 #endif

@@ -36,8 +36,7 @@ auto http_cache_control_max_age(const std::string_view cache_control) noexcept
         // RFC 9111 §5.2.2.1 forbids a sender from generating the quoted-string
         // form for delta-seconds, but RFC 9111 §5.2.4 asks recipients to accept
         // it regardless
-        const bool quoted{value.size() >= 2 && value.front() == '"' &&
-                          value.back() == '"'};
+        const bool quoted{http_is_quoted_string(value)};
         if (quoted) {
           value = http_subview(value, 1, value.size() - 2);
         }

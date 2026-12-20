@@ -3,7 +3,6 @@
 
 #include <cstdint>     // std::uint8_t
 #include <string_view> // std::string_view
-#include <utility>     // std::unreachable
 
 namespace sourcemeta::core {
 
@@ -30,6 +29,17 @@ enum class HTTPMethod : std::uint8_t {
   PATCH
 };
 
+// Clang reads an exhaustive switch as carrying an arm for the value that never
+// arrives, which this fold closes by labelling as the default the one arm that
+// leaves the switch for the answer below it, so every compiler answers a value
+// no enumerator names the same way. The directives sit at file scope, since one
+// inside a function takes a region nothing reaches
+#if defined(__clang__)
+#define SOURCEMETA_CORE_HTTP_LEAVING_CASE(value) default:
+#else
+#define SOURCEMETA_CORE_HTTP_LEAVING_CASE(value) case value:
+#endif
+
 /// @ingroup http
 /// Convert a request method into its case-sensitive token per RFC 9110 §9.1.
 /// For example:
@@ -44,6 +54,8 @@ enum class HTTPMethod : std::uint8_t {
 constexpr auto http_method_string(const HTTPMethod method) noexcept
     -> std::string_view {
   switch (method) {
+    SOURCEMETA_CORE_HTTP_LEAVING_CASE(HTTPMethod::PATCH)
+    break;
     case HTTPMethod::GET:
       return "GET";
     case HTTPMethod::HEAD:
@@ -60,16 +72,12 @@ constexpr auto http_method_string(const HTTPMethod method) noexcept
       return "OPTIONS";
     case HTTPMethod::TRACE:
       return "TRACE";
-    case HTTPMethod::PATCH:
-      return "PATCH";
   }
 
-    // Clang settles that no other value arrives, so only GCC and MSVC
-    // need to be told that the end of this function is never reached
-#if !defined(__clang__)
-  std::unreachable();
-#endif
+  return "PATCH";
 }
+
+#undef SOURCEMETA_CORE_HTTP_LEAVING_CASE
 
 } // namespace sourcemeta::core
 

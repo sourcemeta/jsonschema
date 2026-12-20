@@ -16,7 +16,7 @@
 #include <set>         // std::set
 #include <string_view> // std::string_view, std::string_view_literals
 #include <tuple>       // std::tuple
-#include <utility>     // std::move, std::pair, std::unreachable
+#include <utility>     // std::move, std::pair
 #include <vector>      // std::vector
 
 namespace {
@@ -37,18 +37,20 @@ auto parent_of(const sourcemeta::core::OpenAPIFrame::Locations &locations,
 
   const auto document{sourcemeta::core::openapi_document_uri(uri)};
   auto pointer{location.pointer};
+  pointer.pop_back();
+  auto candidate{locations.find(
+      sourcemeta::core::openapi_location_uri(document, pointer))};
   // Every place of a description sits within one the walk recorded, and the
   // document itself is one of those, so walking upward reaches a place rather
   // than running out of pointer
-  while (true) {
+  while (candidate == locations.cend()) {
     assert(!pointer.empty());
     pointer.pop_back();
-    const auto candidate{locations.find(
-        sourcemeta::core::openapi_location_uri(document, pointer))};
-    if (candidate != locations.cend()) {
-      return candidate->first;
-    }
+    candidate = locations.find(
+        sourcemeta::core::openapi_location_uri(document, pointer));
   }
+
+  return candidate->first;
 }
 
 auto error_at(const sourcemeta::core::OpenAPIWalk &walk,
@@ -442,9 +444,22 @@ auto check_path_templates(
 
 namespace sourcemeta::core {
 
+// Clang reads an exhaustive switch as carrying an arm for the value that never
+// arrives, which this fold closes by labelling as the default the one arm that
+// leaves the switch for the answer below it, so every compiler answers a value
+// no enumerator names the same way. The directives sit at file scope, since one
+// inside a function takes a region nothing reaches
+#if defined(__clang__)
+#define SOURCEMETA_CORE_OPENAPI_LEAVING_CASE(value) default:
+#else
+#define SOURCEMETA_CORE_OPENAPI_LEAVING_CASE(value) case value:
+#endif
+
 auto openapi_kind_name(const OpenAPIObjectKind kind) noexcept
     -> JSON::StringView {
   switch (kind) {
+    SOURCEMETA_CORE_OPENAPI_LEAVING_CASE(OpenAPIObjectKind::SecurityRequirement)
+    break;
     case OpenAPIObjectKind::Document:
       return "openapi"sv;
     case OpenAPIObjectKind::PathItem:
@@ -499,21 +514,9 @@ auto openapi_kind_name(const OpenAPIObjectKind kind) noexcept
       return "oauth-flows"sv;
     case OpenAPIObjectKind::OAuthFlow:
       return "oauth-flow"sv;
-      // Clang keeps an arm for the value that never arrives and counts it as
-      // one that nothing took, so the last enumerator is written as the default
-      // there, while the compilers reading a case label are the ones holding
-      // this switch to naming them all
-#if defined(__clang__)
-    default:
-#else
-    case OpenAPIObjectKind::SecurityRequirement:
-#endif
-      return "security-requirement"sv;
-#if !defined(__clang__)
-    default:
-      std::unreachable();
-#endif
   }
+
+  return "security-requirement"sv;
 }
 
 // What framing a document under a given retrieval URI would key every place of
@@ -551,26 +554,18 @@ auto openapi_base(const JSON &document, const std::string_view retrieval)
 auto openapi_operation_kind_name(const OpenAPIOperationKind kind) noexcept
     -> JSON::StringView {
   switch (kind) {
+    SOURCEMETA_CORE_OPENAPI_LEAVING_CASE(OpenAPIOperationKind::Callback)
+    break;
     case OpenAPIOperationKind::Path:
       return "path"sv;
     case OpenAPIOperationKind::Webhook:
       return "webhook"sv;
-      // Clang keeps an arm for the value that never arrives and counts it as
-      // one that nothing took, so the last enumerator is written as the default
-      // there, while the compilers reading a case label are the ones holding
-      // this switch to naming them all
-#if defined(__clang__)
-    default:
-#else
-    case OpenAPIOperationKind::Callback:
-#endif
-      return "callback"sv;
-#if !defined(__clang__)
-    default:
-      std::unreachable();
-#endif
   }
+
+  return "callback"sv;
 }
+
+#undef SOURCEMETA_CORE_OPENAPI_LEAVING_CASE
 
 // Every operation the description exposes, which Section 4.3.3 confines to what
 // the entry document reaches: "only the entry document's Paths Object

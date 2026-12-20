@@ -6,18 +6,17 @@
 
 #include "schema_helpers.h"
 
-#include <algorithm>     // std::sort, std::unique, std::ranges::contains,
-                         // std::ranges::none_of, std::ranges::sort,
-                         // std::ranges::find, std::ranges::find_if,
-                         // std::ranges::any_of
+#include <algorithm> // std::sort, std::unique, std::ranges::contains,
+// std::ranges::none_of, std::ranges::sort,
+// std::ranges::find, std::ranges::find_if,
+// std::ranges::any_of
 #include <array>         // std::array
 #include <bit>           // std::popcount
 #include <cassert>       // assert
 #include <cmath>         // std::floor, std::ceil, std::isfinite
 #include <concepts>      // std::derived_from
 #include <cstddef>       // std::size_t
-#include <cstdint>       // std::uint64_t
-#include <functional>    // std::hash, std::cref, std::reference_wrapper
+#include <functional>    // std::cref, std::reference_wrapper
 #include <limits>        // std::numeric_limits
 #include <map>           // std::map
 #include <memory>        // std::make_unique, std::unique_ptr
@@ -49,6 +48,21 @@ template <std::derived_from<SchemaTransformRule> T>
           std::is_same_v<typename T::reframe_after_transform, std::true_type>};
 }
 
+/// Whether the given pointer still holds the reference it held before a rule
+/// ran, which is what tells a reference that stayed where it was from one the
+/// rule moved elsewhere
+auto holds_reference(const sourcemeta::core::JSON &schema,
+                     const sourcemeta::core::Pointer &pointer,
+                     const sourcemeta::core::JSON::String &original) -> bool {
+  const auto *value{sourcemeta::core::try_get(schema, pointer)};
+  return value != nullptr && value->is_string() &&
+         value->to_string() == original;
+}
+
+/// How many times the rules and the lifting that follows them are put to a
+/// document before it is taken to have settled
+constexpr std::size_t MAXIMUM_ROUNDS{8};
+
 /// Apply the given rules top-down to every subschema until none of them applies
 auto apply(const std::vector<Rule> &rules, sourcemeta::core::JSON &schema,
            const sourcemeta::core::SchemaWalker &walker,
@@ -57,19 +71,20 @@ auto apply(const std::vector<Rule> &rules, sourcemeta::core::JSON &schema,
            const std::string_view default_id = "") -> void {
   assert(!rules.empty());
 
-  struct ProcessedRuleHasher {
-    auto operator()(const std::tuple<core::Pointer, std::string_view,
-                                     core::JSON> &value) const noexcept
-        -> std::size_t {
-      return core::Pointer::Hasher{}(std::get<0>(value)) ^
-             (std::hash<std::string_view>{}(std::get<1>(value)) << 1) ^
-             (std::hash<std::uint64_t>{}(std::get<2>(value).fast_hash()) << 2);
+#ifndef NDEBUG
+  struct DocumentHasher {
+    auto operator()(const core::JSON &document) const noexcept -> std::size_t {
+      return document.fast_hash();
     }
   };
 
-  std::unordered_set<std::tuple<core::Pointer, std::string_view, core::JSON>,
-                     ProcessedRuleHasher>
-      processed_rules;
+  // What a pass does is settled by the document it starts from, so a document
+  // the loop has started from before means the rules are undoing one another
+  // rather than making progress. Where a rule leaves a subschema is no
+  // substitute: an array the rules reorder puts a different subschema under
+  // the very same pointer
+  std::unordered_set<core::JSON, DocumentHasher> visited_states;
+#endif
 
   std::optional<core::SchemaFrame> frame;
 
@@ -94,6 +109,11 @@ auto apply(const std::vector<Rule> &rules, sourcemeta::core::JSON &schema,
                     resolver, default_dialect, default_id,
                     sourcemeta::core::SchemaFrame::IdentifierMode::Fallback);
     }
+
+#ifndef NDEBUG
+    const auto unseen{visited_states.emplace(schema).second};
+    assert(unseen);
+#endif
 
     std::unordered_set<core::Pointer, core::Pointer::Hasher> visited;
     bool applied{false};
@@ -143,7 +163,6 @@ auto apply(const std::vector<Rule> &rules, sourcemeta::core::JSON &schema,
             });
 
             rule->transform(current);
-
             applied = true;
 
             // A schema the rule leaves as a boolean has nowhere left to
@@ -151,10 +170,6 @@ auto apply(const std::vector<Rule> &rules, sourcemeta::core::JSON &schema,
             // the traversal starts over, whether or not the rule asks for the
             // frame to be built again
             if (current.is_boolean()) {
-              std::tuple<core::Pointer, std::string_view, core::JSON> mark{
-                  entry_pointer, rule->name(), current};
-              assert(!processed_rules.contains(mark));
-              processed_rules.emplace(std::move(mark));
               frame.reset();
               return true;
             }
@@ -176,14 +191,47 @@ auto apply(const std::vector<Rule> &rules, sourcemeta::core::JSON &schema,
             const auto resource_offset{
                 new_location.value().get().relative_pointer};
             const auto current_slice{entry_pointer.slice(resource_offset)};
+            // A rule answers for the subschema it was given, in the resource
+            // that holds it. Both pointers below are relative to that
+            // resource, so a target outside it reads as though it sat inside
+            // this subschema, and the rule would move a reference that nothing
+            // here touched. A subschema that names itself is a resource of its
+            // own, so a target within one that the rule did move still belongs
+            // to the rule, which is why this asks whether the target sits
+            // under the resource rather than whether it names the same one
+            const auto current_resource{
+                entry_pointer.slice(0, resource_offset)};
+            // Whether a reference still says what it said is the rule's to
+            // answer rather than the document's. A pointer whose last token is
+            // an array position still resolves after the entry it named is
+            // taken away, only to something else, and nothing the document
+            // holds afterwards tells the two apart
             for (const auto &saved_reference : potentially_broken_references) {
-              if (core::try_get(schema, saved_reference.target_pointer)) {
+              const auto target_resource{saved_reference.target_pointer.slice(
+                  0, saved_reference.target_relative_pointer)};
+              // A reference whose fragment spells the target's whole pointer
+              // is written in the coordinates of the resource the rule works
+              // in, so following it into a resource nested there reads it the
+              // way it was written. One that spells less than that is resolved
+              // against the nested resource's own base, where the same
+              // pointer means somewhere else entirely
+              const auto reaches_by_root_pointer{
+                  saved_reference.fragment ==
+                  core::to_string(saved_reference.target_pointer)};
+              if (target_resource != current_resource &&
+                  !(reaches_by_root_pointer &&
+                    target_resource.starts_with(current_resource))) {
                 continue;
               }
 
-              // If the origin was also relocated, resolve its new location
+              // If the origin was also relocated, resolve its new location.
+              // Whether it was is a question about the reference itself rather
+              // than about the container it sat in: a rule that moves a
+              // subschema out of a keyword can leave something else behind
+              // under the very same pointer
               auto effective_origin{saved_reference.origin};
-              if (!core::try_get(schema, saved_reference.origin.initial())) {
+              if (!holds_reference(schema, saved_reference.origin,
+                                   saved_reference.original)) {
                 const auto new_origin{rule->rereference(
                     saved_reference.destination, saved_reference.origin,
                     saved_reference.origin.slice(resource_offset),
@@ -194,15 +242,15 @@ auto apply(const std::vector<Rule> &rules, sourcemeta::core::JSON &schema,
                 effective_origin =
                     saved_reference.origin.slice(0, resource_offset)
                         .concat(new_origin.value());
-                if (!core::try_get(schema, effective_origin.initial())) {
+                if (!holds_reference(schema, effective_origin,
+                                     saved_reference.original)) {
                   continue;
                 }
               }
 
               const auto new_relative{rule->rereference(
                   saved_reference.destination, saved_reference.origin,
-                  saved_reference.target_pointer.slice(
-                      saved_reference.target_relative_pointer),
+                  saved_reference.target_pointer.slice(resource_offset),
                   current_slice)};
               if (!new_relative.has_value()) {
                 continue;
@@ -210,15 +258,24 @@ auto apply(const std::vector<Rule> &rules, sourcemeta::core::JSON &schema,
               const auto new_fragment{
                   saved_reference.fragment ==
                           core::to_string(saved_reference.target_pointer)
-                      ? saved_reference.target_pointer
-                            .slice(0, saved_reference.target_relative_pointer)
-                            .concat(new_relative.value())
+                      ? current_resource.concat(new_relative.value())
                       : new_relative.value()};
 
               core::URI original{saved_reference.original};
-              original.fragment(core::to_string(new_fragment));
+              // The pointer is the literal text of the fragment rather than
+              // its spelling in a URI, so a token that already reads as an
+              // escape sequence must not be handed over as one
+              original.unescaped_fragment(core::to_string(new_fragment));
+              auto recomposed{original.recompose()};
+              // A rule that edited the target in place rather than moving it
+              // leaves the reference saying exactly what it said, and writing
+              // it again would only ask for the document to be framed anew
+              if (recomposed == saved_reference.original) {
+                continue;
+              }
+
               core::set(schema, effective_origin,
-                        core::JSON{original.recompose()});
+                        core::JSON{std::move(recomposed)});
               references_fixed = true;
             }
 
@@ -228,11 +285,6 @@ auto apply(const std::vector<Rule> &rules, sourcemeta::core::JSON &schema,
             assert(!rule->condition(current, schema, new_vocabularies, *frame,
                                     new_location.value().get(), walker,
                                     resolver));
-
-            std::tuple<core::Pointer, std::string_view, core::JSON> mark{
-                entry_pointer, rule->name(), current};
-            assert(!processed_rules.contains(mark));
-            processed_rules.emplace(std::move(mark));
 
             if (references_fixed) {
               frame.reset();
@@ -307,12 +359,51 @@ auto has_nested_id(const core::SchemaBaseDialect base_dialect,
     case core::SchemaBaseDialect::JSON_SCHEMA_DRAFT_3_HYPER:
     case core::SchemaBaseDialect::JSON_SCHEMA_DRAFT_6:
     case core::SchemaBaseDialect::JSON_SCHEMA_DRAFT_7:
+    case core::SchemaBaseDialect::JSON_SCHEMA_2019_09:
       return true;
     case core::SchemaBaseDialect::JSON_SCHEMA_DRAFT_4:
       return !is_openapi_3_0(dialect);
     default:
       return false;
   }
+}
+
+/// The keywords the graph form has no spelling for, which both passes below
+/// turn a document down on. One asks what the subschemas beside it evaluated,
+/// which nesting states and a graph does not, and the other picks its target
+/// while an instance is being read.
+///
+/// Both passes ask the same question because erasing the identifiers of such a
+/// document without going on to lift it would leave it half rewritten, and in
+/// the case of a recursive anchor would take away the very base URI that a
+/// caller in another document resolves its recursive reference against.
+///
+/// No dialect the form covers spells any of these, so the question is put to
+/// every subschema rather than to the profile its dialect selects. Answering it
+/// on a document of an older draft that happens to carry a member of the same
+/// name only leaves that document as the rules left it, which is the safe
+/// direction: the rules that answer for unknown keywords have renamed it out of
+/// the way long before either pass runs
+constexpr std::array<std::string_view, 4> UNSUPPORTED_KEYWORDS{
+    {"unevaluatedProperties", "unevaluatedItems", "$recursiveRef",
+     "$recursiveAnchor"}};
+
+/// Whether any subschema states one of those keywords
+auto states_unsupported_keyword(const core::SchemaFrame &frame,
+                                const sourcemeta::core::JSON &schema) -> bool {
+  return frame.any_subschema(
+      [&schema](const core::SchemaFrame::Location &location) -> bool {
+        const auto &subschema{core::get(schema, location.pointer)};
+        if (!subschema.is_object()) {
+          return false;
+        }
+
+        return std::ranges::any_of(
+            UNSUPPORTED_KEYWORDS,
+            [&subschema](const std::string_view keyword) -> bool {
+              return subschema.defines(keyword);
+            });
+      });
 }
 
 /// Whether the document names its own meta-schema: a dialect spelled with an
@@ -348,6 +439,615 @@ auto names_itself(const core::SchemaFrame &frame,
   return found;
 }
 
+/// Whether a subschema reads these keywords as keywords at all. Only the
+/// 2019-09 core vocabulary gives them meaning, so a document of another
+/// dialect may carry a member of either name that this pass must read as data,
+/// as may a resource of another dialect embedded in a 2019-09 one
+auto reads_recursive_keywords(
+    const sourcemeta::core::SchemaVocabularies &vocabularies) -> bool {
+  return vocabularies.contains(
+      sourcemeta::core::SchemaVocabularies::Known::JSON_SCHEMA_2019_09_CORE);
+}
+
+/// Whether a resource root asks that a `$recursiveRef` reaching it be resolved
+/// a second time. Section 8.2.4.2.2 of JSON Schema 2019-09 reads an absent
+/// keyword and a `false` one alike, so only a `true` one marks the resource
+auto states_recursive_anchor(
+    const sourcemeta::core::JSON &subschema,
+    const sourcemeta::core::SchemaVocabularies &vocabularies) -> bool {
+  if (!reads_recursive_keywords(vocabularies) || !subschema.is_object()) {
+    return false;
+  }
+
+  const auto *anchor{subschema.try_at("$recursiveAnchor")};
+  return anchor != nullptr && anchor->is_boolean() && anchor->to_boolean();
+}
+
+/// Whether a subschema states a reference that resolves a second time
+auto states_recursive_reference(
+    const sourcemeta::core::JSON &subschema,
+    const sourcemeta::core::SchemaVocabularies &vocabularies) -> bool {
+  return reads_recursive_keywords(vocabularies) && subschema.is_object() &&
+         subschema.defines("$recursiveRef");
+}
+
+// 2019-09 resolves `$recursiveRef` against a base URI picked while an instance
+// is being read, which neither the graph form nor any other static form has a
+// spelling for. The choice is nonetheless decidable ahead of time, and
+// eliminating it preserves the verdict and the annotations alike: Attouche,
+// Baazizi, Colazzo, Ghelli, Sartiani and Scherzinger, `Validation of Modern
+// JSON Schema: Formalization and Complexity`, POPL 2024,
+// doi:10.1145/3632891, Theorem 12, which is stated for every closed schema and
+// every instance rather than for a shape of schema.
+//
+// Their section 9 reads 2019-09 as the 2020-12 mechanism carrying a single
+// anchor name, and that is what keeps the cost down. Their Theorem 9 counts one
+// class of dynamic contexts per anchored resource where the general case counts
+// a factorial of them, and their Corollary 13 states the same collapse for
+// validation. The whole context reduces to one slot, the first anchored
+// resource the evaluation entered, and the proof of Theorem 9 shows the slot
+// latches: once set it never changes again on that branch.
+//
+// Rewriting a document whose slot differs between the paths that reach one
+// `$recursiveRef` asks for a copy of that subschema per slot, which section 8
+// of the same paper spells out and `specialise_recursive_references` carries
+// out. A document that reaches each of its resources under a single slot needs
+// no copy and is rewritten where it stands. Two shapes qualify, and between
+// them they cover the recursion the keyword was introduced for, section
+// 8.2.4.2 of the specification having the first and the 2019-09 meta-schema
+// the second:
+//
+//   - exactly one resource carries the anchor, so the slot is either unset or
+//     that resource, and a `$recursiveRef` inside it resolves to that resource
+//     either way
+//   - the document's own root carries it, so the slot latches on entry and
+//     every path agrees on it thereafter
+//
+// Either way the slot is settled for this schema read as the top of a
+// validation. An outer document that reached into it carrying a slot of its own
+// would have settled it otherwise, which is why the result answers for the
+// schema on its own rather than as a component another document references
+
+/// The slot that holds once a resource is entered with the given one in hand.
+/// Section 8.2.4.2.2 of JSON Schema 2019-09 reads the dynamic base URI off the
+/// outermost anchored schema in the dynamic scope, and the proof of Theorem 9
+/// of Attouche et al. has it that a slot already set stays set however much
+/// further the scope grows, since entering appends to the end of the scope
+/// while the lookup reads from the front
+auto slot_after_entering(const std::set<std::string_view> &anchored,
+                         const std::string_view resource,
+                         const std::optional<std::string_view> slot)
+    -> std::optional<std::string_view> {
+  if (slot.has_value()) {
+    return slot;
+  }
+
+  if (anchored.contains(resource)) {
+    return resource;
+  }
+
+  return std::nullopt;
+}
+
+using RecursiveCopy =
+    std::pair<std::string_view, std::optional<std::string_view>>;
+
+/// Where a plain reference inside a resource leads, in the coordinates of the
+/// resource it lands in rather than of the document
+struct RecursiveDestination {
+  std::string_view resource;
+  sourcemeta::core::Pointer within;
+};
+
+/// What a copy of a resource has to say once a slot is settled on it
+struct RecursiveResourcePlan {
+  /// The keywords to take out, by their place inside the resource
+  std::set<std::pair<sourcemeta::core::Pointer, sourcemeta::core::JSON::String>>
+      erasures;
+  /// The resources nested inside this one, by their place inside it
+  std::map<sourcemeta::core::Pointer, std::string_view> nested;
+  /// Where each plain reference inside this resource leads
+  std::map<sourcemeta::core::Pointer, RecursiveDestination> plain;
+  /// The subschemas inside this resource that state a recursive reference
+  std::set<sourcemeta::core::Pointer> recursive;
+};
+
+/// Emit one copy of each resource per slot it can be entered under, which is
+/// what section 8 of Attouche et al. does for the general case and what their
+/// Theorem 9 bounds at one copy per anchored resource plus one. The copies
+/// become the definitions of a fresh document root, and that move is also what
+/// section 3.1 of the same paper calls resource flattening: a resource reached
+/// by descending into it joins the dynamic scope just as one reached by a
+/// reference does, and only a reference can tell one copy of it from another
+auto specialise_recursive_references(
+    sourcemeta::core::JSON &schema, const sourcemeta::core::SchemaFrame &frame,
+    const std::set<std::string_view> &anchored,
+    const std::map<std::string_view, std::set<std::optional<std::string_view>>>
+        &slots,
+    const sourcemeta::core::SchemaResolver &resolver,
+    const std::string_view root_base) -> void {
+  // One key per copy. They are the whole of the definitions of the document
+  // this builds, so nothing the author wrote can collide with one
+  std::map<RecursiveCopy, sourcemeta::core::JSON::String> keys;
+  for (const auto &entry : slots) {
+    for (const auto &slot : entry.second) {
+      // A copy stays a resource of its own, which section 3.1 of the paper
+      // keys by an absolute URI. Carrying one lets every reference below stay
+      // in the form it was written in, and leaves `$anchor` and `$schema`
+      // meaning inside a copy what they meant inside the resource it came from
+      keys.emplace(RecursiveCopy{entry.first, slot},
+                   "tag:sourcemeta.com,2026:canonicalizer:recursive:" +
+                       std::to_string(keys.size()));
+    }
+  }
+
+  std::map<std::string_view, sourcemeta::core::Pointer> resource_roots;
+  resource_roots.emplace(root_base, sourcemeta::core::Pointer{});
+  std::map<std::string_view, RecursiveResourcePlan> plans;
+  frame.for_each_subschema(
+      [&resource_roots, &plans, &schema, &frame, &resolver](
+          const sourcemeta::core::SchemaFrame::Location &location) -> void {
+        const auto pointer{sourcemeta::core::to_pointer(location.pointer)};
+        if (location.type ==
+            sourcemeta::core::SchemaFrame::LocationType::Resource) {
+          resource_roots.insert_or_assign(location.base, pointer);
+
+          // A resource nested in another stands in for itself with a reference
+          if (location.parent.has_value()) {
+            const auto parent{frame.traverse(location.parent.value())};
+            if (parent.has_value() &&
+                parent.value().get().base != location.base) {
+              const auto host{
+                  sourcemeta::core::to_pointer(parent.value().get().pointer)};
+              plans[parent.value().get().base].nested.insert_or_assign(
+                  pointer.resolve_from(
+                      host.slice(0, parent.value().get().relative_pointer)),
+                  location.base);
+            }
+          }
+        }
+
+        const auto &subschema{sourcemeta::core::get(schema, pointer)};
+        if (!subschema.is_object()) {
+          return;
+        }
+
+        const auto within{pointer.slice(location.relative_pointer)};
+        auto &plan{plans[location.base]};
+        const auto &vocabularies{frame.vocabularies(location, resolver)};
+        if (reads_recursive_keywords(vocabularies) &&
+            subschema.defines("$recursiveAnchor")) {
+          plan.erasures.emplace(within, "$recursiveAnchor");
+        }
+
+        if (states_recursive_reference(subschema, vocabularies)) {
+          plan.recursive.insert(within);
+        }
+      });
+
+  frame.for_each_reference(
+      [&plans, &frame](
+          const sourcemeta::core::SchemaReferenceType,
+          const sourcemeta::core::WeakPointer &origin,
+          const sourcemeta::core::SchemaFrame::Reference &reference) -> void {
+        assert(!origin.empty() && origin.back().is_property());
+        if (origin.back().to_property() != "$ref") {
+          return;
+        }
+
+        const auto source{frame.traverse(origin.initial())};
+        const auto destination{frame.traverse(reference.destination)};
+        if (!source.has_value() || !destination.has_value()) {
+          return;
+        }
+
+        const auto &target{destination.value().get()};
+        plans[source.value().get().base].plain.insert_or_assign(
+            sourcemeta::core::to_pointer(origin.initial())
+                .slice(source.value().get().relative_pointer),
+            RecursiveDestination{
+                .resource = target.base,
+                .within = sourcemeta::core::to_pointer(target.pointer)
+                              .slice(target.relative_pointer)});
+      });
+
+  auto definitions{sourcemeta::core::JSON::make_object()};
+  for (const auto &entry : keys) {
+    const auto &resource{entry.first.first};
+    const auto &slot{entry.first.second};
+    const auto root_match{resource_roots.find(resource)};
+    assert(root_match != resource_roots.cend());
+    auto copy{sourcemeta::core::get(schema, root_match->second)};
+    const auto plan{plans.find(resource)};
+
+    if (plan != plans.cend()) {
+      for (const auto &item : plan->second.nested) {
+        const auto target{keys.find(RecursiveCopy{
+            item.second, slot_after_entering(anchored, item.second, slot)})};
+        auto stub{sourcemeta::core::JSON{true}};
+        if (target != keys.cend()) {
+          stub = sourcemeta::core::JSON::make_object();
+          stub.assign("$ref", sourcemeta::core::JSON{target->second + "#"});
+        }
+
+        if (item.first.empty()) {
+          copy = std::move(stub);
+        } else {
+          sourcemeta::core::get(copy, item.first) = std::move(stub);
+        }
+      }
+
+      for (const auto &item : plan->second.erasures) {
+        sourcemeta::core::get(copy, item.first).erase(item.second);
+      }
+
+      for (const auto &item : plan->second.plain) {
+        const auto target{keys.find(RecursiveCopy{
+            item.second.resource,
+            slot_after_entering(anchored, item.second.resource, slot)})};
+        if (target == keys.cend()) {
+          continue;
+        }
+
+        sourcemeta::core::get(copy, item.first)
+            .assign("$ref", sourcemeta::core::JSON{target->second + "#" +
+                                                   sourcemeta::core::to_string(
+                                                       item.second.within)});
+      }
+
+      for (const auto &within : plan->second.recursive) {
+        // A resource that carries the keyword sends the reference to the slot,
+        // and one that does not leaves it pointing at its own root
+        // Entering an anchored resource sets the slot, so a copy of one is
+        // never emitted without a slot to send the reference to
+        assert(!anchored.contains(resource) || slot.has_value());
+        const auto destination{anchored.contains(resource)
+                                   ? RecursiveCopy{slot.value(), slot}
+                                   : RecursiveCopy{resource, slot}};
+        const auto target{keys.find(destination)};
+        assert(target != keys.cend());
+        const sourcemeta::core::JSON::String reference{target->second + "#"};
+        auto &subschema{sourcemeta::core::get(copy, within)};
+
+        // A resource that states both keywords may have them land on the same
+        // copy, and two references to one place assert what one of them does.
+        // Gathering them would leave an `allOf` of a single branch, which is no
+        // canonical form of anything
+        if (subschema.defines("$ref") && subschema.at("$ref").is_string() &&
+            subschema.at("$ref").to_string() == reference) {
+          subschema.erase("$recursiveRef");
+          continue;
+        }
+
+        if (subschema.defines("$ref")) {
+          // Appending keeps every branch the subschema already stated, and
+          // keeps each at the index it had
+          auto branches{subschema.defines("allOf") &&
+                                subschema.at("allOf").is_array()
+                            ? subschema.at("allOf")
+                            : sourcemeta::core::JSON::make_array()};
+          auto stated{sourcemeta::core::JSON::make_object()};
+          stated.assign("$ref", subschema.at("$ref"));
+          branches.push_back(std::move(stated));
+          auto resolved{sourcemeta::core::JSON::make_object()};
+          resolved.assign("$ref", sourcemeta::core::JSON{reference});
+          branches.push_back(std::move(resolved));
+          subschema.erase("$ref");
+          subschema.erase("$recursiveRef");
+          subschema.assign("allOf", std::move(branches));
+        } else {
+          subschema.erase("$recursiveRef");
+          subschema.assign("$ref", sourcemeta::core::JSON{reference});
+        }
+      }
+    }
+
+    copy.assign("$id", sourcemeta::core::JSON{entry.second});
+    definitions.assign(std::to_string(definitions.size()), std::move(copy));
+  }
+
+  const auto entry_key{keys.find(RecursiveCopy{
+      root_base, slot_after_entering(anchored, root_base, std::nullopt)})};
+  assert(entry_key != keys.cend());
+  auto replacement{sourcemeta::core::JSON::make_object()};
+  if (schema.defines("$schema")) {
+    replacement.assign("$schema", schema.at("$schema"));
+  }
+
+  auto wrapper{sourcemeta::core::JSON::make_array()};
+  auto branch{sourcemeta::core::JSON::make_object()};
+  branch.assign("$ref", sourcemeta::core::JSON{entry_key->second + "#"});
+  wrapper.push_back(std::move(branch));
+  replacement.assign("allOf", std::move(wrapper));
+  replacement.assign("$defs", std::move(definitions));
+  schema = std::move(replacement);
+}
+
+auto eliminate_recursive_references(
+    sourcemeta::core::JSON &schema,
+    const sourcemeta::core::SchemaWalker &walker,
+    const sourcemeta::core::SchemaResolver &resolver,
+    const std::string_view default_dialect, const std::string_view default_id)
+    -> void {
+  if (!schema.is_object()) {
+    return;
+  }
+
+  struct ReferenceChange {
+    core::JSON::String destination;
+    /// Whether the subschema states a `$ref` of its own to gather this with
+    bool gathers;
+  };
+
+  // A subschema that sits at more than one place in the frame is handed over
+  // more than once, and a rewrite applied twice would read what the first pass
+  // wrote. Keying each by where it goes states every rewrite once
+  std::map<core::Pointer, ReferenceChange> reference_changes;
+  std::set<core::Pointer> anchor_owners;
+
+  {
+    const core::SchemaFrame frame{core::SchemaFrame::Mode::References,
+                                  schema,
+                                  walker,
+                                  resolver,
+                                  default_dialect,
+                                  default_id,
+                                  core::SchemaFrame::IdentifierMode::Fallback};
+
+    const auto root{frame.traverse(core::to_weak_pointer(core::Pointer{}))};
+    if (!root.has_value()) {
+      return;
+    }
+
+    // A document that says neither is left exactly as it came in, which is what
+    // keeps every other dialect and every document that merely reaches out of
+    // itself clear of the refusals below
+    auto states_either{false};
+    frame.for_each_subschema(
+        [&states_either, &schema, &frame,
+         &resolver](const core::SchemaFrame::Location &location) -> void {
+          const auto &subschema{
+              core::get(schema, core::to_pointer(location.pointer))};
+          const auto &vocabularies{frame.vocabularies(location, resolver)};
+          if (states_recursive_reference(subschema, vocabularies) ||
+              states_recursive_anchor(subschema, vocabularies)) {
+            states_either = true;
+          }
+        });
+    if (!states_either) {
+      return;
+    }
+
+    // Theorem 12 is stated for a closed schema, which their section 3.1 defines
+    // as one holding every resource reachable from the top of it, and the word
+    // carries its weight here. A document this one reaches out to may hold a
+    // `$recursiveRef` of its own, and that reference latches onto the outermost
+    // anchored resource of whatever entered it, which is to say onto this
+    // document's root whenever this root carries the keyword. Taking the
+    // keyword away would move that reference somewhere else without anything
+    // here saying so. Nothing read from this document alone can rule it out, so
+    // a document that reaches past itself is left alone and bundling it first
+    // is what makes this pass answer for it
+    // Nothing read from this document alone can rule out that a document it
+    // reaches out to carries a `$recursiveRef` of its own, and such a reference
+    // latches onto the outermost anchored resource of whatever entered it,
+    // which is to say onto this root whenever this root carries the keyword.
+    // Taking the keyword away would move that reference without anything here
+    // saying so. The question is asked while leaving the dialect out of it,
+    // since a document names that with a reference as well and was never going
+    // to hold it. Bundling first is what makes this pass answer for such a
+    // document
+    if (!frame.standalone_ignoring_metaschemas()) {
+      throw core::SchemaError(
+          "Cannot canonicalise a `$recursiveRef` in a schema that reaches past "
+          "itself without bundling it first");
+    }
+
+    // Section 8.2.4.2.2 reads the dynamic base URI off the outermost schema in
+    // the dynamic scope that carries the keyword, and what it takes is "the
+    // base URI of that schema", which every schema inherits from the resource
+    // holding it. The keyword therefore speaks for the whole of its resource
+    // wherever inside it the keyword sits, which is also why one resource may
+    // carry no more than one of them. Nothing asks it to sit at a resource
+    // root: section 8.2.4.2.2 speaks of "the containing schema object", and the
+    // root-only rule that section 8.1.1 states is written for `$schema` alone
+    std::set<std::string_view> anchored;
+    frame.for_each_subschema(
+        [&anchored, &schema, &frame,
+         &resolver](const core::SchemaFrame::Location &location) -> void {
+          if (states_recursive_anchor(
+                  core::get(schema, core::to_pointer(location.pointer)),
+                  frame.vocabularies(location, resolver))) {
+            anchored.insert(location.base);
+          }
+        });
+
+    if (anchored.empty()) {
+      // Every reference behaves as a `$ref` already, which is what
+      // `DynamicRefToStaticRef` makes of it
+      return;
+    }
+
+    // Which resources can be entered from which. A reference into a resource
+    // puts it in the dynamic scope, and so does descending into one that sits
+    // lexically inside another, so both count as a way in
+    std::map<std::string_view, std::set<std::string_view>> entries;
+    frame.for_each_subschema(
+        [&entries, &frame, &walker,
+         &resolver](const core::SchemaFrame::Location &location) -> void {
+          if (location.type != core::SchemaFrame::LocationType::Resource ||
+              !location.parent.has_value()) {
+            return;
+          }
+
+          const auto parent{frame.traverse(location.parent.value())};
+          if (!parent.has_value() ||
+              parent.value().get().base == location.base) {
+            return;
+          }
+
+          const auto relative{
+              location.pointer.resolve_from(location.parent.value())};
+          assert(!relative.empty() && relative.at(0).is_property());
+
+          // A reserved location holds definitions without ever descending into
+          // one, so a resource sitting under it is reached by reference alone
+          if (walker(relative.at(0).to_property(),
+                     frame.vocabularies(parent.value().get(), resolver))
+                  .type != core::SchemaKeywordType::LocationMembers) {
+            entries[parent.value().get().base].insert(location.base);
+          }
+        });
+
+    frame.for_each_reference(
+        [&entries, &frame](
+            const core::SchemaReferenceType, const core::WeakPointer &origin,
+            const core::SchemaFrame::Reference &reference) -> void {
+          assert(!origin.empty() && origin.back().is_property());
+          const auto &keyword{origin.back().to_property()};
+          if (keyword != "$ref" && keyword != "$recursiveRef") {
+            return;
+          }
+
+          const auto destination{frame.traverse(reference.destination)};
+          const auto source{frame.traverse(origin.initial())};
+          if (destination.has_value() && source.has_value()) {
+            entries[source.value().get().base].insert(
+                destination.value().get().base);
+          }
+        });
+
+    // Every slot each resource can be entered under, as a reachability
+    // fixpoint rather than an enumeration of the contexts: Theorem 9 bounds
+    // the latter at one per anchored resource plus one, and the reachable part
+    // of that is normally a small fraction
+    std::map<std::string_view, std::set<std::optional<std::string_view>>> slots;
+    std::vector<std::pair<std::string_view, std::optional<std::string_view>>>
+        pending;
+    const auto &root_base{root.value().get().base};
+    const auto initial{slot_after_entering(anchored, root_base, std::nullopt)};
+    slots[root_base].insert(initial);
+    pending.emplace_back(root_base, initial);
+    while (!pending.empty()) {
+      const auto current{pending.back()};
+      pending.pop_back();
+      const auto match{entries.find(current.first)};
+      if (match == entries.cend()) {
+        continue;
+      }
+
+      for (const auto &target : match->second) {
+        const auto next{slot_after_entering(anchored, target, current.second)};
+        if (slots[target].insert(next).second) {
+          pending.emplace_back(target, next);
+        }
+      }
+    }
+
+    // A resource reached under one slot resolves its references to that slot
+    // wherever the evaluation came from, and a document whose resources are all
+    // like that is answered where it stands. One reached under several is not,
+    // and telling those paths apart is what asks for a copy of it per slot
+    auto resolves_by_the_path{false};
+    for (const auto &entry : slots) {
+      if (entry.second.size() > 1) {
+        resolves_by_the_path = true;
+        break;
+      }
+    }
+
+    if (resolves_by_the_path) {
+      specialise_recursive_references(schema, frame, anchored, slots, resolver,
+                                      root.value().get().base);
+      return;
+    }
+
+    std::map<std::string_view, std::string_view> resolved;
+    for (const auto &entry : slots) {
+      if (!anchored.contains(entry.first)) {
+        continue;
+      }
+
+      // Entering an anchored resource sets the slot, so one reached at all is
+      // never reached without one
+      assert(entry.second.size() == 1 && entry.second.cbegin()->has_value());
+      resolved.emplace(entry.first, entry.second.cbegin()->value());
+    }
+
+    frame.for_each_subschema(
+        [&reference_changes, &resolved, &schema, &frame,
+         &resolver](const core::SchemaFrame::Location &location) -> void {
+          const auto pointer{core::to_pointer(location.pointer)};
+          const auto &subschema{core::get(schema, pointer)};
+          if (!states_recursive_reference(
+                  subschema, frame.vocabularies(location, resolver))) {
+            return;
+          }
+
+          // Section 8.2.4.2.1 resolves `#` against the current base URI and
+          // examines what it finds for the keyword: a resource that does not
+          // carry it leaves the reference pointing at its own root
+          // A resource that carries no anchor leaves the reference pointing at
+          // its own root, and so does one the evaluation never reaches, whose
+          // references answer for nothing
+          const auto match{resolved.find(location.base)};
+          const auto target{match == resolved.cend() ? location.base
+                                                     : match->second};
+          auto reference{core::JSON::String{target}};
+          reference.push_back('#');
+          reference_changes.insert_or_assign(
+              pointer, ReferenceChange{.destination = std::move(reference),
+                                       .gathers = subschema.defines("$ref")});
+        });
+    frame.for_each_subschema(
+        [&anchor_owners, &schema, &frame,
+         &resolver](const core::SchemaFrame::Location &location) -> void {
+          const auto pointer{core::to_pointer(location.pointer)};
+          const auto &subschema{core::get(schema, pointer)};
+          if (reads_recursive_keywords(
+                  frame.vocabularies(location, resolver)) &&
+              subschema.is_object() && subschema.defines("$recursiveAnchor")) {
+            anchor_owners.insert(pointer);
+          }
+        });
+  }
+
+  for (const auto &[pointer, change] : reference_changes) {
+    auto &subschema{core::get(schema, pointer)};
+
+    // From 2019-09 on a reference no longer takes the place of what sits beside
+    // it, so a subschema may state both keywords and mean both targets. One
+    // cannot be written where the other already is, and gathering the two under
+    // an `allOf` says what they said: each applies to the instance in hand, and
+    // the branches of an `allOf` carry out what they annotated. Appending keeps
+    // every branch already there at the index it had
+    if (change.gathers) {
+      auto branches{subschema.defines("allOf") &&
+                            subschema.at("allOf").is_array()
+                        ? subschema.at("allOf")
+                        : core::JSON::make_array()};
+      auto stated{core::JSON::make_object()};
+      stated.assign("$ref", subschema.at("$ref"));
+      branches.push_back(std::move(stated));
+      auto resolved{core::JSON::make_object()};
+      resolved.assign("$ref", core::JSON{change.destination});
+      branches.push_back(std::move(resolved));
+
+      subschema.erase("$ref");
+      subschema.erase("$recursiveRef");
+      subschema.assign("allOf", std::move(branches));
+      continue;
+    }
+
+    subschema.erase("$recursiveRef");
+    subschema.assign("$ref", core::JSON{change.destination});
+  }
+
+  for (const auto &owner : anchor_owners) {
+    core::get(schema, owner).erase("$recursiveAnchor");
+  }
+}
+
 /// Remove every identifier the dialect spells, `id` up to Draft 4 and `$id`
 /// from Draft 6 on, including anchors and the identifier of the root. Every
 /// reference is first resolved while the frame still knows the identifiers,
@@ -359,19 +1059,25 @@ auto names_itself(const core::SchemaFrame &frame,
 /// This only applies to documents that spell it the same way throughout. A
 /// document of another dialect may embed such a resource and reference it by
 /// its identifier from outside, with a reference this pass must not rewrite,
-/// so such documents are left untouched
+/// so such documents are left untouched.
+///
+/// Returns the name the document answered to while the identifiers were still
+/// in place, which outlives them as the name every reference it keeps was
+/// read against
 auto eliminate_identifiers(sourcemeta::core::JSON &schema,
                            const sourcemeta::core::SchemaWalker &walker,
                            const sourcemeta::core::SchemaResolver &resolver,
                            const std::string_view default_dialect,
-                           const std::string_view default_id) -> void {
+                           const std::string_view default_id)
+    -> core::JSON::String {
   if (!schema.is_object()) {
-    return;
+    return core::JSON::String{default_id};
   }
 
   std::vector<std::pair<core::Pointer, core::JSON::String>> reference_changes;
   // Each owner is kept with the spelling its own dialect uses
   std::vector<std::pair<core::Pointer, std::string_view>> identifier_owners;
+  core::JSON::String root_base{default_id};
 
   {
     const core::SchemaFrame frame{core::SchemaFrame::Mode::References,
@@ -382,15 +1088,21 @@ auto eliminate_identifiers(sourcemeta::core::JSON &schema,
                                   default_id,
                                   core::SchemaFrame::IdentifierMode::Fallback};
 
+    const auto root{frame.traverse(core::to_weak_pointer(core::Pointer{}))};
+    if (root.has_value()) {
+      root_base = root.value().get().base;
+    }
+
     if (frame.any_subschema(
             [](const core::SchemaFrame::Location &location) -> bool {
               return !has_nested_id(location.base_dialect, location.dialect);
             })) {
-      return;
+      return root_base;
     }
 
-    if (names_itself(frame, schema)) {
-      return;
+    if (names_itself(frame, schema) ||
+        states_unsupported_keyword(frame, schema)) {
+      return root_base;
     }
 
     frame.for_each_reference(
@@ -416,9 +1128,24 @@ auto eliminate_identifiers(sourcemeta::core::JSON &schema,
           const auto keyword{
               core::schema_identifier_keyword(location.base_dialect)};
           const auto &subschema{core::get(schema, location.pointer)};
-          if (subschema.is_object() && subschema.defines(keyword)) {
+          if (!subschema.is_object()) {
+            return;
+          }
+
+          if (subschema.defines(keyword)) {
             identifier_owners.emplace_back(core::to_pointer(location.pointer),
                                            keyword);
+          }
+
+          // Up to Draft 7 a name for a subschema is an identifier whose value
+          // is nothing but a fragment, so erasing the identifier erases the
+          // name with it. From 2019-09 on the two are separate keywords, and
+          // the name has to go the same way: the references that reached for
+          // it were resolved into pointers above, so nothing is left to read
+          // it
+          if (subschema.defines("$anchor")) {
+            identifier_owners.emplace_back(core::to_pointer(location.pointer),
+                                           "$anchor");
           }
         });
   }
@@ -433,6 +1160,8 @@ auto eliminate_identifiers(sourcemeta::core::JSON &schema,
     assert(subschema.is_object());
     subschema.erase(keyword);
   }
+
+  return root_base;
 }
 
 /// Order two pointers by their tokens, comparing array positions as numbers
@@ -468,19 +1197,18 @@ auto pointer_after(const sourcemeta::core::Pointer &left,
 
 /// Whether the given reference points at an entry this pass produced. A
 /// reference that leaves the document keeps its absolute URI instead
-auto entry_number(const sourcemeta::core::JSON &reference)
-    -> std::optional<std::size_t> {
-  static const std::string_view PREFIX{"#/definitions/"};
+auto entry_number(const sourcemeta::core::JSON &reference,
+                  const std::string_view prefix) -> std::optional<std::size_t> {
   if (!reference.is_string()) {
     return std::nullopt;
   }
 
   const auto &value{reference.to_string()};
-  if (!value.starts_with(PREFIX)) {
+  if (!value.starts_with(prefix)) {
     return std::nullopt;
   }
 
-  const auto suffix{value.substr(PREFIX.size())};
+  const auto suffix{value.substr(prefix.size())};
   if (suffix.empty() ||
       suffix.find_first_not_of("0123456789") != std::string::npos) {
     return std::nullopt;
@@ -494,6 +1222,11 @@ auto entry_number(const sourcemeta::core::JSON &reference)
 struct Profile {
   /// The keyword a conjunction is written with
   sourcemeta::core::JSON::String wrapper;
+  /// The keyword at the root that holds the entries
+  sourcemeta::core::JSON::String container;
+  /// How a reference to one of those entries begins, which is the container
+  /// spelled as a pointer into this document
+  sourcemeta::core::JSON::String entry_prefix;
   /// Keywords whose value is an object whose members are subschemas
   std::set<sourcemeta::core::JSON::String> mappings;
   /// Keywords whose value is a single subschema
@@ -527,6 +1260,8 @@ struct Profile {
 auto draft3_profile() -> const Profile & {
   static const Profile PROFILE{
       .wrapper = "extends",
+      .container = "definitions",
+      .entry_prefix = "#/definitions/",
       .mappings = {"properties", "patternProperties", "dependencies"},
       .singles = {"additionalProperties", "additionalItems"},
       .branches = {"items", "type", "extends", "disallow"},
@@ -544,6 +1279,8 @@ auto draft3_profile() -> const Profile & {
 auto draft4_profile() -> const Profile & {
   static const Profile PROFILE{
       .wrapper = "allOf",
+      .container = "definitions",
+      .entry_prefix = "#/definitions/",
       .mappings = {"properties", "patternProperties", "dependencies"},
       .singles = {"additionalProperties", "additionalItems", "not"},
       .branches = {"items", "allOf", "anyOf", "oneOf"},
@@ -565,6 +1302,8 @@ auto draft4_profile() -> const Profile & {
 auto draft6_profile() -> const Profile & {
   static const Profile PROFILE{
       .wrapper = "allOf",
+      .container = "definitions",
+      .entry_prefix = "#/definitions/",
       .mappings = {"properties", "patternProperties", "dependencies"},
       .singles = {"additionalProperties", "additionalItems", "not", "contains",
                   "propertyNames"},
@@ -584,9 +1323,36 @@ auto draft6_profile() -> const Profile & {
 auto draft7_profile() -> const Profile & {
   static const Profile PROFILE{
       .wrapper = "allOf",
+      .container = "definitions",
+      .entry_prefix = "#/definitions/",
       .mappings = {"properties", "patternProperties", "dependencies"},
       .singles = {"additionalProperties", "additionalItems", "not", "contains",
                   "propertyNames", "if", "then", "else"},
+      .branches = {"items", "allOf", "anyOf", "oneOf"},
+      .unique_branches = {"allOf", "anyOf"},
+      .collapsible_branches = {"allOf", "anyOf", "oneOf"},
+      .property_marker = false,
+      .boolean_nodes = true,
+      .tautology = sourcemeta::core::JSON{true}};
+  return PROFILE;
+}
+
+/// 2019-09 renames the container to `$defs` and splits what Draft 7 spelled
+/// with `dependencies` into `dependentSchemas` and `dependentRequired`, the
+/// first of which still holds subschemas. It adds `contentSchema`, which holds
+/// one too, and `minContains` alongside `contains`.
+///
+/// The keywords this dialect adds for annotation-dependent validation, and the
+/// recursive reference that goes with them, are the ones `UNSUPPORTED_KEYWORDS`
+/// names, so a document stating any of them is left alone rather than rewritten
+auto modern_2019_09_profile() -> const Profile & {
+  static const Profile PROFILE{
+      .wrapper = "allOf",
+      .container = "$defs",
+      .entry_prefix = "#/$defs/",
+      .mappings = {"properties", "patternProperties", "dependentSchemas"},
+      .singles = {"additionalProperties", "additionalItems", "not", "contains",
+                  "propertyNames", "if", "then", "else", "contentSchema"},
       .branches = {"items", "allOf", "anyOf", "oneOf"},
       .unique_branches = {"allOf", "anyOf"},
       .collapsible_branches = {"allOf", "anyOf", "oneOf"},
@@ -615,6 +1381,8 @@ auto profile_for(const core::SchemaBaseDialect base_dialect,
       return &draft6_profile();
     case core::SchemaBaseDialect::JSON_SCHEMA_DRAFT_7:
       return &draft7_profile();
+    case core::SchemaBaseDialect::JSON_SCHEMA_2019_09:
+      return &modern_2019_09_profile();
     default:
       return nullptr;
   }
@@ -669,7 +1437,7 @@ auto without_containers(sourcemeta::core::JSON body, const Profile &profile)
     -> sourcemeta::core::JSON {
   if (body.is_object()) {
     body.erase("$schema");
-    body.erase("definitions");
+    body.erase(profile.container);
     if (profile.property_marker) {
       body.erase("required");
     }
@@ -690,58 +1458,62 @@ auto without_containers(sourcemeta::core::JSON body, const Profile &profile)
 ///
 /// Members are read in key order so that the result never depends on the order
 /// an object happens to store them in
+auto collect_reference_slots(const sourcemeta::core::JSON &current,
+                             const sourcemeta::core::Pointer &position,
+                             const Profile &profile,
+                             std::vector<sourcemeta::core::Pointer> &result)
+    -> void {
+  if (!current.is_object()) {
+    return;
+  }
+
+  std::vector<sourcemeta::core::JSON::String> keys;
+  keys.reserve(current.size());
+  for (const auto &member : current.as_object()) {
+    keys.push_back(member.first);
+  }
+
+  std::ranges::sort(keys);
+  for (const auto &key : keys) {
+    const auto &value{current.at(key)};
+    if (key == "$ref") {
+      if (value.is_string()) {
+        result.push_back(position.concat(key));
+      }
+    } else if (profile.mappings.contains(key) && value.is_object()) {
+      std::vector<sourcemeta::core::JSON::String> names;
+      names.reserve(value.size());
+      for (const auto &member : value.as_object()) {
+        names.push_back(member.first);
+      }
+
+      std::ranges::sort(names);
+      for (const auto &name : names) {
+        collect_reference_slots(
+            value.at(name), position.concat(key).concat(name), profile, result);
+      }
+    } else if (profile.singles.contains(key)) {
+      collect_reference_slots(value, position.concat(key), profile, result);
+    } else if (profile.branches.contains(key)) {
+      if (value.is_array()) {
+        for (std::size_t index = 0; index < value.size(); index++) {
+          collect_reference_slots(
+              value.at(index),
+              position.concat(key).concat(
+                  static_cast<core::Pointer::Token::Index>(index)),
+              profile, result);
+        }
+      } else {
+        collect_reference_slots(value, position.concat(key), profile, result);
+      }
+    }
+  }
+}
+
 auto reference_slots(const sourcemeta::core::JSON &body, const Profile &profile)
     -> std::vector<sourcemeta::core::Pointer> {
   std::vector<sourcemeta::core::Pointer> result;
-  const auto collect{[&result, &profile](const sourcemeta::core::JSON &current,
-                                         const core::Pointer &position,
-                                         const auto &self) -> void {
-    if (!current.is_object()) {
-      return;
-    }
-
-    std::vector<sourcemeta::core::JSON::String> keys;
-    keys.reserve(current.size());
-    for (const auto &member : current.as_object()) {
-      keys.push_back(member.first);
-    }
-
-    std::ranges::sort(keys);
-    for (const auto &key : keys) {
-      const auto &value{current.at(key)};
-      if (key == "$ref") {
-        if (value.is_string()) {
-          result.push_back(position.concat(key));
-        }
-      } else if (profile.mappings.contains(key) && value.is_object()) {
-        std::vector<sourcemeta::core::JSON::String> names;
-        names.reserve(value.size());
-        for (const auto &member : value.as_object()) {
-          names.push_back(member.first);
-        }
-
-        std::ranges::sort(names);
-        for (const auto &name : names) {
-          self(value.at(name), position.concat(key).concat(name), self);
-        }
-      } else if (profile.singles.contains(key)) {
-        self(value, position.concat(key), self);
-      } else if (profile.branches.contains(key)) {
-        if (value.is_array()) {
-          for (std::size_t index = 0; index < value.size(); index++) {
-            self(value.at(index),
-                 position.concat(key).concat(
-                     static_cast<core::Pointer::Token::Index>(index)),
-                 self);
-          }
-        } else {
-          self(value, position.concat(key), self);
-        }
-      }
-    }
-  }};
-
-  collect(body, core::Pointer{}, collect);
+  collect_reference_slots(body, core::Pointer{}, profile, result);
   return result;
 }
 
@@ -796,7 +1568,8 @@ auto survey_nodes_and_links(
     }
   });
 
-  if (unsupported || profile == nullptr || names_itself(frame, schema)) {
+  if (unsupported || profile == nullptr || names_itself(frame, schema) ||
+      states_unsupported_keyword(frame, schema)) {
     return false;
   }
 
@@ -816,7 +1589,7 @@ auto survey_nodes_and_links(
           // that still carries one would leave a node inside a node. A
           // marker is not a container: it says something about the parent
           // that holds the edge, and belongs where it is
-          if (body.is_object() && body.defines("definitions")) {
+          if (body.is_object() && body.defines(profile->container)) {
             container_edges.push_back(core::to_pointer(location.pointer));
           }
 
@@ -858,6 +1631,264 @@ auto survey_nodes_and_links(
   return true;
 }
 
+/// Where a chain of collapsed entries settles
+auto collapsed_destination(std::size_t index,
+                           const std::map<std::size_t, std::size_t> &collapsed)
+    -> std::size_t {
+  for (std::size_t hop = 0; hop <= collapsed.size(); hop++) {
+    const auto match{collapsed.find(index)};
+    if (match == collapsed.cend()) {
+      break;
+    }
+
+    index = match->second;
+  }
+
+  return index;
+}
+
+/// Point every reference a body holds at what the entry it names is called
+/// once the collapsed entries are gone
+auto rewrite_entry_references(
+    sourcemeta::core::JSON &body,
+    const std::map<std::size_t, std::size_t> &collapsed,
+    const std::map<std::size_t, std::size_t> &renamed,
+    const Profile *const profile) -> void {
+  for (const auto &slot : reference_slots(body, *profile)) {
+    const auto entry{
+        entry_number(core::get(body, slot), profile->entry_prefix)};
+    if (!entry.has_value()) {
+      continue;
+    }
+
+    const auto target{
+        renamed.at(collapsed_destination(entry.value(), collapsed))};
+    core::set(
+        body, slot,
+        sourcemeta::core::JSON{profile->entry_prefix + std::to_string(target)});
+  }
+}
+
+/// The entries a body references, in the order the slots come out in
+auto entry_targets(const sourcemeta::core::JSON &body,
+                   const Profile *const profile,
+                   std::vector<std::size_t> &result) -> void {
+  for (const auto &slot : reference_slots(body, *profile)) {
+    const auto entry{
+        entry_number(core::get(body, slot), profile->entry_prefix)};
+    if (entry.has_value()) {
+      result.push_back(entry.value());
+    }
+  }
+}
+
+/// What a body says with the entries it references set aside
+auto entry_skeleton(const sourcemeta::core::JSON &body,
+                    const Profile *const profile) -> sourcemeta::core::JSON {
+  auto result{body};
+  for (const auto &slot : reference_slots(result, *profile)) {
+    if (entry_number(core::get(result, slot), profile->entry_prefix)
+            .has_value()) {
+      core::set(result, slot, sourcemeta::core::JSON{""});
+    }
+  }
+
+  return result;
+}
+
+/// Collect the groups the entry point reaches, in the order it reaches them
+auto walk_groups(const std::size_t group,
+                 const std::vector<std::size_t> &classes,
+                 const std::vector<std::vector<std::size_t>> &outgoing,
+                 const std::map<std::size_t, std::size_t> &representative,
+                 std::vector<std::size_t> &walked) -> void {
+  if (std::ranges::contains(walked, group)) {
+    return;
+  }
+
+  walked.push_back(group);
+  for (const auto target : outgoing.at(representative.at(group))) {
+    walk_groups(classes.at(target), classes, outgoing, representative, walked);
+  }
+}
+
+/// Point every reference a body holds at the entry its group is numbered as
+auto relabel_entry(const sourcemeta::core::JSON &body,
+                   const std::vector<std::size_t> &classes,
+                   const std::map<std::size_t, std::size_t> &position,
+                   const Profile *const profile) -> sourcemeta::core::JSON {
+  auto result{body};
+  for (const auto &slot : reference_slots(result, *profile)) {
+    const auto entry{
+        entry_number(core::get(result, slot), profile->entry_prefix)};
+    if (!entry.has_value()) {
+      continue;
+    }
+
+    core::set(result, slot,
+              sourcemeta::core::JSON{
+                  profile->entry_prefix +
+                  std::to_string(position.at(classes.at(entry.value())))});
+  }
+
+  return result;
+}
+
+/// Merging entries can leave a disjunction or a conjunction listing the same
+/// entry twice, which says nothing new, and dropping the repeat can leave one
+/// entry where the keyword meant to offer a choice. A document can also arrive
+/// with such a choice already. The rules answer for all of it, but they run
+/// before any of this
+auto settle_branches(sourcemeta::core::JSON &body, const Profile *const profile)
+    -> void {
+  if (!body.is_object()) {
+    return;
+  }
+
+  for (const auto &keyword : profile->unique_branches) {
+    auto *entries{body.try_at(keyword)};
+    if (entries == nullptr || !entries->is_array()) {
+      continue;
+    }
+
+    auto result{sourcemeta::core::JSON::make_array()};
+    for (const auto &entry : entries->as_array()) {
+      bool seen{false};
+      for (const auto &kept : result.as_array()) {
+        if (kept == entry) {
+          seen = true;
+          break;
+        }
+      }
+
+      if (!seen) {
+        result.push_back(entry);
+      }
+    }
+
+    body.assign(keyword, std::move(result));
+  }
+
+  // A keyword that offers a choice of one entry asks for no more than that
+  // entry, whether a repeat was dropped above or the document arrived with
+  // a single branch that nothing could merge away. The entry it names
+  // takes its place only where it stands alone, as a reference overrides
+  // whatever sits beside it
+  for (const auto &keyword : profile->collapsible_branches) {
+    const auto *entries{body.try_at(keyword)};
+    if (entries == nullptr || !entries->is_array() || entries->size() != 1 ||
+        body.size() != 1) {
+      continue;
+    }
+
+    auto only{entries->at(0)};
+    body.into(std::move(only));
+    return;
+  }
+}
+
+/// A reference can target a subschema that is itself an edge, so follow such a
+/// chain through to the node it ultimately reaches
+auto resolve_to_node(
+    const sourcemeta::core::Pointer &start,
+    const std::vector<sourcemeta::core::Pointer> &nodes,
+    const std::vector<
+        std::pair<sourcemeta::core::Pointer, sourcemeta::core::Pointer>> &links,
+    const Profile *const profile) -> std::optional<std::size_t> {
+  static const core::JSON::String REF_KEYWORD{"$ref"};
+
+  auto target{start};
+  for (std::size_t hop = 0; hop <= links.size(); hop++) {
+    const auto match{std::ranges::find(nodes, target)};
+    if (match != nodes.end()) {
+      return static_cast<std::size_t>(match - nodes.begin());
+    }
+
+    const auto direct{
+        std::ranges::find_if(links, [&target](const auto &entry) -> bool {
+          return entry.first == target.concat({REF_KEYWORD});
+        })};
+    if (direct != links.end()) {
+      target = direct->second;
+      continue;
+    }
+
+    const auto wrapped{std::ranges::find_if(
+        links, [&target, profile](const auto &entry) -> bool {
+          return entry.first ==
+                 target.concat({profile->wrapper,
+                                static_cast<core::Pointer::Token::Index>(0),
+                                REF_KEYWORD});
+        })};
+    if (wrapped != links.end()) {
+      target = wrapped->second;
+      continue;
+    }
+
+    break;
+  }
+
+  return std::nullopt;
+}
+
+/// The innermost node that contains the given pointer, if any
+auto enclosing_node(const sourcemeta::core::Pointer &pointer,
+                    const std::vector<sourcemeta::core::Pointer> &nodes)
+    -> std::optional<std::size_t> {
+  std::optional<std::size_t> result;
+  for (std::size_t index = 0; index < nodes.size(); index++) {
+    if (pointer.starts_with(nodes.at(index)) &&
+        (!result.has_value() ||
+         nodes.at(index).size() > nodes.at(result.value()).size())) {
+      result = index;
+    }
+  }
+
+  return result;
+}
+
+/// An edge as the document spells it, which on these drafts may have to carry
+/// the marker its target leaves behind
+auto edge_to(sourcemeta::core::JSON reference,
+             const sourcemeta::core::JSON &target,
+             const sourcemeta::core::Pointer &position,
+             const Profile *const profile) -> sourcemeta::core::JSON {
+  // A list of names on the object leaves nothing behind
+  if (!profile->property_marker) {
+    return reference;
+  }
+
+  // A marker is read by the parent `properties`, and these drafts ignore
+  // the siblings of a `$ref`, so it can neither travel into the entry nor
+  // sit next to the reference. It stays behind, wrapping it
+  const auto *marker{target.is_object() ? target.try_at("required") : nullptr};
+  // Anywhere but a property entry the marker means nothing at all, so
+  // a subschema under `items` or `additionalProperties` loses it
+  const auto under_properties{
+      position.size() >= 2 && position.at(position.size() - 2).is_property() &&
+      position.at(position.size() - 2).to_property() == "properties"};
+  if (marker == nullptr || !under_properties) {
+    return reference;
+  }
+
+  auto wrapper{sourcemeta::core::JSON::make_object()};
+  wrapper.assign("required", *marker);
+  auto branches{sourcemeta::core::JSON::make_array()};
+  branches.push_back(std::move(reference));
+  wrapper.assign(profile->wrapper, std::move(branches));
+  return wrapper;
+}
+
+/// An edge that names the entry standing for the given node
+auto link_to(const std::size_t index, const sourcemeta::core::JSON &target,
+             const sourcemeta::core::Pointer &position,
+             const Profile *const profile) -> sourcemeta::core::JSON {
+  auto reference{sourcemeta::core::JSON::make_object()};
+  reference.assign("$ref", sourcemeta::core::JSON{profile->entry_prefix +
+                                                  std::to_string(index)});
+  return edge_to(std::move(reference), target, position, profile);
+}
+
 /// Rewrite a document into its graph form: every subschema becomes an entry
 /// of a single `definitions` at the root, nesting is replaced by references
 /// between those entries, and the root becomes a wrapper that references the
@@ -894,46 +1925,6 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
     return;
   }
 
-  // A reference can target a subschema that is itself an edge, so follow such
-  // a chain through to the node it ultimately reaches
-  static const core::JSON::String REF_KEYWORD{"$ref"};
-
-  const auto resolve{[&nodes, &links, profile](const core::Pointer &start)
-                         -> std::optional<std::size_t> {
-    auto target{start};
-    for (std::size_t hop = 0; hop <= links.size(); hop++) {
-      const auto match{std::ranges::find(nodes, target)};
-      if (match != nodes.end()) {
-        return static_cast<std::size_t>(match - nodes.begin());
-      }
-
-      const auto direct{
-          std::ranges::find_if(links, [&target](const auto &entry) -> bool {
-            return entry.first == target.concat({REF_KEYWORD});
-          })};
-      if (direct != links.end()) {
-        target = direct->second;
-        continue;
-      }
-
-      const auto wrapped{std::ranges::find_if(
-          links, [&target, profile](const auto &entry) -> bool {
-            return entry.first ==
-                   target.concat({profile->wrapper,
-                                  static_cast<core::Pointer::Token::Index>(0),
-                                  REF_KEYWORD});
-          })};
-      if (wrapped != links.end()) {
-        target = wrapped->second;
-        continue;
-      }
-
-      break;
-    }
-
-    return std::nullopt;
-  }};
-
   // A reference whose chain goes round in circles without ever reaching a
   // subschema that says anything never gets to assert anything either, so it
   // is the schema every instance satisfies written the long way round. Each one
@@ -942,7 +1933,8 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
   // takes a reference away, so this ends
   std::vector<core::Pointer> vacuous;
   for (const auto &entry : links) {
-    const auto destination{resolve(entry.second)};
+    const auto destination{
+        resolve_to_node(entry.second, nodes, links, profile)};
     if (destination.has_value()) {
       reference_targets.emplace_back(entry.first, destination.value());
     } else {
@@ -959,63 +1951,8 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
     return;
   }
 
-  // The innermost node that contains the given pointer, if any
-  const auto enclosing{
-      [&nodes](const core::Pointer &pointer) -> std::optional<std::size_t> {
-        std::optional<std::size_t> result;
-        for (std::size_t index = 0; index < nodes.size(); index++) {
-          if (pointer.starts_with(nodes.at(index)) &&
-              (!result.has_value() ||
-               nodes.at(index).size() > nodes.at(result.value()).size())) {
-            result = index;
-          }
-        }
-
-        return result;
-      }};
-
-  const auto edge_to{
-      [profile](sourcemeta::core::JSON reference,
-                const sourcemeta::core::JSON &target,
-                const core::Pointer &position) -> sourcemeta::core::JSON {
-        // A list of names on the object leaves nothing behind
-        if (!profile->property_marker) {
-          return reference;
-        }
-
-        // A marker is read by the parent `properties`, and these drafts ignore
-        // the siblings of a `$ref`, so it can neither travel into the entry nor
-        // sit next to the reference. It stays behind, wrapping it
-        const auto *marker{target.is_object() ? target.try_at("required")
-                                              : nullptr};
-        // Anywhere but a property entry the marker means nothing at all, so
-        // a subschema under `items` or `additionalProperties` loses it
-        const auto under_properties{
-            position.size() >= 2 &&
-            position.at(position.size() - 2).is_property() &&
-            position.at(position.size() - 2).to_property() == "properties"};
-        if (marker == nullptr || !under_properties) {
-          return reference;
-        }
-
-        auto wrapper{sourcemeta::core::JSON::make_object()};
-        wrapper.assign("required", *marker);
-        auto branches{sourcemeta::core::JSON::make_array()};
-        branches.push_back(std::move(reference));
-        wrapper.assign(profile->wrapper, std::move(branches));
-        return wrapper;
-      }};
-
-  const auto link{
-      [&edge_to](const std::size_t index, const sourcemeta::core::JSON &target,
-                 const core::Pointer &position) -> sourcemeta::core::JSON {
-        auto reference{sourcemeta::core::JSON::make_object()};
-        reference.assign("$ref", sourcemeta::core::JSON{"#/definitions/" +
-                                                        std::to_string(index)});
-        return edge_to(std::move(reference), target, position);
-      }};
-
-  const auto entry_node{resolve(core::Pointer{})};
+  const auto entry_node{
+      resolve_to_node(core::Pointer{}, nodes, links, profile)};
   if (!entry_node.has_value()) {
     return;
   }
@@ -1032,23 +1969,24 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
 
     for (std::size_t other = 0; other < nodes.size(); other++) {
       if (other == index || !nodes.at(other).starts_with(pointer) ||
-          enclosing(nodes.at(other).initial()) != index) {
+          enclosing_node(nodes.at(other).initial(), nodes) != index) {
         continue;
       }
 
       const auto position{nodes.at(other).resolve_from(pointer)};
       core::set(body, position,
-                link(other, core::get(schema, nodes.at(other)), position));
+                link_to(other, core::get(schema, nodes.at(other)), position,
+                        profile));
     }
 
     for (const auto &entry : reference_targets) {
       if (!entry.first.starts_with(pointer) ||
-          enclosing(entry.first.initial()) != index) {
+          enclosing_node(entry.first.initial(), nodes) != index) {
         continue;
       }
 
       core::set(body, entry.first.resolve_from(pointer),
-                sourcemeta::core::JSON{"#/definitions/" +
+                sourcemeta::core::JSON{profile->entry_prefix +
                                        std::to_string(entry.second)});
     }
 
@@ -1056,7 +1994,8 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
     // by now, so what is left of it is the reference, spelled the way every
     // other edge of the graph is spelled
     for (const auto &edge : container_edges) {
-      if (!edge.starts_with(pointer) || enclosing(edge.initial()) != index) {
+      if (!edge.starts_with(pointer) ||
+          enclosing_node(edge.initial(), nodes) != index) {
         continue;
       }
 
@@ -1070,7 +2009,8 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
 
       auto bare{sourcemeta::core::JSON::make_object()};
       bare.assign("$ref", *reference);
-      core::set(body, position, edge_to(std::move(bare), target, position));
+      core::set(body, position,
+                edge_to(std::move(bare), target, position, profile));
     }
 
     if (body.is_object()) {
@@ -1078,10 +2018,10 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
       if (profile->property_marker) {
         body.erase("required");
       }
-      // Every entry of a `definitions` is a node of its own, so the container
+      // Every entry of the container is a node of its own, so the container
       // is not part of any body. Leaving it in would make a later pass lift
       // the same entries again
-      body.erase("definitions");
+      body.erase(profile->container);
     }
 
     definitions.assign(std::to_string(index), std::move(body));
@@ -1106,24 +2046,11 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
         continue;
       }
 
-      const auto target{entry_number(*reference)};
+      const auto target{entry_number(*reference, profile->entry_prefix)};
       if (target.has_value()) {
         collapsed.emplace(std::stoull(entry.first), target.value());
       }
     }
-
-    const auto destination{[&collapsed](std::size_t index) -> std::size_t {
-      for (std::size_t hop = 0; hop <= collapsed.size(); hop++) {
-        const auto match{collapsed.find(index)};
-        if (match == collapsed.cend()) {
-          break;
-        }
-
-        index = match->second;
-      }
-
-      return index;
-    }};
 
     // A chain of edges that comes back to where it started never reaches a
     // body that says anything, so a reference into it asserts nothing: the
@@ -1132,7 +2059,7 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
     // into the circle somewhere to point and leaves the circle behind
     std::vector<std::size_t> circular;
     for (const auto &entry : collapsed) {
-      const auto target{destination(entry.first)};
+      const auto target{collapsed_destination(entry.first, collapsed)};
       if (collapsed.contains(target) &&
           !std::ranges::contains(circular, target)) {
         circular.push_back(target);
@@ -1156,30 +2083,16 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
       }
     }
 
-    const auto rewrite{[&destination, &renamed,
-                        profile](sourcemeta::core::JSON &body) -> void {
-      for (const auto &slot : reference_slots(body, *profile)) {
-        const auto entry{entry_number(core::get(body, slot))};
-        if (!entry.has_value()) {
-          continue;
-        }
-
-        const auto target{renamed.at(destination(entry.value()))};
-        core::set(
-            body, slot,
-            sourcemeta::core::JSON{"#/definitions/" + std::to_string(target)});
-      }
-    }};
-
     auto surviving{sourcemeta::core::JSON::make_object()};
     for (const auto &entry : renamed) {
       auto body{definitions.at(std::to_string(entry.first))};
-      rewrite(body);
+      rewrite_entry_references(body, collapsed, renamed, profile);
       surviving.assign(std::to_string(entry.second), std::move(body));
     }
 
     definitions = std::move(surviving);
-    const auto collapsed_entry{renamed.at(destination(entry_point))};
+    const auto collapsed_entry{
+        renamed.at(collapsed_destination(entry_point, collapsed))};
 
     // Entries that say the same thing become one entry, which is what makes
     // this a graph rather than a tree: every empty schema, for instance, ends
@@ -1200,37 +2113,15 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
     // not depend on the order an object happens to store its members in.
     // Reading them by sorted key gives the same answer however the object was
     // built
-    const auto targets{[profile](const sourcemeta::core::JSON &body,
-                                 std::vector<std::size_t> &result) -> void {
-      for (const auto &slot : reference_slots(body, *profile)) {
-        const auto entry{entry_number(core::get(body, slot))};
-        if (entry.has_value()) {
-          result.push_back(entry.value());
-        }
-      }
-    }};
-
     // Only the references this pass produced are set aside. A reference that
     // leaves the document names no entry, so it stays part of what the body
     // says: two entries that point at different documents are not the same
-    const auto skeleton{[profile](const sourcemeta::core::JSON &body)
-                            -> sourcemeta::core::JSON {
-      auto result{body};
-      for (const auto &slot : reference_slots(result, *profile)) {
-        if (entry_number(core::get(result, slot)).has_value()) {
-          core::set(result, slot, sourcemeta::core::JSON{""});
-        }
-      }
-
-      return result;
-    }};
-
     std::vector<std::vector<std::size_t>> outgoing{bodies.size()};
     std::vector<std::size_t> classes(bodies.size(), 0);
     std::vector<sourcemeta::core::JSON> shapes;
     for (std::size_t index = 0; index < bodies.size(); index++) {
-      targets(bodies.at(index), outgoing.at(index));
-      auto shape{skeleton(bodies.at(index))};
+      entry_targets(bodies.at(index), profile, outgoing.at(index));
+      auto shape{entry_skeleton(bodies.at(index), profile)};
       const auto match{std::ranges::find(shapes, shape)};
       if (match == shapes.end()) {
         classes.at(index) = shapes.size();
@@ -1275,99 +2166,22 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
     }
 
     std::vector<std::size_t> walked;
-    const auto walk{[&classes, &outgoing, &representative, &walked](
-                        const std::size_t group, const auto &self) -> void {
-      if (std::ranges::contains(walked, group)) {
-        return;
-      }
-
-      walked.push_back(group);
-      for (const auto target : outgoing.at(representative.at(group))) {
-        self(classes.at(target), self);
-      }
-    }};
-
-    walk(classes.at(collapsed_entry), walk);
-    for (std::size_t index = 0; index < bodies.size(); index++) {
-      walk(classes.at(index), walk);
-    }
+    // Only what the entry point reaches is part of the graph. An entry
+    // nothing reaches says nothing about any instance, and keeping it would
+    // leave a second pass with something to take away
+    walk_groups(classes.at(collapsed_entry), classes, outgoing, representative,
+                walked);
 
     std::map<std::size_t, std::size_t> position;
     for (std::size_t index = 0; index < walked.size(); index++) {
       position.emplace(walked.at(index), index);
     }
 
-    const auto relabel{
-        [&classes, &position, profile](
-            const sourcemeta::core::JSON &body) -> sourcemeta::core::JSON {
-          auto result{body};
-          for (const auto &slot : reference_slots(result, *profile)) {
-            const auto entry{entry_number(core::get(result, slot))};
-            if (!entry.has_value()) {
-              continue;
-            }
-
-            core::set(result, slot,
-                      sourcemeta::core::JSON{"#/definitions/" +
-                                             std::to_string(position.at(
-                                                 classes.at(entry.value())))});
-          }
-
-          return result;
-        }};
-
     // Merging entries can leave a disjunction or a conjunction listing the same
     // entry twice, which says nothing new, and dropping the repeat can leave
     // one entry where the keyword meant to offer a choice. A document can also
     // arrive with such a choice already. The rules answer for all of it, but
     // they run before any of this
-    const auto settle_branches{[profile](sourcemeta::core::JSON &body) -> void {
-      if (!body.is_object()) {
-        return;
-      }
-
-      for (const auto &keyword : profile->unique_branches) {
-        auto *entries{body.try_at(keyword)};
-        if (entries == nullptr || !entries->is_array()) {
-          continue;
-        }
-
-        auto result{sourcemeta::core::JSON::make_array()};
-        for (const auto &entry : entries->as_array()) {
-          bool seen{false};
-          for (const auto &kept : result.as_array()) {
-            if (kept == entry) {
-              seen = true;
-              break;
-            }
-          }
-
-          if (!seen) {
-            result.push_back(entry);
-          }
-        }
-
-        body.assign(keyword, std::move(result));
-      }
-
-      // A keyword that offers a choice of one entry asks for no more than that
-      // entry, whether a repeat was dropped above or the document arrived with
-      // a single branch that nothing could merge away. The entry it names
-      // takes its place only where it stands alone, as a reference overrides
-      // whatever sits beside it
-      for (const auto &keyword : profile->collapsible_branches) {
-        const auto *entries{body.try_at(keyword)};
-        if (entries == nullptr || !entries->is_array() ||
-            entries->size() != 1 || body.size() != 1) {
-          continue;
-        }
-
-        auto only{entries->at(0)};
-        body.into(std::move(only));
-        return;
-      }
-    }};
-
     // The entries are written in the order they are numbered, so that the same
     // graph always comes out spelled the same way. Following the order the
     // groups were named in would instead follow where the nodes came from, and
@@ -1375,8 +2189,9 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
     // holds, leaving `10` ahead of `2`
     auto merged{sourcemeta::core::JSON::make_object()};
     for (std::size_t index = 0; index < walked.size(); index++) {
-      auto body{relabel(bodies.at(representative.at(walked.at(index))))};
-      settle_branches(body);
+      auto body{relabel_entry(bodies.at(representative.at(walked.at(index))),
+                              classes, position, profile)};
+      settle_branches(body, profile);
       merged.assign(std::to_string(index), std::move(body));
     }
 
@@ -1396,11 +2211,11 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
 
   auto wrapper{sourcemeta::core::JSON::make_array()};
   auto reference{sourcemeta::core::JSON::make_object()};
-  reference.assign("$ref", sourcemeta::core::JSON{"#/definitions/" +
+  reference.assign("$ref", sourcemeta::core::JSON{profile->entry_prefix +
                                                   std::to_string(entry_point)});
   wrapper.push_back(std::move(reference));
   result.assign(profile->wrapper, std::move(wrapper));
-  result.assign("definitions", std::move(definitions));
+  result.assign(profile->container, std::move(definitions));
   schema.into(std::move(result));
 }
 
@@ -1453,7 +2268,9 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
 #include "rules/empty_dependent_required_drop.h"
 #include "rules/empty_dependent_schemas_drop.h"
 #include "rules/empty_disallow_drop.h"
+#include "rules/empty_items_to_additional_items.h"
 #include "rules/empty_object_as_true.h"
+#include "rules/empty_required_drop.h"
 #include "rules/enum_drop_redundant_validation.h"
 #include "rules/enum_filter_by_type.h"
 #include "rules/enum_split_by_type.h"
@@ -1528,6 +2345,7 @@ auto lift_subschemas(sourcemeta::core::JSON &schema,
 #include "rules/unnecessary_extends_ref_wrapper.h"
 #include "rules/unsatisfiable_drop_validation.h"
 #include "rules/unsatisfiable_empty_enum.h"
+#include "rules/unsatisfiable_empty_type_union.h"
 #include "rules/unsatisfiable_exclusive_equal_bounds.h"
 #include "rules/unsatisfiable_in_place_applicator_type.h"
 #include "rules/unsatisfiable_type_and_enum.h"
@@ -1587,6 +2405,27 @@ auto canonicalize(sourcemeta::core::JSON &schema,
             "introducing undefined behavior");
       }
     }
+
+    // A dialect that reads one of these keywords without the vocabulary that
+    // spells what it turns into leaves the pass with nothing to write, and the
+    // rule that would carry it out only reaches the subschema once earlier
+    // rules have rewritten what sits beside it. Asking here hands such a
+    // document back as it came in
+    frame.for_each_subschema(
+        [&frame, &schema,
+         &resolver](const core::SchemaFrame::Location &location) -> void {
+          const auto &subschema{core::get(schema, location.pointer)};
+          const auto &vocabularies{frame.vocabularies(location, resolver)};
+          if (dependent_required_without_applicator(subschema, vocabularies)) {
+            throw core::SchemaError("Cannot canonicalise `dependentRequired` "
+                                    "without the Applicator vocabulary");
+          }
+
+          if (dependent_schemas_without_validation(subschema, vocabularies)) {
+            throw core::SchemaError("Cannot canonicalise `dependentSchemas` "
+                                    "without the Validation vocabulary");
+          }
+        });
   }
 
   std::vector<Rule> rules;
@@ -1687,6 +2526,7 @@ auto canonicalize(sourcemeta::core::JSON &schema,
   rules.push_back(make_rule<DropExtendsEmptySchemas>());
   rules.push_back(make_rule<EmptyObjectAsTrue>());
   rules.push_back(make_rule<UnsatisfiableEmptyEnum>());
+  rules.push_back(make_rule<UnsatisfiableEmptyTypeUnion>());
   rules.push_back(make_rule<UnsatisfiableTypeAndEnum>());
   rules.push_back(make_rule<EnumFilterByType>());
   rules.push_back(make_rule<TypeUnionToSchemas>());
@@ -1705,6 +2545,8 @@ auto canonicalize(sourcemeta::core::JSON &schema,
   rules.push_back(make_rule<EmptyDependentSchemasDrop>());
   rules.push_back(make_rule<EmptyDependentRequiredDrop>());
   rules.push_back(make_rule<EmptyDisallowDrop>());
+  rules.push_back(make_rule<EmptyItemsToAdditionalItems>());
+  rules.push_back(make_rule<EmptyRequiredDrop>());
   rules.push_back(make_rule<AdditionalItemsImplicit>());
   rules.push_back(make_rule<RequiredPropertyImplicit>());
   rules.push_back(make_rule<DuplicateDisallowEntries>());
@@ -1717,17 +2559,55 @@ auto canonicalize(sourcemeta::core::JSON &schema,
   rules.push_back(make_rule<SingleBranchAllOf>());
   rules.push_back(make_rule<SingleBranchAnyOf>());
   rules.push_back(make_rule<SingleBranchOneOf>());
-  apply(rules, schema, walker, resolver, default_dialect, default_id);
+  // A rule declines to take a keyword away while a reference points into it,
+  // since taking it away then would leave the reference pointing at nothing.
+  // Lifting afterwards gives what the reference asked for an entry of its own
+  // and sends the reference there, which leaves the keyword saying nothing
+  // with nothing pointing at it any longer. Only another round sees that, and
+  // the round that sees nothing is the cheap one: every rule declines on the
+  // first walk, and lifting finds the form it has already produced
+  // Once, before the rules, and for the same reason the refusals above come
+  // first: the slot a `$recursiveRef` resolves to is read off the identifiers
+  // and the anchors, and a rule that normalises either of those away would
+  // leave the question unanswerable. Doing it here also keeps the rounds below
+  // free of a pass that rewrites references across the whole document
+  eliminate_recursive_references(schema, walker, resolver, default_dialect,
+                                 default_id);
 
-  // Identifiers are removed last, once no rule will reshape the schema again.
-  // Removing them first would hand the rules references that are plain JSON
-  // Pointers, which some of them do not yet preserve when they move or copy
-  // the subschemas those pointers go through
-  eliminate_identifiers(schema, walker, resolver, default_dialect, default_id);
+  core::JSON::String effective_id{default_id};
+  for (std::size_t round = 0; round < MAXIMUM_ROUNDS; round++) {
+    auto previous{schema};
 
-  // Lifting comes last: it depends on the identifiers being gone, since a
-  // subschema cannot be moved out of a scope that still sets a base URI
-  lift_subschemas(schema, walker, resolver, default_dialect);
+    // Every round has to read the references the way the first round read
+    // them, which means seeing the document under the name it answered to
+    // then: its own identifier where it had one, and the name its caller gave
+    // it otherwise. Handing a later round anything else turns a reference that
+    // reached outside the document into one that reaches the document itself,
+    // or the other way about
+    const std::string_view round_id{
+        round == 0 ? default_id : std::string_view{effective_id}};
+
+    apply(rules, schema, walker, resolver, default_dialect, round_id);
+
+    // Identifiers are removed last, once no rule will reshape the schema
+    // again. Removing them first would hand the rules references that are
+    // plain JSON Pointers, which some of them do not yet preserve when they
+    // move or copy the subschemas those pointers go through
+    effective_id = eliminate_identifiers(schema, walker, resolver,
+                                         default_dialect, round_id);
+
+    // Lifting comes last: it depends on the identifiers being gone, since a
+    // subschema cannot be moved out of a scope that still sets a base URI
+    lift_subschemas(schema, walker, resolver, default_dialect);
+
+    if (previous == schema) {
+      return;
+    }
+  }
+
+  // Every round but the last takes a keyword away, so a document that still
+  // moves after this many has found a way to go round in circles
+  assert(false);
 }
 
 } // namespace sourcemeta::blaze

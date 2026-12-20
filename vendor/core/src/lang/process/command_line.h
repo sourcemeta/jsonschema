@@ -26,7 +26,8 @@ auto append_quoted_argument(std::string &command_line,
 
   command_line.push_back('"');
 
-  for (auto cursor = argument.cbegin();; ++cursor) {
+  auto cursor{argument.cbegin()};
+  while (true) {
     std::size_t backslash_count{0};
     while (cursor != argument.cend() && *cursor == '\\') {
       ++cursor;
@@ -43,6 +44,8 @@ auto append_quoted_argument(std::string &command_line,
       command_line.append(backslash_count, '\\');
       command_line.push_back(*cursor);
     }
+
+    ++cursor;
   }
 
   command_line.push_back('"');

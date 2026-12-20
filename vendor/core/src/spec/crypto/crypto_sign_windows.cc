@@ -622,11 +622,7 @@ auto derive_public_key(const PrivateKey &key) -> std::optional<PublicKey> {
       const auto point{internal->edwards_curve == EdwardsCurve::Ed25519
                            ? edwards25519_public_key(internal->edwards_seed)
                            : edwards448_public_key(internal->edwards_seed)};
-      if (!point.has_value()) {
-        return std::nullopt;
-      }
-
-      return make_eddsa_public_key(internal->edwards_curve, point.value());
+      return make_eddsa_public_key(internal->edwards_curve, point);
     }
   }
 

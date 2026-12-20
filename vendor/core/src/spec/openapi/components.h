@@ -17,7 +17,6 @@
 #include <cassert>     // assert
 #include <set>         // std::set
 #include <string_view> // std::string_view
-#include <utility>     // std::unreachable
 
 namespace sourcemeta::core {
 
@@ -193,24 +192,12 @@ inline auto openapi_component_container(const OpenAPIObjectKind kind) noexcept
       return "callbacks"sv;
     case OpenAPIObjectKind::PathItem:
       return "pathItems"sv;
-      // Clang keeps an arm for the kinds that never arrive and counts it as
-      // one that nothing took, so a kind that does arrive is written as the
-      // default there, while the compilers reading a case label are the ones
-      // holding this switch to naming them all, which three of the builds do.
-      // The Components Object is the only place a Security Scheme Object ever
-      // sits, so a reference naming one names a component and is answered by
-      // the member that component already sits under
-#if defined(__clang__)
+    // A Media Type Object is the one referenceable kind left to answer for. The
+    // Components Object is the only place a Security Scheme Object ever sits,
+    // so a reference naming one names a component and is answered by the member
+    // that component already sits under rather than here
     default:
-#else
-    case OpenAPIObjectKind::SecurityScheme:
-    case OpenAPIObjectKind::MediaType:
-#endif
       return "mediaTypes"sv;
-#if !defined(__clang__)
-    default:
-      std::unreachable();
-#endif
   }
 }
 

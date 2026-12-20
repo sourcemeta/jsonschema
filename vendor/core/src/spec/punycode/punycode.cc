@@ -78,6 +78,27 @@ static constexpr auto compute_threshold(const std::uint32_t step,
   return step - bias;
 }
 
+// RFC 3492 Section 6.2: one digit of the generalised variable-length integer
+// that a delta is written as, folded into the running index it contributes to
+static auto consume_digit(const std::string_view encoded, std::size_t &position,
+                          std::uint32_t &insertion_index,
+                          const std::uint32_t weight_factor) -> std::uint32_t {
+  if (position >= encoded.size()) {
+    throw PunycodeError("Unexpected end of input");
+  }
+
+  const std::uint32_t digit = decode_digit(encoded[position]);
+  position += 1;
+
+  if (digit > (std::numeric_limits<std::uint32_t>::max() - insertion_index) /
+                  weight_factor) {
+    throw PunycodeError("Decode overflow");
+  }
+
+  insertion_index += digit * weight_factor;
+  return digit;
+}
+
 static constexpr auto is_basic(const char32_t code_point) -> bool {
   return code_point < INITIAL_N;
 }
@@ -153,17 +174,15 @@ static auto punycode_encode(const std::u32string_view codepoints,
       } else if (code_point == current_code_point) {
         std::uint32_t quotient{delta};
 
-        for (std::uint32_t step{BASE};; step += BASE) {
-          const std::uint32_t threshold = compute_threshold(step, bias);
-
-          if (quotient < threshold) {
-            break;
-          }
-
+        std::uint32_t step{BASE};
+        std::uint32_t threshold{compute_threshold(step, bias)};
+        while (quotient >= threshold) {
           const std::uint32_t base_minus_threshold = BASE - threshold;
           output.push_back(encode_digit(
               threshold + ((quotient - threshold) % base_minus_threshold)));
           quotient = (quotient - threshold) / base_minus_threshold;
+          step += BASE;
+          threshold = compute_threshold(step, bias);
         }
 
         output.push_back(encode_digit(quotient));
@@ -225,39 +244,26 @@ static auto punycode_decode(const std::string_view encoded,
     const std::uint32_t previous_insertion_index{insertion_index};
     std::uint32_t weight_factor{1};
 
-    for (std::uint32_t step{BASE};; step += BASE) {
-      if (position >= encoded.size()) {
-        throw PunycodeError("Unexpected end of input");
-      }
-
-      const std::uint32_t digit = decode_digit(encoded[position]);
-      position += 1;
-
-      if (digit >
-          (std::numeric_limits<std::uint32_t>::max() - insertion_index) /
-              weight_factor) {
-        throw PunycodeError("Decode overflow");
-      }
-
-      insertion_index += digit * weight_factor;
-      const std::uint32_t threshold = compute_threshold(step, bias);
-
-      if (digit < threshold) {
-        break;
-      }
-
-      // The digit check at the top of this loop already throws on the inputs
-      // that would overflow here. It lets a digit through only while the
-      // running weight leaves room for it, and a digit is never below the
-      // threshold at this point, so both could hold at once only while the
-      // threshold stays under half the base. Bias adaptation cannot reach far
-      // enough for that to last beyond the sixth digit of a code point, and the
-      // running weight is still an order of magnitude under this bound there
+    std::uint32_t step{BASE};
+    std::uint32_t threshold{compute_threshold(step, bias)};
+    std::uint32_t digit{
+        consume_digit(encoded, position, insertion_index, weight_factor)};
+    while (digit >= threshold) {
+      // The digit already throws on the inputs that would overflow here. It is
+      // let through only while the running weight leaves room for it, and it is
+      // never below the threshold at this point, so both could hold at once
+      // only while the threshold stays under half the base. Bias adaptation
+      // cannot reach far enough for that to last beyond the sixth digit of a
+      // code point, and the running weight is still an order of magnitude under
+      // this bound there
       const std::uint32_t base_minus_threshold = BASE - threshold;
       assert(weight_factor <=
              std::numeric_limits<std::uint32_t>::max() / base_minus_threshold);
 
       weight_factor *= base_minus_threshold;
+      step += BASE;
+      threshold = compute_threshold(step, bias);
+      digit = consume_digit(encoded, position, insertion_index, weight_factor);
     }
 
     const auto output_length = static_cast<std::uint32_t>(decoded.size()) + 1;

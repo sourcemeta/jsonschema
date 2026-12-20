@@ -19,7 +19,7 @@ auto BinPackDecoder::DOUBLE_VARINT_TUPLE(
   const std::int64_t digits{this->get_varint_zigzag()};
   const std::uint64_t point{this->get_varint()};
   double divisor{1.0};
-  for (std::uint64_t i = 0; i < point; ++i) {
+  for (std::uint64_t index = 0; index < point; ++index) {
     divisor *= 10.0;
   }
   return sourcemeta::core::JSON{static_cast<double>(digits) / divisor};

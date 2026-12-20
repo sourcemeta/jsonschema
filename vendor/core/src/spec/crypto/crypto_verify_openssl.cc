@@ -164,15 +164,16 @@ auto encode_ecdsa_signature(const std::string_view raw_signature,
     return -1;
   }
 
-  auto *r{
+  auto *first_half{
       BN_bin2bn(reinterpret_cast<const unsigned char *>(raw_signature.data()),
                 static_cast<int>(half), nullptr)};
-  auto *s{BN_bin2bn(
+  auto *second_half{BN_bin2bn(
       reinterpret_cast<const unsigned char *>(raw_signature.data() + half),
       static_cast<int>(half), nullptr)};
-  if (r == nullptr || s == nullptr || ECDSA_SIG_set0(signature, r, s) != 1) {
-    BN_free(r);
-    BN_free(s);
+  if (first_half == nullptr || second_half == nullptr ||
+      ECDSA_SIG_set0(signature, first_half, second_half) != 1) {
+    BN_free(first_half);
+    BN_free(second_half);
     ECDSA_SIG_free(signature);
     return -1;
   }

@@ -21,6 +21,18 @@
 #include <vector>   // std::vector
 
 namespace sourcemeta::core::internal {
+
+// Clang reads an exhaustive switch as carrying an arm for the value that never
+// arrives, which this fold closes by labelling as the default the one arm that
+// leaves the switch for the answer below it, so every compiler answers a value
+// no enumerator names the same way. The directives sit at file scope, since one
+// inside a function takes a region nothing reaches
+#if defined(__clang__)
+#define SOURCEMETA_CORE_JSON_LEAVING_CASE(value) default:
+#else
+#define SOURCEMETA_CORE_JSON_LEAVING_CASE(value) case value:
+#endif
+
 constexpr auto LINE_WIDTH{80};
 
 inline constexpr auto &STRING_CONTROL_ESCAPES{
@@ -378,15 +390,7 @@ auto stringify(const JSON &document,
     case JSON::Type::Object:
       stringify<Allocator>(document.as_object(), stream);
       break;
-      // Clang keeps an arm for the value that never arrives and counts it as
-      // one that nothing took, so the last of them is written as the default
-      // there, while the compilers reading a case label are the ones holding
-      // this switch to naming them all
-#if defined(__clang__)
-    default:
-#else
-    case JSON::Type::Decimal:
-#endif
+      SOURCEMETA_CORE_JSON_LEAVING_CASE(JSON::Type::Decimal)
       stringify_decimal(document.to_decimal(), stream);
       break;
 #if !defined(__clang__)
@@ -427,15 +431,7 @@ auto prettify(const JSON &document,
     case JSON::Type::Object:
       prettify<Allocator>(document.as_object(), stream, indentation, indent_by);
       break;
-      // Clang keeps an arm for the value that never arrives and counts it as
-      // one that nothing took, so the last of them is written as the default
-      // there, while the compilers reading a case label are the ones holding
-      // this switch to naming them all
-#if defined(__clang__)
-    default:
-#else
-    case JSON::Type::Decimal:
-#endif
+      SOURCEMETA_CORE_JSON_LEAVING_CASE(JSON::Type::Decimal)
       stringify_decimal(document.to_decimal(), stream);
       break;
 #if !defined(__clang__)
@@ -444,6 +440,8 @@ auto prettify(const JSON &document,
 #endif
   }
 }
+
+#undef SOURCEMETA_CORE_JSON_LEAVING_CASE
 
 } // namespace sourcemeta::core
 

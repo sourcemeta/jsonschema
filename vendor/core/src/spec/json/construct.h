@@ -14,7 +14,7 @@
 #include <cstdint>     // std::uint64_t, std::uint32_t, std::uint8_t
 #include <functional>  // std::reference_wrapper
 #include <string_view> // std::string_view
-#include <utility>     // std::move, std::unreachable
+#include <utility>     // std::move
 #include <vector>      // std::vector
 
 namespace sourcemeta::core {
@@ -90,7 +90,11 @@ inline auto unescape_string(const char *data, const std::uint32_t length,
       case 't':
         result.push_back('\t');
         break;
-      case 'u': {
+      // The scan accepted the escape, so what stands after the reverse solidus
+      // is one of the characters the grammar names. The last of them carries
+      // the default, which leaves no arm standing for a character that never
+      // arrives while still telling the compiler that every one is answered
+      default: {
         auto code_point{parse_hex4(cursor)};
         if (code_point >= 0xD800 && code_point <= 0xDBFF) {
           assert(cursor + 6 <= string_end);
@@ -101,12 +105,7 @@ inline auto unescape_string(const char *data, const std::uint32_t length,
 
         sourcemeta::core::codepoint_to_utf8(static_cast<char32_t>(code_point),
                                             result);
-        break;
-      }
-      // The scan accepted the escape, so what stands after the reverse solidus
-      // is one of the characters the grammar names
-      default:
-        std::unreachable();
+      } break;
     }
   }
 

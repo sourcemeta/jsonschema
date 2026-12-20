@@ -63,11 +63,12 @@ struct AESCBCHMACCiphertext {
 /// #include <cassert>
 ///
 /// const auto result{
-///     sourcemeta::core::aes_cbc_hmac_encrypt(key, iv, "", "hello")};
+///     sourcemeta::core::aes_cbc_hmac_encrypt(
+///         key, initialization_vector, "", "hello")};
 /// assert(result.has_value());
 /// ```
 auto SOURCEMETA_CORE_CRYPTO_EXPORT aes_cbc_hmac_encrypt(
-    const std::string_view key, const std::string_view iv,
+    const std::string_view key, const std::string_view initialization_vector,
     const std::string_view associated_data, const std::string_view plaintext,
     const std::uint32_t maximum_input_bytes = AES_CBC_HMAC_MAXIMUM_INPUT_BYTES)
     -> std::optional<AESCBCHMACCiphertext>;
@@ -87,11 +88,12 @@ auto SOURCEMETA_CORE_CRYPTO_EXPORT aes_cbc_hmac_encrypt(
 /// #include <cassert>
 ///
 /// const auto plaintext{sourcemeta::core::aes_cbc_hmac_decrypt(
-///     key, iv, "", result.value().ciphertext(), result.value().tag())};
+///     key, initialization_vector, "", result.value().ciphertext(),
+///     result.value().tag())};
 /// assert(plaintext.has_value());
 /// ```
 auto SOURCEMETA_CORE_CRYPTO_EXPORT aes_cbc_hmac_decrypt(
-    const std::string_view key, const std::string_view iv,
+    const std::string_view key, const std::string_view initialization_vector,
     const std::string_view associated_data, const std::string_view ciphertext,
     const std::string_view tag,
     const std::uint32_t maximum_input_bytes = AES_CBC_HMAC_MAXIMUM_INPUT_BYTES)

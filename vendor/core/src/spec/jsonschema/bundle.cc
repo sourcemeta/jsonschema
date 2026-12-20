@@ -1373,6 +1373,32 @@ auto fragment_is_there(const JSON &document, const std::string_view destination)
   return try_get(document, pointer.value()) != nullptr;
 }
 
+// Whether the place the fragment names is really there. Where the document
+// that answers is still in hand it is asked now, which both holds the fragment
+// against what came back and saves reading the finished document all over
+// again. Otherwise the question waits
+auto settle_fragment(const JSON::String &destination,
+                     const SchemaFrame::Reference &reference,
+                     const std::vector<PendingEmbed> &reached,
+                     BundleState &state, const JSON::String &mapped_id,
+                     const Pointer &reported) -> void {
+  if (!reference.fragment.has_value()) {
+    return;
+  }
+
+  const auto *answering{document_in_hand(reached, state, mapped_id)};
+  const auto there{answering == nullptr
+                       ? std::nullopt
+                       : fragment_is_there(*answering, destination)};
+  if (!there.has_value()) {
+    state.held_over.push_back(
+        {.destination = destination, .location = reported});
+  } else if (!there.value()) {
+    throw SchemaReferenceError("Could not resolve schema reference",
+                               destination, reported);
+  }
+}
+
 // One reference the document does not already answer, which may bring a
 // whole remote schema in with it
 auto expand_unresolved_reference(
@@ -1445,34 +1471,13 @@ auto expand_unresolved_reference(
     }
 
     const auto &mapped_id{state.bundled.at(canonical)};
-    // Whether the place the fragment names is really there. Where the
-    // document that answers is still in hand it is asked now, which both
-    // holds the fragment against what came back and saves reading the
-    // finished document all over again. Otherwise the question waits
-    const auto settle_fragment{[&](const JSON::String &destination) -> void {
-      if (!reference.fragment.has_value()) {
-        return;
-      }
-
-      const auto *answering{document_in_hand(reached, state, mapped_id)};
-      const auto there{answering == nullptr
-                           ? std::nullopt
-                           : fragment_is_there(*answering, destination)};
-      if (!there.has_value()) {
-        state.held_over.push_back(
-            {.destination = destination, .location = reported});
-      } else if (!there.value()) {
-        throw SchemaReferenceError("Could not resolve schema reference",
-                                   destination, reported);
-      }
-    }};
-
     if (mapped_id != identifier) {
       auto rebased{rebase_reference(mapped_id, reference.fragment)};
-      settle_fragment(rebased);
+      settle_fragment(rebased, reference, reached, state, mapped_id, reported);
       ref_rewrites.emplace_back(to_pointer(pointer), std::move(rebased));
     } else {
-      settle_fragment(JSON::String{reference.destination});
+      settle_fragment(JSON::String{reference.destination}, reference, reached,
+                      state, mapped_id, reported);
       if (spells_another_document_relatively(reference)) {
         ref_rewrites.emplace_back(to_pointer(pointer),
                                   JSON::String{reference.destination});

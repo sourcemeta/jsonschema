@@ -58,6 +58,9 @@ auto is_description(const JSON &document) -> bool {
 // that one is its business rather than this walk's, so such an error travels
 // wrapped to pass through the conversions below untouched
 struct ForeignLimitError : public std::exception {
+  // Only one of the standard libraries this builds against gives this a move
+  // constructor, so taking it by value would copy on the other one
+  // NOLINTNEXTLINE(modernize-pass-by-value)
   explicit ForeignLimitError(const std::exception_ptr &value) : error{value} {
   }
 
@@ -904,9 +907,11 @@ auto read_closure(Walk &walk, const Fetched &entry) -> void {
     // no count, so the allowance is looser than the caller set by whatever it
     // got through
     if (unsettled.empty()) {
-      // Whatever the walk below reached for of its own, a dialect among it, is
-      // no reference of a document and has no place within one to name, so
-      // there is nothing of it to stand for but the name
+      // A walk that raised over a reference of its own reports every one of
+      // them first, so nothing standing here came of one. What is left is a
+      // resolver of the caller's raising where it could have answered with
+      // nothing, which names a document rather than a place within one, and so
+      // leaves nothing to stand for but the name
       walk.deferred.emplace_back(
           Deferred{.origin = JSON::String{entry.identifier},
                    .pointer = EMPTY_POINTER,

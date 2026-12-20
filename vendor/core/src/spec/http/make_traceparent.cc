@@ -9,13 +9,14 @@
 
 namespace sourcemeta::core {
 
-auto http_make_traceparent(const bool sampled) -> std::array<char, 55> {
+auto http_make_traceparent(const bool sampled, const RandomSource &source)
+    -> std::array<char, 55> {
   // Sixteen bytes identify the trace and eight the operation within it, and
   // neither may be all zeroes, so the two are drawn separately
   std::array<std::uint8_t, 16> trace{};
   std::array<std::uint8_t, 8> parent{};
-  http_draw_identifier(trace);
-  http_draw_identifier(parent);
+  http_draw_identifier(trace, source);
+  http_draw_identifier(parent, source);
 
   std::array<char, 55> result{};
   result[0] = '0';

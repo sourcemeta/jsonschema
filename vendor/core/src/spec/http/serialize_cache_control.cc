@@ -8,7 +8,6 @@
 #include <span>        // std::span
 #include <string>      // std::string
 #include <string_view> // std::string_view
-#include <utility>     // std::unreachable
 
 namespace {
 
@@ -58,22 +57,33 @@ auto append_fields(std::string &out, const std::string_view name,
 
 // RFC 9111 §5.2.2.7 and §5.2.2.9 name the two, which the shared entry point
 // has already established the value to be one of
+// Clang reads an exhaustive switch as carrying an arm for the value that never
+// arrives, which this fold closes by labelling as the default the one arm that
+// leaves the switch for the answer below it, so every compiler answers a value
+// no enumerator names the same way. The directives sit at file scope, since one
+// inside a function takes a region nothing reaches
+#if defined(__clang__)
+#define SOURCEMETA_CORE_HTTP_LEAVING_CASE(value) default:
+#else
+#define SOURCEMETA_CORE_HTTP_LEAVING_CASE(value) case value:
+#endif
+
 auto visibility_directive(
     const sourcemeta::core::HTTPCacheVisibility value) noexcept
     -> std::string_view {
+  // NOLINTNEXTLINE(readability-trivial-switch)
   switch (value) {
+    SOURCEMETA_CORE_HTTP_LEAVING_CASE(
+        sourcemeta::core::HTTPCacheVisibility::Private)
+    break;
     case sourcemeta::core::HTTPCacheVisibility::Public:
       return "public";
-    case sourcemeta::core::HTTPCacheVisibility::Private:
-      return "private";
   }
 
-    // Clang settles that no other value arrives, so only GCC and MSVC
-    // need to be told that the end of this function is never reached
-#if !defined(__clang__)
-  std::unreachable();
-#endif
+  return "private";
 }
+
+#undef SOURCEMETA_CORE_HTTP_LEAVING_CASE
 
 // RFC 9110 §5.1: field-name = token, so a name outside that set could not be
 // carried even by the quoting

@@ -91,10 +91,15 @@ public:
         (schema.defines("unevaluatedProperties") ||
          schema.defines("unevaluatedItems"));
     bool has_orphaned_typed_keywords{false};
-    if (is_modern && applicator_count >= 1 && !has_structural) {
+    if (applicator_count >= 1 && !has_structural) {
       for (const auto &entry : schema.as_object()) {
+        // The transform leaves these where they are, so counting one as a
+        // keyword in need of a branch of its own asks for a move that never
+        // comes, and the condition would still hold once the transform returns
         if (entry.first == "unevaluatedProperties" ||
-            entry.first == "unevaluatedItems") {
+            entry.first == "unevaluatedItems" ||
+            entry.first == "dependencies" ||
+            entry.first == "dependentSchemas") {
           continue;
         }
         const auto &metadata{walker(entry.first, vocabularies)};
@@ -111,7 +116,6 @@ public:
         (has_orphaned_typed_keywords && !this->ref_annotations_only_));
 
     this->strategy_ = Strategy::FullRestructure;
-    this->applicators_with_refs_ = 0;
     frame.for_each_reference_from(
         location.pointer,
         [&](const sourcemeta::core::SchemaReferenceType,
@@ -147,7 +151,6 @@ public:
           }
 
           this->strategy_ = Strategy::SafeExtract;
-          this->applicators_with_refs_ |= bit;
         });
 
     if (this->strategy_ == Strategy::SafeExtract && !has_structural) {
@@ -217,6 +220,7 @@ public:
 
   auto transform(sourcemeta::core::JSON &schema) const -> void override {
     this->typed_keywords_.clear();
+    this->moved_applicator_indices_.fill(NOT_MOVED);
 
     if (this->strategy_ == Strategy::MergeIntoAllOf) {
       this->merge_applicators_into_allof(schema);
@@ -394,6 +398,26 @@ public:
       }
     }
 
+    if (this->strategy_ != Strategy::FullRestructure) {
+      for (std::size_t slot{0}; slot < APPLICATORS_WITHOUT_ALLOF.size();
+           slot++) {
+        if (this->moved_applicator_indices_.at(slot) == NOT_MOVED) {
+          continue;
+        }
+
+        const std::string_view applicator{APPLICATORS_WITHOUT_ALLOF.at(slot)};
+        if (keyword == applicator ||
+            (this->has_if_then_else_ && applicator == "if" &&
+             (keyword == "then" || keyword == "else"))) {
+          const sourcemeta::core::Pointer old_prefix{current.concat(keyword)};
+          const sourcemeta::core::Pointer new_prefix{current.concat(
+              {ALLOF_KEYWORD, this->moved_applicator_indices_.at(slot),
+               keyword})};
+          return target.rebase(old_prefix, new_prefix);
+        }
+      }
+    }
+
     if (this->strategy_ == Strategy::FullRestructure) {
       std::size_t index{0};
       if (this->has_modern_ref_) {
@@ -460,11 +484,9 @@ private:
       schema.erase("$recursiveRef");
     }
 
-    for (const auto &applicator : APPLICATORS_WITHOUT_ALLOF) {
+    for (std::size_t slot{0}; slot < APPLICATORS_WITHOUT_ALLOF.size(); slot++) {
+      const auto *applicator{APPLICATORS_WITHOUT_ALLOF.at(slot)};
       if (!schema.defines(applicator)) {
-        continue;
-      }
-      if ((this->applicators_with_refs_ & applicator_bit(applicator)) != 0) {
         continue;
       }
       auto branch{sourcemeta::core::JSON::make_object()};
@@ -477,6 +499,7 @@ private:
           branch.assign("else", schema.at("else"));
         }
       }
+      this->moved_applicator_indices_.at(slot) = schema.at("allOf").size();
       schema.at("allOf").push_back(std::move(branch));
       schema.erase(applicator);
       if (std::string_view{applicator} == "if" && this->has_if_then_else_) {
@@ -495,7 +518,8 @@ private:
   // `then` and `else` across with it
   auto merge_applicators_into_allof(sourcemeta::core::JSON &schema) const
       -> void {
-    for (const auto &applicator : APPLICATORS_WITHOUT_ALLOF) {
+    for (std::size_t slot{0}; slot < APPLICATORS_WITHOUT_ALLOF.size(); slot++) {
+      const auto *applicator{APPLICATORS_WITHOUT_ALLOF.at(slot)};
       if (!schema.defines(applicator)) {
         continue;
       }
@@ -509,6 +533,7 @@ private:
           branch.assign("else", schema.at("else"));
         }
       }
+      this->moved_applicator_indices_.at(slot) = schema.at("allOf").size();
       schema.at("allOf").push_back(std::move(branch));
       schema.erase(applicator);
     }
@@ -526,6 +551,7 @@ private:
       {"not", "anyOf", "allOf", "oneOf", "if"}};
   static constexpr std::array<const char *, 4> APPLICATORS_WITHOUT_ALLOF{
       {"not", "anyOf", "oneOf", "if"}};
+  static constexpr auto NOT_MOVED{std::numeric_limits<std::size_t>::max()};
 
   static constexpr auto applicator_bit(std::string_view keyword)
       -> std::uint8_t {
@@ -561,6 +587,7 @@ private:
   mutable bool ref_annotations_only_{false};
   mutable std::vector<std::string> typed_keywords_;
   mutable std::uint8_t applicator_indices_{0};
-  mutable std::uint8_t applicators_with_refs_{0};
   mutable std::size_t typed_branch_index_{0};
+  mutable std::array<std::size_t, APPLICATORS_WITHOUT_ALLOF.size()>
+      moved_applicator_indices_{};
 };

@@ -287,6 +287,14 @@ inline auto openapi_self_identity(const sourcemeta::core::JSON &document,
   }
 }
 
+inline auto openapi_describes(const std::string_view base,
+                              const std::string_view entry_base,
+                              const std::optional<std::string> &entry_self)
+    -> bool {
+  return base == entry_base ||
+         (entry_self.has_value() && base == entry_self.value());
+}
+
 // Every way of reading an OpenAPI description answers for the same failures,
 // whether it is being made whole or merely looked at, so they are settled here
 // once and each caller runs its own work through this
@@ -300,16 +308,11 @@ auto with_openapi_diagnostics(
   // a description may span others that we never read
   const auto entry_self{
       openapi_self_identity(document, std::string{entry_base})};
-  const auto describes = [&entry_base,
-                          &entry_self](const std::string_view base) -> bool {
-    return base == entry_base ||
-           (entry_self.has_value() && base == entry_self.value());
-  };
 
   try {
     return callback();
   } catch (const sourcemeta::core::OpenAPIError &error) {
-    const auto position{describes(error.base())
+    const auto position{openapi_describes(error.base(), entry_base, entry_self)
                             ? positions.get(error.location())
                             : std::nullopt};
     if (position.has_value()) {
@@ -322,7 +325,7 @@ auto with_openapi_diagnostics(
     throw sourcemeta::core::FileError<sourcemeta::core::OpenAPIError>(
         display_path, error);
   } catch (const sourcemeta::core::OpenAPIResolutionError &error) {
-    const auto position{describes(error.base())
+    const auto position{openapi_describes(error.base(), entry_base, entry_self)
                             ? positions.get(error.location())
                             : std::nullopt};
     if (position.has_value()) {
@@ -335,7 +338,7 @@ auto with_openapi_diagnostics(
     throw sourcemeta::core::FileError<sourcemeta::core::OpenAPIResolutionError>(
         display_path, error);
   } catch (const sourcemeta::core::OpenAPIReferenceError &error) {
-    const auto position{describes(error.base())
+    const auto position{openapi_describes(error.base(), entry_base, entry_self)
                             ? positions.get(error.location())
                             : std::nullopt};
     if (position.has_value()) {

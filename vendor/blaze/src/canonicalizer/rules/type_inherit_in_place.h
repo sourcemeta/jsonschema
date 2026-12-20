@@ -23,6 +23,11 @@ public:
          SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER}));
     ONLY_CONTINUE_IF(!schema.defines("type"));
     ONLY_CONTINUE_IF(!schema.defines("enum"));
+    // A type read off a sibling or an ancestor holds where this subschema
+    // sits, and says nothing about anywhere else it is reached from. Writing
+    // it in would narrow the subschema for every reference that arrives with
+    // surroundings of its own
+    ONLY_CONTINUE_IF(!frame.has_references_to(location.pointer));
     ONLY_CONTINUE_IF(
         !vocabularies.contains_any(
             {SchemaVocabularies::Known::JSON_SCHEMA_2020_12_VALIDATION,

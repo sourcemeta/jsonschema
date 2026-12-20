@@ -7,6 +7,7 @@
                      // std::ranges::count, std::ranges::none_of
 #include <cassert>   // assert
 #include <cstdint>   // std::uint8_t
+#include <cstring>   // std::memchr
 #include <limits>    // std::numeric_limits
 #include <tuple>     // std::get, std::make_tuple
 #include <utility>   // std::cmp_greater, std::move, std::pair
@@ -18,15 +19,14 @@ namespace {
 using Node = URITemplateRouter::Node;
 using NodeType = URITemplateRouter::NodeType;
 
-constexpr auto NODE_VALUE =
-    [](const std::unique_ptr<Node> &child) -> decltype(auto) {
+auto node_value(const std::unique_ptr<Node> &child) -> std::string_view {
   return child->value;
-};
+}
 
 auto find_literal_child(const std::vector<std::unique_ptr<Node>> &literals,
                         const std::string_view segment) -> Node * {
   const auto iterator =
-      std::ranges::lower_bound(literals, segment, {}, NODE_VALUE);
+      std::ranges::lower_bound(literals, segment, {}, node_value);
   if (iterator != literals.end() && (*iterator)->value == segment) {
     return iterator->get();
   }
@@ -35,7 +35,7 @@ auto find_literal_child(const std::vector<std::unique_ptr<Node>> &literals,
 
 auto find_or_create_literal_child(std::vector<std::unique_ptr<Node>> &literals,
                                   const std::string_view value) -> Node & {
-  auto iterator = std::ranges::lower_bound(literals, value, {}, NODE_VALUE);
+  auto iterator = std::ranges::lower_bound(literals, value, {}, node_value);
   if (iterator != literals.end() && (*iterator)->value == value) {
     return **iterator;
   }
@@ -68,18 +68,21 @@ auto walk_describe_fragment(const Node *&current, const Node &root,
     return DescribeWalk::NoMatch;
   }
 
-  const char *position = fragment.data() + 1;
-  const char *const fragment_end = fragment.data() + fragment.size();
-
-  if (position >= fragment_end) {
+  if (fragment.size() == 1) {
     return DescribeWalk::Reached;
   }
 
-  while (true) {
+  const char *position = fragment.data();
+  const char *const fragment_end = fragment.data() + fragment.size();
+
+  // The separator that opens a segment is stepped over inside the walk, so
+  // a cursor still standing on one is what says another segment follows
+  while (position < fragment_end) {
+    ++position;
     const char *segment_start = position;
-    while (position < fragment_end && *position != '/') {
-      ++position;
-    }
+    const auto *const separator = static_cast<const char *>(std::memchr(
+        position, '/', static_cast<std::size_t>(fragment_end - position)));
+    position = separator == nullptr ? fragment_end : separator;
     const std::string_view segment{
         segment_start, static_cast<std::size_t>(position - segment_start)};
 
@@ -100,11 +103,6 @@ auto walk_describe_fragment(const Node *&current, const Node &root,
     }
 
     current = next;
-
-    if (position >= fragment_end) {
-      break;
-    }
-    ++position;
   }
 
   return DescribeWalk::Reached;
@@ -465,24 +463,24 @@ auto URITemplateRouter::add(const std::string_view uri_template,
 
   Node *current = nullptr;
   if (!this->base_path_.empty()) {
-    const char *base_position = this->base_path_.data() + 1;
+    const char *base_position = this->base_path_.data();
     const char *const base_end =
         this->base_path_.data() + this->base_path_.size();
-    while (true) {
+    // The separator that opens a segment is stepped over inside the walk, so
+    // a cursor still standing on one is what says another segment follows
+    while (base_position < base_end) {
+      ++base_position;
       const char *segment_start = base_position;
-      while (base_position < base_end && *base_position != '/') {
-        ++base_position;
-      }
+      const auto *const separator = static_cast<const char *>(
+          std::memchr(base_position, '/',
+                      static_cast<std::size_t>(base_end - base_position)));
+      base_position = separator == nullptr ? base_end : separator;
       const std::string_view segment{
           segment_start,
           static_cast<std::size_t>(base_position - segment_start)};
       auto &literals =
           (current != nullptr) ? current->literals : this->root_.literals;
       current = &find_or_create_literal_child(literals, segment);
-      if (base_position >= base_end) {
-        break;
-      }
-      ++base_position;
     }
   }
 
@@ -533,14 +531,11 @@ auto URITemplateRouter::add(const std::string_view uri_template,
     ++position;
   }
 
-  while (true) {
-    if (position >= end || *position == '/') {
+  while (position < end) {
+    if (*position == '/') {
       auto &literals =
           (current != nullptr) ? current->literals : this->root_.literals;
       current = &find_or_create_literal_child(literals, "");
-      if (position >= end) {
-        break;
-      }
       ++position;
       continue;
     }
@@ -596,10 +591,20 @@ auto URITemplateRouter::add(const std::string_view uri_template,
         (current != nullptr) ? current->literals : this->root_.literals;
     current = &find_or_create_literal_child(literals, segment);
 
-    if (position >= end) {
-      break;
+    // The scan above stops either on the separator that ends the segment or at
+    // the end of the template, and only a separator is stepped over
+    if (position < end) {
+      ++position;
     }
-    ++position;
+  }
+
+  // A separator that ends the template leaves an empty segment after it, which
+  // the walk above steps past rather than reads, and a template absorbed into
+  // a node that already stood for it is not walked to its end at all
+  if (!absorbed && *(end - 1) == '/') {
+    auto &literals =
+        (current != nullptr) ? current->literals : this->root_.literals;
+    current = &find_or_create_literal_child(literals, "");
   }
 
   // Every way out of the walk above either absorbed the template into a node
@@ -712,7 +717,7 @@ auto URITemplateRouter::match(const std::string_view path,
   }
 
   const Node *current = nullptr;
-  const char *position = path.data() + 1;
+  const char *position = path.data();
   const char *const path_end = path.data() + path.size();
 
   const std::vector<std::unique_ptr<Node>> *literal_children =
@@ -721,11 +726,14 @@ auto URITemplateRouter::match(const std::string_view path,
 
   std::size_t variable_index = 0;
 
-  while (true) {
+  // The separator that opens a segment is stepped over inside the walk, so
+  // a cursor still standing on one is what says another segment follows
+  while (position < path_end) {
+    ++position;
     const char *segment_start = position;
-    while (position < path_end && *position != '/') {
-      ++position;
-    }
+    const auto *const separator = static_cast<const char *>(std::memchr(
+        position, '/', static_cast<std::size_t>(path_end - position)));
+    position = separator == nullptr ? path_end : separator;
     const std::string_view segment{
         segment_start, static_cast<std::size_t>(position - segment_start)};
 
@@ -752,11 +760,6 @@ auto URITemplateRouter::match(const std::string_view path,
 
     literal_children = &current->literals;
     variable_child = &current->variable;
-
-    if (position >= path_end) {
-      break;
-    }
-    ++position;
   }
 
   // Every way out of the walk above either answers on its own or settles on a

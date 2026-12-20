@@ -264,84 +264,92 @@ inline auto parse_varname(const std::string_view input, std::size_t position)
   return position;
 }
 
+// RFC 6570 Section 2.3 writes a varspec as a varname carrying an optional
+// modifier, and reading one ends on the character that follows it
+template <bool CheckOnly>
+inline auto
+parse_varspec(const std::string_view input, std::size_t position,
+              std::vector<URITemplateVariableSpecification> *variables)
+    -> std::size_t {
+  const auto start = position;
+  position = parse_varname(input, position);
+  // A name is read whole or refused, so what comes back always stands past
+  // where the reading began
+  assert(position > start);
+  [[maybe_unused]] const auto name = input.substr(start, position - start);
+  [[maybe_unused]] std::uint16_t length = 0;
+  [[maybe_unused]] bool explode = false;
+
+  if (position >= input.size()) {
+    throw URITemplateParseError(1);
+  }
+
+  if (input[position] == ':') {
+    position++;
+    if (position >= input.size() || input[position] < '1' ||
+        input[position] > '9') {
+      throw URITemplateParseError(position + 1);
+    }
+
+    const auto prefix_start = position;
+    while (position < input.size() && input[position] >= '0' &&
+           input[position] <= '9') {
+      position++;
+      if (position - prefix_start > 4) {
+        throw URITemplateParseError(position);
+      }
+    }
+
+    const auto prefix_str = input.substr(prefix_start, position - prefix_start);
+    [[maybe_unused]] std::uint16_t value = 0;
+    for (const char character : prefix_str) {
+      value = static_cast<std::uint16_t>(
+          (value * 10) + static_cast<std::uint16_t>(character - '0'));
+    }
+
+    // RFC 6570 Section 2.4.1 writes the modifier as `%x31-39 0*3DIGIT`, so
+    // the checks above, which refuse a leading zero and stop at a fifth
+    // digit, already hold what is read to the range the grammar names
+    assert(value >= 1 && value <= 9999);
+
+    if constexpr (!CheckOnly) {
+      length = value;
+    }
+  } else if (input[position] == '*') {
+    if constexpr (!CheckOnly) {
+      explode = true;
+    }
+    position++;
+  }
+
+  if constexpr (!CheckOnly) {
+    variables->push_back(URITemplateVariableSpecification{
+        .name = name, .length = length, .explode = explode});
+  }
+
+  if (position >= input.size()) {
+    throw URITemplateParseError(1);
+  }
+
+  return position;
+}
+
+// RFC 6570 Section 2.2 writes a variable list as `varspec *( "," varspec )`,
+// so a comma is what carries the reading on to another one
 template <bool CheckOnly>
 inline auto
 parse_variable_list(const std::string_view input, std::size_t position,
                     std::vector<URITemplateVariableSpecification> *variables)
     -> std::size_t {
-  while (true) {
-    const auto start = position;
-    position = parse_varname(input, position);
-    // A name is read whole or refused, so what comes back always stands past
-    // where the reading began
-    assert(position > start);
-    [[maybe_unused]] const auto name = input.substr(start, position - start);
-    [[maybe_unused]] std::uint16_t length = 0;
-    [[maybe_unused]] bool explode = false;
+  position = parse_varspec<CheckOnly>(input, position, variables);
+  while (input[position] == ',') {
+    position = parse_varspec<CheckOnly>(input, position + 1, variables);
+  }
 
-    if (position >= input.size()) {
-      throw URITemplateParseError(1);
-    }
-
-    if (input[position] == ':') {
-      position++;
-      if (position >= input.size() || input[position] < '1' ||
-          input[position] > '9') {
-        throw URITemplateParseError(position + 1);
-      }
-
-      const auto prefix_start = position;
-      while (position < input.size() && input[position] >= '0' &&
-             input[position] <= '9') {
-        position++;
-        if (position - prefix_start > 4) {
-          throw URITemplateParseError(position);
-        }
-      }
-
-      const auto prefix_str =
-          input.substr(prefix_start, position - prefix_start);
-      [[maybe_unused]] std::uint16_t value = 0;
-      for (const char character : prefix_str) {
-        value = static_cast<std::uint16_t>(
-            (value * 10) + static_cast<std::uint16_t>(character - '0'));
-      }
-
-      // RFC 6570 Section 2.4.1 writes the modifier as `%x31-39 0*3DIGIT`, so
-      // the checks above, which refuse a leading zero and stop at a fifth
-      // digit, already hold what is read to the range the grammar names
-      assert(value >= 1 && value <= 9999);
-
-      if constexpr (!CheckOnly) {
-        length = value;
-      }
-    } else if (input[position] == '*') {
-      if constexpr (!CheckOnly) {
-        explode = true;
-      }
-      position++;
-    }
-
-    if constexpr (!CheckOnly) {
-      variables->push_back(URITemplateVariableSpecification{
-          .name = name, .length = length, .explode = explode});
-    }
-
-    if (position >= input.size()) {
-      throw URITemplateParseError(1);
-    }
-
-    // A varspec must be followed by another varspec or the expression close
-    // See https://www.rfc-editor.org/rfc/rfc6570#section-2.3
-    if (input[position] == '}') {
-      break;
-    }
-
-    if (input[position] != ',') {
-      throw URITemplateParseError(position + 1);
-    }
-
-    position++;
+  // A varspec is followed by another varspec or by the expression close
+  // See https://www.rfc-editor.org/rfc/rfc6570#section-2.3
+  if (input[position] != '}') {
+    throw URITemplateParseError(position + 1);
   }
 
   return position;
@@ -458,7 +466,7 @@ auto expand_expression(
 
     bool first_value = true;
 
-    while (true) {
+    while (response.has_value()) {
       const auto &[value, object_key, has_more] = response.value();
 
       // A value that is one of several is only ever reached by the value
@@ -537,14 +545,9 @@ auto expand_expression(
 
       first_value = false;
 
-      if (!has_more) {
-        break;
-      }
-
-      response = callback(variable.name);
-      if (!response.has_value()) {
-        break;
-      }
+      // A value is the last one unless it says that another follows, and
+      // asking for one the caller no longer has ends a composite just the same
+      response = has_more ? callback(variable.name) : std::nullopt;
     }
   }
 }

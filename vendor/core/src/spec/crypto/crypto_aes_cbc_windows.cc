@@ -29,8 +29,8 @@ auto as_buffer(const wchar_t *const value) -> PUCHAR {
 // Both directions share the setup, differing only in the transform, since
 // BCryptEncrypt and BCryptDecrypt take the same arguments over whole blocks
 auto apply_cbc(const bool encrypt, const std::string_view key,
-               const std::string_view iv, const std::string_view input)
-    -> std::optional<std::string> {
+               const std::string_view initialization_vector,
+               const std::string_view input) -> std::optional<std::string> {
   BCRYPT_ALG_HANDLE algorithm{nullptr};
   if (!BCRYPT_SUCCESS(BCryptOpenAlgorithmProvider(
           &algorithm, BCRYPT_AES_ALGORITHM, nullptr, 0))) {
@@ -46,7 +46,7 @@ auto apply_cbc(const bool encrypt, const std::string_view key,
           algorithm, &key_handle, nullptr, 0, as_buffer(key),
           static_cast<ULONG>(key.size()), 0))) {
     // The chaining vector is updated in place, so it is copied from the caller
-    std::string chaining{iv};
+    std::string chaining{initialization_vector};
     std::string output(input.size(), '\x00');
     ULONG written{0};
     const auto status{
@@ -76,16 +76,18 @@ auto apply_cbc(const bool encrypt, const std::string_view key,
 
 namespace sourcemeta::core {
 
-auto aes_cbc_encrypt(const std::string_view key, const std::string_view iv,
+auto aes_cbc_encrypt(const std::string_view key,
+                     const std::string_view initialization_vector,
                      const std::string_view plaintext)
     -> std::optional<std::string> {
-  return apply_cbc(true, key, iv, plaintext);
+  return apply_cbc(true, key, initialization_vector, plaintext);
 }
 
-auto aes_cbc_decrypt(const std::string_view key, const std::string_view iv,
+auto aes_cbc_decrypt(const std::string_view key,
+                     const std::string_view initialization_vector,
                      const std::string_view ciphertext)
     -> std::optional<std::string> {
-  return apply_cbc(false, key, iv, ciphertext);
+  return apply_cbc(false, key, initialization_vector, ciphertext);
 }
 
 } // namespace sourcemeta::core

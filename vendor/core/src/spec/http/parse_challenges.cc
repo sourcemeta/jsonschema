@@ -55,6 +55,19 @@ auto scan_token68(const std::string_view input, std::size_t position)
   return position;
 }
 
+// RFC 9110 §5.6.1.2: "A recipient MUST parse and ignore a reasonable number of
+// empty list elements", so the padding around a separator and every separator
+// that no element stands between are passed over together
+auto skip_empty_elements(const std::string_view input, std::size_t position)
+    -> std::size_t {
+  position = skip_whitespace(input, position);
+  while (position < input.size() && input[position] == ',') {
+    position = skip_whitespace(input, position + 1);
+  }
+
+  return position;
+}
+
 // A credential stands alone, so nothing but the end of the field or the
 // separator before the next challenge may follow it. A parameter instead has
 // its value there, which is what tells the two apart
@@ -72,20 +85,10 @@ auto http_parse_challenges(const std::string_view input,
                            std::vector<HTTPParsedChallenge> &challenges)
     -> bool {
   challenges.clear();
-  std::size_t position{0};
 
-  while (true) {
-    // RFC 9110 §5.6.1.2: "A recipient MUST parse and ignore a reasonable
-    // number of empty list elements"
-    position = skip_whitespace(input, position);
-    while (position < input.size() && input[position] == ',') {
-      position = skip_whitespace(input, position + 1);
-    }
-
-    if (position >= input.size()) {
-      break;
-    }
-
+  for (std::size_t position{skip_empty_elements(input, 0)};
+       position < input.size();
+       position = skip_empty_elements(input, position)) {
     // RFC 9110 §11.1: auth-scheme = token
     const auto scheme_start{position};
     const auto scheme_end{scan_token(input, scheme_start)};
@@ -121,7 +124,7 @@ auto http_parse_challenges(const std::string_view input,
 
     // RFC 9110 §11.2: auth-param = token BWS "=" BWS ( token / quoted-string )
     bool first_parameter{true};
-    while (true) {
+    while (position < input.size()) {
       const auto name_start{position};
       const auto name_end{scan_token(input, name_start)};
       if (name_end == name_start) {
@@ -195,14 +198,8 @@ auto http_parse_challenges(const std::string_view input,
       }
 
       // The separator between two parameters is the same one that separates
-      // two challenges, so §5.6.1.2 has empty elements ignored here too
-      while (position < input.size() && input[position] == ',') {
-        position = skip_whitespace(input, position + 1);
-      }
-
-      if (position >= input.size()) {
-        break;
-      }
+      // two challenges, so the empty elements are ignored here too
+      position = skip_empty_elements(input, position);
     }
 
     challenges.push_back(std::move(challenge));

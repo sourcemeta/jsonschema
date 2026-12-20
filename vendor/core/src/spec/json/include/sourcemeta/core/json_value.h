@@ -15,7 +15,7 @@
 #include <algorithm>        // std::any_of
 #include <bitset>           // std::bitset
 #include <cassert>          // assert
-#include <cmath>            // std::modf, std::trunc, std::isinf, std::isnan
+#include <cmath>            // std::trunc, std::isinf, std::isnan
 #include <concepts>         // std::same_as
 #include <cstddef>          // std::size_t, std::nullptr_t
 #include <cstdint>          // std::int64_t, std::uint8_t, std::uint64_t
@@ -490,10 +490,8 @@ public:
     switch (this->type()) {
       case Type::Integer:
         return true;
-      case Type::Real: {
-        Real integral_part = 0.0;
-        return std::modf(this->to_real(), &integral_part) == 0.0;
-      }
+      case Type::Real:
+        return std::trunc(this->to_real()) == this->to_real();
       case Type::Decimal:
         return this->to_decimal().is_integral();
       default:

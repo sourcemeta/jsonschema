@@ -424,25 +424,25 @@ auto idna_passes_bidi_rule(const std::u32string_view label) noexcept -> bool {
 
   // RFC 5893 §2 conditions 3 and 6: the label must end with a specific
   // class, optionally followed by NSM characters. The first character was held
-  // to L, R, or AL above and none of those is an NSM, so walking back from the
-  // end always reaches a character that answers, which is why the walk is
-  // spelled without an exit of its own
-  for (std::size_t index{label.size()};;) {
+  // to L, R, or AL above and none of those is an NSM, so the walk back from the
+  // end always stops at a character that answers
+  std::size_t index{label.size() - 1};
+  auto class_value{bidi_class(label[index])};
+  while (class_value == BidiClass::NonspacingMark) {
+    assert(index > 0);
     index -= 1;
-    const auto class_value{bidi_class(label[index])};
-    if (class_value == BidiClass::NonspacingMark) {
-      assert(index > 0);
-      continue;
-    }
-    if (is_rtl_label) {
-      return class_value == BidiClass::RightToLeft ||
-             class_value == BidiClass::ArabicLetter ||
-             class_value == BidiClass::EuropeanNumber ||
-             class_value == BidiClass::ArabicNumber;
-    }
-    return class_value == BidiClass::LeftToRight ||
-           class_value == BidiClass::EuropeanNumber;
+    class_value = bidi_class(label[index]);
   }
+
+  if (is_rtl_label) {
+    return class_value == BidiClass::RightToLeft ||
+           class_value == BidiClass::ArabicLetter ||
+           class_value == BidiClass::EuropeanNumber ||
+           class_value == BidiClass::ArabicNumber;
+  }
+
+  return class_value == BidiClass::LeftToRight ||
+         class_value == BidiClass::EuropeanNumber;
 }
 
 auto idna_is_valid_a_label(const std::string_view label) -> bool {

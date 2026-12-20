@@ -219,6 +219,16 @@ auto mcp_make_notification(const MCPProtocolVersion version,
                             (token != nullptr) &&
                             *token == *request_context->progress_token,
                         "Progress must echo the current request's token");
+      // The transport states the same scope for progress that the logging
+      // page states for a log message, and names both together:
+      // "Request-scoped notifications like notifications/progress and
+      // notifications/message are not delivered on the listen stream, they
+      // flow only on the response stream of the request they relate to". So a
+      // notification naming a subscription names a stream this one is not
+      // carried on
+      // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http#receiving-messages
+      internal::require(carried_subscription == nullptr,
+                        "Progress cannot be sent on a subscription stream");
     }
   }
   if (carried_subscription != nullptr) {
@@ -242,7 +252,7 @@ auto mcp_make_notification(const MCPProtocolVersion version,
     // it may carry. A JSON number is finite by construction, so asking a second
     // time would only turn a number too wide for a binary64 into an error from
     // the conversion rather than a verdict on the notification
-    // https://modelcontextprotocol.io/specification/2026-07-28/basic/utilities/progress
+    // https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/progress
     internal::require(
         (token != nullptr) && internal::valid_id(*token) &&
             (progress != nullptr) && progress->is_number() &&
@@ -285,6 +295,12 @@ auto mcp_make_notification(const MCPProtocolVersion version,
                 parameters, "reason", sourcemeta::core::MCP_HASH_REASON),
         "Invalid cancellation notification");
     if (version == MCPProtocolVersion::V_2026_07_28 && from_server) {
+      // "A server MUST send notifications/cancelled referencing a
+      // subscriptions/listen request ID when it tears down that subscription
+      // stream", and "Servers MUST NOT send notifications/cancelled for any
+      // other purpose", so the only cancellation a server has to send is the
+      // one naming the subscription it is tearing down
+      // https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/cancellation
       internal::require(
           (carried_subscription != nullptr) &&
               *carried_subscription == *identifier,

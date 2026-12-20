@@ -12,7 +12,8 @@ constexpr std::size_t TAG_BYTES{16};
 
 namespace sourcemeta::core {
 
-auto aes_gcm_seal(const std::string_view key, const std::string_view iv,
+auto aes_gcm_seal(const std::string_view key,
+                  const std::string_view initialization_vector,
                   const std::string_view associated_data,
                   const std::string_view plaintext)
     -> std::optional<AESGCMCiphertext> {
@@ -23,7 +24,8 @@ auto aes_gcm_seal(const std::string_view key, const std::string_view iv,
   auto *const output{reinterpret_cast<unsigned char *>(result.data.data())};
   if (!sourcemeta_core_aes_gcm_seal_cryptokit(
           reinterpret_cast<const unsigned char *>(key.data()), key.size(),
-          reinterpret_cast<const unsigned char *>(iv.data()), iv.size(),
+          reinterpret_cast<const unsigned char *>(initialization_vector.data()),
+          initialization_vector.size(),
           reinterpret_cast<const unsigned char *>(plaintext.data()),
           plaintext.size(),
           reinterpret_cast<const unsigned char *>(associated_data.data()),
@@ -34,14 +36,16 @@ auto aes_gcm_seal(const std::string_view key, const std::string_view iv,
   return result;
 }
 
-auto aes_gcm_open(const std::string_view key, const std::string_view iv,
+auto aes_gcm_open(const std::string_view key,
+                  const std::string_view initialization_vector,
                   const std::string_view associated_data,
                   const std::string_view ciphertext, const std::string_view tag)
     -> std::optional<std::string> {
   std::string output(ciphertext.size(), '\x00');
   if (!sourcemeta_core_aes_gcm_open_cryptokit(
           reinterpret_cast<const unsigned char *>(key.data()), key.size(),
-          reinterpret_cast<const unsigned char *>(iv.data()), iv.size(),
+          reinterpret_cast<const unsigned char *>(initialization_vector.data()),
+          initialization_vector.size(),
           reinterpret_cast<const unsigned char *>(ciphertext.data()),
           ciphertext.size(),
           reinterpret_cast<const unsigned char *>(tag.data()), tag.size(),

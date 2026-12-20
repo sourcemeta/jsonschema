@@ -73,9 +73,9 @@ auto generate_node_map(BlankNodeState &state, JSON &node_map,
     return;
   }
 
-  if (!node_map.defines(active_graph)) {
-    node_map.assign_assume_new(JSON::String{active_graph}, JSON::make_object());
-  }
+  // A walk into a graph registers that graph first, which the entry point does
+  // for the default one and the step below does for every named one it finds
+  assert(node_map.defines(active_graph));
 
   // The algorithm consumes entries of element, so work on a mutable copy.
   JSON working{element};

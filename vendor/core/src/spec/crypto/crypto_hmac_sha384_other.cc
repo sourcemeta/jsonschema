@@ -14,12 +14,12 @@ auto hmac_sha384_digest(const std::string_view key,
     -> std::array<std::uint8_t, 48> {
   // SHA-384 operates on 128-byte blocks (FIPS 180-4 Section 5.1.2), which is
   // the block size the HMAC construction pads the key to (RFC 2104 Section 2)
-  constexpr std::size_t block_size{128};
+  constexpr std::size_t BLOCK_SIZE{128};
 
   // "If the key is longer than the block size, hash it and use the result"
   // (RFC 2104 Section 2)
-  std::array<std::uint8_t, block_size> padded_key{};
-  if (key.size() > block_size) {
+  std::array<std::uint8_t, BLOCK_SIZE> padded_key{};
+  if (key.size() > BLOCK_SIZE) {
     const auto digest{sha384_digest(key)};
     std::memcpy(padded_key.data(), digest.data(), digest.size());
   } else if (!key.empty()) {
@@ -28,9 +28,9 @@ auto hmac_sha384_digest(const std::string_view key,
 
   // H((K XOR opad) || H((K XOR ipad) || message)) with ipad = 0x36 and
   // opad = 0x5c repeated to the block size (RFC 2104 Section 2)
-  std::string inner_input(block_size, '\x00');
-  std::string outer_input(block_size, '\x00');
-  for (std::size_t index = 0; index < block_size; ++index) {
+  std::string inner_input(BLOCK_SIZE, '\x00');
+  std::string outer_input(BLOCK_SIZE, '\x00');
+  for (std::size_t index = 0; index < BLOCK_SIZE; ++index) {
     inner_input[index] = static_cast<char>(padded_key[index] ^ 0x36);
     outer_input[index] = static_cast<char>(padded_key[index] ^ 0x5c);
   }

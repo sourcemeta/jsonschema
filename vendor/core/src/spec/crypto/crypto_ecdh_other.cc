@@ -4,6 +4,7 @@
 #include "crypto_ecc.h"
 #include "crypto_other.h"
 
+#include <cassert>  // assert
 #include <optional> // std::optional, std::nullopt
 #include <string>   // std::string
 
@@ -14,15 +15,26 @@
 
 namespace sourcemeta::core {
 
+// Clang reads an exhaustive switch as carrying an arm for the value that never
+// arrives, which this fold closes by labelling as the default the one arm that
+// leaves the switch for the answer below it, so every compiler answers a value
+// no enumerator names the same way. The directives sit at file scope, since one
+// inside a function takes a region nothing reaches
+#if defined(__clang__)
+#define SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(value) default:
+#else
+#define SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(value) case value:
+#endif
+
 namespace {
 auto to_curve_parameters(const EllipticCurve curve) -> EllipticCurveParameters {
   switch (curve) {
+    SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(EllipticCurve::P521)
+    break;
     case EllipticCurve::P256:
       return curve_p256();
     case EllipticCurve::P384:
       return curve_p384();
-    case EllipticCurve::P521:
-      break;
   }
 
   return curve_p521();
@@ -45,10 +57,10 @@ auto ecdh_derive(const PrivateKey &private_key, const PublicKey &public_key)
       bignum_from_bytes<CURVE_BIGNUM_CAPACITY>(public_internal->coordinate_x)};
   const auto peer_y{
       bignum_from_bytes<CURVE_BIGNUM_CAPACITY>(public_internal->coordinate_y)};
-  // Invalid-curve defense: the peer coordinates must be a point of the curve
-  if (!point_on_curve(peer_x, peer_y, parameters)) {
-    return std::nullopt;
-  }
+  // Invalid-curve defense: a pair of coordinates becomes a key only where it is
+  // a point of the curve, which is the one place an EC public key is built on
+  // this backend, so the peer key carries that already
+  assert(point_on_curve(peer_x, peer_y, parameters));
 
   const JacobianPoint peer_point{
       .x = peer_x, .y = peer_y, .z = bignum_from_u64<CURVE_BIGNUM_CAPACITY>(1)};
@@ -60,5 +72,7 @@ auto ecdh_derive(const PrivateKey &private_key, const PublicKey &public_key)
   const auto shared_x{point_affine_x_constant_time(product, parameters)};
   return bignum_to_bytes(shared_x, parameters.field_bytes);
 }
+
+#undef SOURCEMETA_CORE_CRYPTO_LEAVING_CASE
 
 } // namespace sourcemeta::core

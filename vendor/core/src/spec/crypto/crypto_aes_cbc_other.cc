@@ -28,13 +28,14 @@ auto load_block(const std::string_view data, const std::size_t offset)
 }
 } // namespace
 
-auto aes_cbc_encrypt(const std::string_view key, const std::string_view iv,
+auto aes_cbc_encrypt(const std::string_view key,
+                     const std::string_view initialization_vector,
                      const std::string_view plaintext)
     -> std::optional<std::string> {
   assert(plaintext.size() % BLOCK_BYTES == 0);
   const auto schedule{aes_expand_key(key)};
   std::string ciphertext(plaintext.size(), '\x00');
-  auto chain{load_block(iv, 0)};
+  auto chain{load_block(initialization_vector, 0)};
   for (std::size_t offset = 0; offset < plaintext.size();
        offset += BLOCK_BYTES) {
     auto block{load_block(plaintext, offset)};
@@ -51,13 +52,14 @@ auto aes_cbc_encrypt(const std::string_view key, const std::string_view iv,
   return ciphertext;
 }
 
-auto aes_cbc_decrypt(const std::string_view key, const std::string_view iv,
+auto aes_cbc_decrypt(const std::string_view key,
+                     const std::string_view initialization_vector,
                      const std::string_view ciphertext)
     -> std::optional<std::string> {
   assert(ciphertext.size() % BLOCK_BYTES == 0);
   const auto schedule{aes_expand_key(key)};
   std::string plaintext(ciphertext.size(), '\x00');
-  auto chain{load_block(iv, 0)};
+  auto chain{load_block(initialization_vector, 0)};
   for (std::size_t offset = 0; offset < ciphertext.size();
        offset += BLOCK_BYTES) {
     const auto block{load_block(ciphertext, offset)};

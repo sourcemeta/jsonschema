@@ -122,6 +122,9 @@ class BigCoefficient {
 
 public:
   std::uint64_t *words{nullptr};
+  // A coefficient stands at a length of zero only between being built and
+  // being given one, and after a move that leaves it for its destructor or for
+  // an assignment over it, so every read of a value finds a limb to read
   std::uint32_t length{0};
   std::uint32_t capacity;
 
@@ -200,8 +203,10 @@ public:
     }
   }
 
-  // Every coefficient is built with a limb to its name, so a zero is the
-  // single limb that holds nothing
+  // A coefficient stands at a length of zero only before it is given one and
+  // after a move has emptied it, and neither is read for its value, while no
+  // producer leaves an empty limb standing on top of what it hands back, so a
+  // zero is the single limb that holds nothing
   [[nodiscard]] auto is_zero() const -> bool {
     return this->length == 1 && this->words[0] == 0;
   }
@@ -233,8 +238,10 @@ public:
            (static_cast<std::uint64_t>(this->length - 1) * BASE_DIGITS);
   }
 
-  // Only a coefficient held on the heap is spelled out this way, and one
-  // reaches the heap at three limbs, so there is always a top limb to read
+  // Only a coefficient the decimal holds on the heap is spelled out this way,
+  // and one reaches that heap at three limbs. A coefficient stands at a length
+  // of zero only before it is given one and after a move has emptied it, and
+  // neither reaches here, so there is always a top limb to read
   [[nodiscard]] auto to_string() const -> std::string {
     assert(!this->is_zero());
     std::string result;
@@ -256,6 +263,10 @@ public:
   auto strip_trailing_zeros(
       const std::int32_t maximum = std::numeric_limits<std::int32_t>::max())
       -> std::int32_t {
+    // A coefficient stands at a length of zero only before it is given one and
+    // after a move has emptied it, and neither reaches here, while a zero
+    // reaches here as a single limb, since no producer leaves an empty limb
+    // standing on top, so the one state left to turn away is the zero
     assert(!this->is_zero());
     if (maximum <= 0) {
       return 0;

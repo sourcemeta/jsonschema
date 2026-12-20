@@ -10,7 +10,9 @@
 #include "parser.h"
 #include "stringify.h"
 
+#include <algorithm>   // std::min
 #include <cassert>     // assert
+#include <cstddef>     // std::size_t
 #include <iterator>    // std::cbegin, std::cend, std::prev, std::advance
 #include <memory>      // std::allocator
 #include <optional>    // std::optional, std::nullopt
@@ -320,20 +322,18 @@ auto fragment_to_pointer(const URI &uri) -> std::optional<Pointer> {
 
   JSON::String input;
   input.reserve(value.size());
-  auto rest{value.substr(1)};
-  while (true) {
-    const auto parts{split_once(rest, '/')};
+  // The end of the fragment stands in for the slash the last token lacks, so
+  // the cursor passes it once every token has been read
+  std::size_t position{1};
+  while (position <= value.size()) {
+    const auto slash{value.find('/', position)};
     input.push_back('/');
     if (!append_reference_token(input,
-                                parts.has_value() ? parts->first : rest)) {
+                                value.substr(position, slash - position))) {
       return std::nullopt;
     }
 
-    if (!parts.has_value()) {
-      break;
-    }
-
-    rest = parts->second;
+    position = std::min(slash, value.size()) + 1;
   }
 
   try {

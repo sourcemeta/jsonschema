@@ -10,8 +10,8 @@ public:
   condition(const sourcemeta::core::JSON &schema,
             const sourcemeta::core::JSON &,
             const sourcemeta::core::SchemaVocabularies &vocabularies,
-            const sourcemeta::core::SchemaFrame &,
-            const sourcemeta::core::SchemaFrame::Location &,
+            const sourcemeta::core::SchemaFrame &frame,
+            const sourcemeta::core::SchemaFrame::Location &location,
             const sourcemeta::core::SchemaWalker &,
             const sourcemeta::core::SchemaResolver &) const -> bool override {
     // The canonical form says what makes an instance valid, and none of these
@@ -40,9 +40,21 @@ public:
 
     std::vector<sourcemeta::core::JSON::String> keywords;
     for (const auto &entry : schema.as_object()) {
-      if (HYPER_SCHEMA_KEYWORDS.contains(entry.first)) {
-        keywords.push_back(entry.first);
+      if (!HYPER_SCHEMA_KEYWORDS.contains(entry.first)) {
+        continue;
       }
+
+      // A link describes schemas of its own, `targetSchema` among them, and
+      // a pointer can reach into one. Taking the keyword away would leave
+      // that reference with nowhere to land, and what it asked of the
+      // instance would go with it, so a keyword reached into stays where it is
+      if (frame.has_references_through(
+              location.pointer,
+              sourcemeta::core::WeakPointer::Token{std::cref(entry.first)})) {
+        continue;
+      }
+
+      keywords.push_back(entry.first);
     }
 
     ONLY_CONTINUE_IF(!keywords.empty());

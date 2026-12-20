@@ -4,6 +4,7 @@
 #include "crypto_sha1_other.h"
 
 #include <array>   // std::array
+#include <bit>     // std::rotl
 #include <cstddef> // std::size_t
 #include <cstdint> // std::uint8_t, std::uint32_t, std::uint64_t
 #include <cstring> // std::memcpy
@@ -11,29 +12,24 @@
 
 namespace {
 
-inline constexpr auto rotate_left(std::uint32_t value,
-                                  std::uint64_t count) noexcept
-    -> std::uint32_t {
-  return (value << count) | (value >> (32u - count));
-}
-
-// Equivalent to (x & y) ^ (~x & z) but avoids a bitwise NOT
+// Equivalent to taking the second where the first is set and the third where it
+// is clear, without the bitwise NOT that spelling needs
 // (RFC 3174 Section 5, rounds 0 to 19)
-inline constexpr auto choice(std::uint32_t x, std::uint32_t y,
-                             std::uint32_t z) noexcept -> std::uint32_t {
-  return z ^ (x & (y ^ z));
+constexpr auto choice(std::uint32_t selector, std::uint32_t when_set,
+                      std::uint32_t when_clear) noexcept -> std::uint32_t {
+  return when_clear ^ (selector & (when_set ^ when_clear));
 }
 
 // RFC 3174 Section 5, rounds 20 to 39 and 60 to 79
-inline constexpr auto parity(std::uint32_t x, std::uint32_t y,
-                             std::uint32_t z) noexcept -> std::uint32_t {
-  return x ^ y ^ z;
+constexpr auto parity(std::uint32_t first, std::uint32_t second,
+                      std::uint32_t third) noexcept -> std::uint32_t {
+  return first ^ second ^ third;
 }
 
 // RFC 3174 Section 5, rounds 40 to 59
-inline constexpr auto majority(std::uint32_t x, std::uint32_t y,
-                               std::uint32_t z) noexcept -> std::uint32_t {
-  return (x & y) ^ (x & z) ^ (y & z);
+constexpr auto majority(std::uint32_t first, std::uint32_t second,
+                        std::uint32_t third) noexcept -> std::uint32_t {
+  return (first & second) ^ (first & third) ^ (second & third);
 }
 
 inline auto sha1_process_block(const unsigned char *block,
@@ -54,9 +50,9 @@ inline auto sha1_process_block(const unsigned char *block,
   // Extend the message schedule (RFC 3174 Section 6.1 step b)
   for (std::uint64_t index = 16u; index < 80u; ++index) {
     schedule_data[index] =
-        rotate_left(schedule_data[index - 3u] ^ schedule_data[index - 8u] ^
-                        schedule_data[index - 14u] ^ schedule_data[index - 16u],
-                    1u);
+        std::rotl(schedule_data[index - 3u] ^ schedule_data[index - 8u] ^
+                      schedule_data[index - 14u] ^ schedule_data[index - 16u],
+                  1);
   }
 
   auto working = state;
@@ -85,13 +81,13 @@ inline auto sha1_process_block(const unsigned char *block,
       round_constant = 0xca62c1d6U;
     }
 
-    const auto temporary = rotate_left(working_data[0], 5u) + function_value +
+    const auto temporary = std::rotl(working_data[0], 5) + function_value +
                            working_data[4] + schedule_data[round_index] +
                            round_constant;
 
     working_data[4] = working_data[3];
     working_data[3] = working_data[2];
-    working_data[2] = rotate_left(working_data[1], 30u);
+    working_data[2] = std::rotl(working_data[1], 30);
     working_data[1] = working_data[0];
     working_data[0] = temporary;
   }

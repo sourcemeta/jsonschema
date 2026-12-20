@@ -44,7 +44,10 @@
 
 #include <csignal> // sigset_t, sigemptyset, sigaddset, sigismember, sigpending, sigwait, SIGPIPE, SIG_BLOCK, SIG_SETMASK
 
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+// POSIX.1-2024 XSH 3 exec requires this variable to be declared by the user to
+// be used directly, so it stays even where an implementation extension of its
+// own declares it
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables,readability-redundant-declaration)
 extern char **environ;
 #endif
 
@@ -295,10 +298,10 @@ public:
 
     // Only consume it if the caller was not already blocking it, as otherwise
     // the instance belongs to whoever established that mask
-    if (!sigismember(&this->previous_, SIGPIPE)) {
+    if (sigismember(&this->previous_, SIGPIPE) == 0) {
       sigset_t pending;
       sigemptyset(&pending);
-      if (sigpending(&pending) == 0 && sigismember(&pending, SIGPIPE)) {
+      if (sigpending(&pending) == 0 && sigismember(&pending, SIGPIPE) == 1) {
         sigset_t target;
         sigemptyset(&target);
         sigaddset(&target, SIGPIPE);

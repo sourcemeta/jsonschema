@@ -718,7 +718,13 @@ auto detect_crc32_fold() noexcept -> bool {
 
 const auto CRC32_FOLD_AVAILABLE{detect_crc32_fold()};
 #else
-const auto CRC32_FOLD_AVAILABLE{__builtin_cpu_supports("pclmul") != 0};
+// The two compilers that take this branch disagree on the result type, and
+// converting it where it is stored is a narrowing one of them refuses
+auto detect_crc32_fold() noexcept -> bool {
+  return __builtin_cpu_supports("pclmul");
+}
+
+const auto CRC32_FOLD_AVAILABLE{detect_crc32_fold()};
 #endif
 
 // Moving a 128-bit vector forward by a number of 128-bit vectors multiplies
@@ -841,6 +847,21 @@ auto crc32_fold(const std::uint32_t checksum, const std::uint8_t *&data,
   return crc32_reduce(lanes[0]);
 }
 
+// Folds with the carry-less multiplication only where the processor carries it,
+// and hands the checksum back untouched where it does not, leaving the input to
+// the hardware or software steps that follow. The processor is asked once,
+// ahead of any checksum, since what it answers cannot change while the program
+// runs
+auto crc32_fold_if_available(const std::uint32_t checksum,
+                             const std::uint8_t *&data,
+                             std::size_t &remaining) noexcept -> std::uint32_t {
+  if (CRC32_FOLD_AVAILABLE) {
+    return crc32_fold(checksum, data, remaining);
+  }
+
+  return checksum;
+}
+
 } // namespace
 #endif
 
@@ -858,8 +879,8 @@ auto crc32_update(const std::uint32_t previous, const std::string_view input)
 
 #ifdef SOURCEMETA_CORE_CRYPTO_CRC32_FOLD
   // Carry-less multiplication folds a whole vector of input at a time
-  if (remaining >= CRC32_FOLD_MINIMUM && CRC32_FOLD_AVAILABLE) {
-    checksum = crc32_fold(checksum, data, remaining);
+  if (remaining >= CRC32_FOLD_MINIMUM) {
+    checksum = crc32_fold_if_available(checksum, data, remaining);
   }
 #endif
 
