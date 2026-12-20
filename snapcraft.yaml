@@ -35,6 +35,7 @@ parts:
     cmake-parameters:
       - -DCMAKE_BUILD_TYPE:STRING=Release
       - -DJSONSCHEMA_USE_SYSTEM_CURL:BOOL=ON
+      - -DJSONSCHEMA_PORTABLE:BOOL=ON
     override-pull: |
       craftctl default
       craftctl set version="$(tr -d '\n\r' < VERSION)"
