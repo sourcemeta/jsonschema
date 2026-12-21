@@ -1,0 +1,30 @@
+WRITE schema.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object"
+}
+EOF
+
+WRITE data.json UNTIL EOF
+{}
+EOF
+
+RUN filter schema.json data.json STDIN /dev/null IN . INTO result_0.txt EXPECTING 5
+
+WRITE expected_0.txt UNTIL EOF
+2> error: The dataset must be a .jsonl or .jsonl.gz file, or '-' for standard input
+2>
+2> For example: jsonschema filter path/to/schema.json path/to/dataset.jsonl
+EOF
+
+COMPARE result_0.txt AGAINST expected_0.txt
+
+RUN filter schema.json data.json --json STDIN /dev/null IN . INTO result_0_json.txt EXPECTING 5
+
+WRITE expected_0_json.txt UNTIL EOF
+1> {
+1>   "error": "The dataset must be a .jsonl or .jsonl.gz file, or '-' for standard input"
+1> }
+EOF
+
+COMPARE result_0_json.txt AGAINST expected_0_json.txt

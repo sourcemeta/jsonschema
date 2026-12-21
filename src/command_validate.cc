@@ -87,60 +87,6 @@ auto get_schema_template(
       positions);
 }
 
-// The schema half of the same job: bundle, frame, settle the entry point, and
-// compile
-auto get_plain_schema_template(
-    const sourcemeta::core::JSON &schema,
-    const sourcemeta::core::Options &options,
-    const sourcemeta::core::SchemaResolver &resolver,
-    const std::string &dialect, const std::string &default_id,
-    const std::filesystem::path &display_path,
-    const sourcemeta::core::PointerPositionTracker &positions,
-    const bool fast_mode) -> sourcemeta::blaze::Template {
-  const auto bundled{sourcemeta::jsonschema::bundle_for_evaluation(
-      schema, resolver, dialect, default_id, display_path, positions)};
-
-  const auto frame{sourcemeta::jsonschema::frame_for_evaluation(
-      bundled, resolver, dialect, default_id, display_path, positions)};
-
-  std::string entrypoint_uri{frame.root()};
-  if (options.contains("entrypoint") && !options.at("entrypoint").empty()) {
-    try {
-      entrypoint_uri = sourcemeta::jsonschema::resolve_entrypoint(
-          frame, options.at("entrypoint").front());
-    } catch (const sourcemeta::blaze::CompilerInvalidEntryPoint &error) {
-      throw sourcemeta::core::FileError<
-          sourcemeta::blaze::CompilerInvalidEntryPoint>(display_path, error);
-    }
-  }
-
-  return get_schema_template(bundled, resolver, frame, entrypoint_uri,
-                             fast_mode, options, display_path, positions);
-}
-
-// A description holds many schemas and no root one, so which of them to
-// validate against is the caller's to say. From the entry point onwards
-// nothing here is particular to OpenAPI
-auto get_openapi_schema_template(
-    sourcemeta::core::JSON &document, const sourcemeta::core::Options &options,
-    const sourcemeta::core::SchemaResolver &resolver,
-    const std::optional<sourcemeta::blaze::Configuration> &configuration,
-    const std::string &dialect, const std::string &openapi_base,
-    const std::filesystem::path &display_path,
-    const sourcemeta::core::PointerPositionTracker &positions,
-    const bool fast_mode) -> sourcemeta::blaze::Template {
-  return sourcemeta::jsonschema::with_openapi_entrypoint(
-      document, options, resolver,
-      sourcemeta::jsonschema::openapi_resolver(
-          options, options.contains("http"), dialect, configuration),
-      openapi_base, display_path, positions,
-      [&](const sourcemeta::core::SchemaFrame &frame,
-          const std::string &entrypoint_uri) {
-        return get_schema_template(document, resolver, frame, entrypoint_uri,
-                                   fast_mode, options, display_path, positions);
-      });
-}
-
 auto parse_loop(const sourcemeta::core::Options &options) -> std::uint64_t {
   if (options.contains("loop")) {
     return std::stoull(std::string{options.at("loop").front()});
@@ -503,8 +449,6 @@ auto sourcemeta::jsonschema::validate(const sourcemeta::core::Options &options)
     throw NotSchemaError{display_path};
   }
 
-  const auto &schema{parsed_schema.document};
-
   const auto &custom_resolver{
       resolver(options, options.contains("http"), dialect, configuration)};
 
@@ -533,20 +477,17 @@ auto sourcemeta::jsonschema::validate(const sourcemeta::core::Options &options)
         "Re-compile the template with --format-assertion instead"};
   }
 
-  const auto schema_default_id{sourcemeta::jsonschema::default_id(
-      schema_resolution_base, schema_from_stdin)};
-
-  const auto schema_template{
-      is_openapi
-          ? get_openapi_schema_template(
-                parsed_schema.document, options, custom_resolver, configuration,
-                dialect,
-                sourcemeta::jsonschema::openapi_default_id(
-                    schema_resolution_base, schema_from_stdin),
-                display_path, parsed_schema.positions, fast_mode)
-          : get_plain_schema_template(schema, options, custom_resolver, dialect,
-                                      schema_default_id, display_path,
-                                      parsed_schema.positions, fast_mode)};
+  const auto schema_template{compile_schema_with(
+      parsed_schema.document, is_openapi, options, custom_resolver,
+      configuration, dialect, schema_resolution_base, schema_from_stdin,
+      display_path, parsed_schema.positions,
+      [&](const sourcemeta::core::JSON &bundled,
+          const sourcemeta::core::SchemaFrame &frame,
+          const std::string &entrypoint_uri) {
+        return get_schema_template(bundled, custom_resolver, frame,
+                                   entrypoint_uri, fast_mode, options,
+                                   display_path, parsed_schema.positions);
+      })};
 
   sourcemeta::blaze::Evaluator evaluator;
 

@@ -163,6 +163,13 @@ constexpr std::string_view USAGE_COMMANDS{R"EOF(   version / --version / -v
        default. Pass --fast/-f to optimise for speed at the expense of
        validation error quality.
 
+   filter <schema.json|.yaml|-> <dataset.jsonl|.jsonl.gz|->
+          [--extension/-e <extension>] [--ignore/-i <schemas-or-directories>]
+          [--entrypoint/-p <pointer|uri>] [--format-assertion/-F]
+
+       Filter a JSONL dataset (raw, GZIP-compressed, or via standard input)
+       and print the documents matching the given schema to standard output.
+
    llm <schema.json|.yaml> --ask/-a <prompt> --url/-u <completion-url>
        --model/-m <model> [--param/-p <pointer>=<value>] [--raw/-R]
        [--upgrade/-U draft4|draft6|draft7|2019-09|2020-12]
@@ -437,6 +444,16 @@ auto jsonschema_main(const std::string &program, const std::string &command,
     app.option("ignore", {"i"});
     parse_options(app, argc, argv, {.skip = 1});
     sourcemeta::jsonschema::rdf(app);
+    return EXIT_SUCCESS;
+  }
+
+  if (command == "filter") {
+    app.flag("format-assertion", {"F"});
+    app.option("entrypoint", {"p"});
+    app.option("extension", {"e"});
+    app.option("ignore", {"i"});
+    parse_options(app, argc, argv, {.skip = 1});
+    sourcemeta::jsonschema::filter(app);
     return EXIT_SUCCESS;
   }
 

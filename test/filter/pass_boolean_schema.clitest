@@ -1,0 +1,28 @@
+WRITE true.json UNTIL EOF
+true
+EOF
+
+WRITE false.json UNTIL EOF
+false
+EOF
+
+WRITE dataset.jsonl UNTIL EOF
+1
+"hello"
+{"a":1}
+EOF
+
+RUN filter true.json dataset.jsonl --default-dialect https://json-schema.org/draft/2020-12/schema STDIN /dev/null IN . INTO result_true.txt EXPECTING 0
+RUN filter false.json dataset.jsonl --default-dialect https://json-schema.org/draft/2020-12/schema STDIN /dev/null IN . INTO result_false.txt EXPECTING 0
+
+WRITE expected_true.txt UNTIL EOF
+1> 1
+1> "hello"
+1> {"a":1}
+EOF
+
+WRITE expected_false.txt UNTIL EOF
+EOF
+
+COMPARE result_true.txt AGAINST expected_true.txt
+COMPARE result_false.txt AGAINST expected_false.txt

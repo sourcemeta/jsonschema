@@ -1,0 +1,42 @@
+WRITE defs.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/defs.json",
+  "type": "object",
+  "required": ["tag"],
+  "properties": {
+    "tag": { "type": "string", "minLength": 2 }
+  }
+}
+EOF
+
+WRITE schema.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "node": {
+      "type": "object",
+      "required": ["meta"],
+      "properties": {
+        "meta": { "$ref": "https://example.com/defs.json" },
+        "child": { "$ref": "#/$defs/node" }
+      }
+    }
+  },
+  "$ref": "#/$defs/node"
+}
+EOF
+
+WRITE dataset.jsonl UNTIL EOF
+{"meta": {"tag": "ok"}, "child": {"meta": {"tag": "deep"}}}
+{"meta": {"tag": "ok"}, "child": {"meta": {"tag": "x"}}}
+{"meta": {"tag": "x"}}
+EOF
+
+RUN filter schema.json dataset.jsonl --resolve defs.json STDIN /dev/null IN . INTO result_0.txt EXPECTING 0
+
+WRITE expected_0.txt UNTIL EOF
+1> {"meta":{"tag":"ok"},"child":{"meta":{"tag":"deep"}}}
+EOF
+
+COMPARE result_0.txt AGAINST expected_0.txt

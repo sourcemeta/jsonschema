@@ -1,0 +1,64 @@
+WRITE schema_draft07.json UNTIL EOF
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "item": {
+      "type": "object",
+      "required": ["email"],
+      "properties": {
+        "email": { "type": "string", "format": "email" }
+      }
+    }
+  },
+  "type": "object",
+  "required": ["user"],
+  "properties": {
+    "user": { "$ref": "#/definitions/item" }
+  }
+}
+EOF
+
+WRITE schema_draft04.json UNTIL EOF
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "integer",
+  "minimum": 10,
+  "exclusiveMinimum": true
+}
+EOF
+
+WRITE dataset_email.jsonl UNTIL EOF
+{"user": {"email": "not-an-email"}}
+{"user": {"email": "user@example.com"}}
+EOF
+
+WRITE dataset_ep.jsonl UNTIL EOF
+{"email": "not-an-email"}
+{"email": "user@example.com"}
+EOF
+
+WRITE dataset_num.jsonl UNTIL EOF
+10
+11
+EOF
+
+RUN filter schema_draft07.json dataset_email.jsonl --format-assertion STDIN /dev/null IN . INTO result_fmt.txt EXPECTING 0
+RUN filter schema_draft07.json dataset_ep.jsonl --entrypoint '#/definitions/item' STDIN /dev/null IN . INTO result_ep.txt EXPECTING 0
+RUN filter schema_draft04.json dataset_num.jsonl STDIN /dev/null IN . INTO result_d4.txt EXPECTING 0
+
+WRITE expected_fmt.txt UNTIL EOF
+1> {"user":{"email":"user@example.com"}}
+EOF
+
+WRITE expected_ep.txt UNTIL EOF
+1> {"email":"not-an-email"}
+1> {"email":"user@example.com"}
+EOF
+
+WRITE expected_d4.txt UNTIL EOF
+1> 11
+EOF
+
+COMPARE result_fmt.txt AGAINST expected_fmt.txt
+COMPARE result_ep.txt AGAINST expected_ep.txt
+COMPARE result_d4.txt AGAINST expected_d4.txt

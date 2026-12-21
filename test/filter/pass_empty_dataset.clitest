@@ -1,0 +1,27 @@
+WRITE schema.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object"
+}
+EOF
+
+WRITE empty.jsonl UNTIL EOF
+EOF
+
+WRITE whitespace.jsonl UNTIL EOF
+   
+	
+  
+EOF
+
+RUN filter schema.json empty.jsonl STDIN /dev/null IN . INTO result_empty.txt EXPECTING 0
+RUN filter schema.json whitespace.jsonl STDIN /dev/null IN . INTO result_ws.txt EXPECTING 0
+RUN filter schema.json - STDIN empty.jsonl IN . INTO result_stdin.txt EXPECTING 0
+
+WRITE expected_empty.txt UNTIL EOF
+2> warning: The JSONL file is empty
+EOF
+
+COMPARE result_empty.txt AGAINST expected_empty.txt
+COMPARE result_ws.txt AGAINST expected_empty.txt
+COMPARE result_stdin.txt AGAINST expected_empty.txt
