@@ -201,7 +201,9 @@ private:
     const auto &nodes{this->document_.nodes};
     auto current{ROOT_NODE};
     bool entering{true};
-    while (true) {
+    // The root carries neither a sibling nor a parent, so the step that leaves
+    // a node carries the walk off the end of the tree once the root is left
+    while (current != NO_NODE) {
       if (entering && !is_leaf_type(nodes[current].type) &&
           nodes[current].first_child != NO_NODE) {
         current = nodes[current].first_child;
@@ -210,10 +212,6 @@ private:
 
       if (nodes[current].type == NodeType::FootnoteDefinition) {
         this->register_definition(current);
-      }
-
-      if (current == ROOT_NODE) {
-        break;
       }
 
       entering = nodes[current].next != NO_NODE;

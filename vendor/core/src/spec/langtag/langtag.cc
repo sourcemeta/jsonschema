@@ -28,6 +28,8 @@ auto subtag_at(const std::string_view value, const std::size_t position)
 }
 
 // Advance past a subtag of the given length, and the separating hyphen if any.
+// The cursor stops at the end of the value rather than running past it, so a
+// walk over the subtags is over once it arrives there
 auto advance(const std::string_view value, std::size_t &position,
              const std::size_t length) -> void {
   position += length;
@@ -112,7 +114,7 @@ auto seen_variant(const std::string_view value, const std::size_t begin,
 auto parse_variants(const std::string_view value, std::size_t &position)
     -> bool {
   const auto begin{position};
-  while (true) {
+  while (position < value.size()) {
     const auto variant{subtag_at(value, position)};
     const bool matches{(variant.size() >= 5 && variant.size() <= 8 &&
                         sourcemeta::core::is_alphanum(variant)) ||
@@ -135,7 +137,7 @@ auto parse_variants(const std::string_view value, std::size_t &position)
 auto consume_subtags(const std::string_view value, std::size_t &position,
                      const std::size_t minimum_length) -> bool {
   std::size_t count{0};
-  while (true) {
+  while (position < value.size()) {
     const auto subtag{subtag_at(value, position)};
     if (subtag.size() < minimum_length || subtag.size() > 8 ||
         !sourcemeta::core::is_alphanum(subtag)) {
@@ -152,7 +154,7 @@ auto consume_subtags(const std::string_view value, std::size_t &position,
 auto parse_extensions(const std::string_view value, std::size_t &position)
     -> bool {
   std::uint64_t seen{0};
-  while (true) {
+  while (position < value.size()) {
     const auto singleton{subtag_at(value, position)};
     if (singleton.size() != 1) {
       break;

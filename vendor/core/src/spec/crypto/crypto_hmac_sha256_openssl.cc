@@ -43,24 +43,25 @@ namespace sourcemeta::core {
 auto hmac_sha256_digest(const std::string_view key,
                         const std::span<const std::string_view> message)
     -> std::array<std::uint8_t, 32> {
-  static const HmacAlgorithm algorithm;
-  auto *context = EVP_MAC_CTX_new(algorithm.handle);
+  static const HmacAlgorithm ALGORITHM;
+  auto *context = EVP_MAC_CTX_new(ALGORITHM.handle);
   if (context == nullptr) {
     throw CryptoError("Could not allocate OpenSSL MAC context");
   }
 
   // The parameter interface is not const-qualified but never writes through
   // the pointer
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+  auto *const digest_name{const_cast<char *>("SHA256")};
   std::array<OSSL_PARAM, 2> parameters{
-      {OSSL_PARAM_construct_utf8_string(OSSL_MAC_PARAM_DIGEST,
-                                        const_cast<char *>("SHA256"), 0),
+      {OSSL_PARAM_construct_utf8_string(OSSL_MAC_PARAM_DIGEST, digest_name, 0),
        OSSL_PARAM_construct_end()}};
 
   // An empty view may carry a null pointer, which the MAC interface would
   // interpret as a request to reuse a previously set key
-  static constexpr unsigned char empty_key{0x00};
+  static constexpr unsigned char EMPTY_KEY{0x00};
   const auto *key_data{
-      key.empty() ? &empty_key
+      key.empty() ? &EMPTY_KEY
                   : reinterpret_cast<const unsigned char *>(key.data())};
 
   auto success{EVP_MAC_init(context, key_data, key.size(), parameters.data()) ==

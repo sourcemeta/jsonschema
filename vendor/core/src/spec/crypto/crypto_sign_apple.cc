@@ -221,21 +221,23 @@ auto encode_ecdsa_signature(const std::string_view der,
     return std::nullopt;
   }
 
-  const auto r{sourcemeta::core::der_read(sequence->content)};
-  if (!r.has_value() || r->tag != 0x02) {
+  const auto first_half{sourcemeta::core::der_read(sequence->content)};
+  if (!first_half.has_value() || first_half->tag != 0x02) {
     return std::nullopt;
   }
 
-  const auto s{sourcemeta::core::der_read(r->rest)};
-  if (!s.has_value() || s->tag != 0x02) {
+  const auto second_half{sourcemeta::core::der_read(first_half->rest)};
+  if (!second_half.has_value() || second_half->tag != 0x02) {
     return std::nullopt;
   }
 
   std::string raw;
   raw.append(sourcemeta::core::pad_left(
-      sourcemeta::core::strip_left(r->content, '\x00'), field_bytes, '\x00'));
+      sourcemeta::core::strip_left(first_half->content, '\x00'), field_bytes,
+      '\x00'));
   raw.append(sourcemeta::core::pad_left(
-      sourcemeta::core::strip_left(s->content, '\x00'), field_bytes, '\x00'));
+      sourcemeta::core::strip_left(second_half->content, '\x00'), field_bytes,
+      '\x00'));
   return raw;
 }
 
@@ -555,11 +557,7 @@ auto derive_public_key(const PrivateKey &key) -> std::optional<PublicKey> {
       const auto point{internal->edwards_curve == EdwardsCurve::Ed25519
                            ? edwards25519_public_key(internal->edwards_seed)
                            : edwards448_public_key(internal->edwards_seed)};
-      if (!point.has_value()) {
-        return std::nullopt;
-      }
-
-      return make_eddsa_public_key(internal->edwards_curve, point.value());
+      return make_eddsa_public_key(internal->edwards_curve, point);
     }
   }
 

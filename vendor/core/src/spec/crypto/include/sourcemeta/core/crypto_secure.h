@@ -126,8 +126,13 @@ template <typename T> struct SecureAllocator {
 
   /// Allocate storage for the given number of objects.
   [[nodiscard]] auto allocate(const std::size_t count) -> T * {
-    if (count > std::numeric_limits<std::size_t>::max() / sizeof(T)) {
-      throw std::bad_array_new_length{};
+    // No count of byte sized objects reaches past the largest one there is, so
+    // the request is left unchecked for those rather than compiled in as a
+    // comparison nothing can satisfy
+    if constexpr (sizeof(T) > 1) {
+      if (count > std::numeric_limits<std::size_t>::max() / sizeof(T)) {
+        throw std::bad_array_new_length{};
+      }
     }
 
     return static_cast<T *>(

@@ -1,7 +1,9 @@
+#include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/http.h>
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonrpc.h>
 #include <sourcemeta/core/mcp.h>
+#include <sourcemeta/core/time.h>
 #include <sourcemeta/core/unicode.h>
 #include <sourcemeta/core/uri.h>
 
@@ -88,6 +90,14 @@ auto mcp_serialize_resource_annotations(
   if (mcp_protocol_version_at_least(version,
                                     MCPProtocolVersion::V_2025_06_18) &&
       internal::validation::reportable(annotations.last_modified)) {
+    // A descriptor passing through a list builder is held to this member's
+    // format, so the typed struct is held to it as well. Otherwise the two
+    // ways of naming the same annotation disagree, and the calendar format
+    // this module's own writer emits is accepted by one and refused by the
+    // other
+    internal::require(
+        sourcemeta::core::is_rfc3339_datetime(annotations.last_modified),
+        "Annotation last modified must be an RFC 3339 timestamp");
     result.assign_assume_new("lastModified", JSON{annotations.last_modified},
                              MCP_HASH_LAST_MODIFIED);
   }
@@ -193,6 +203,12 @@ auto mcp_make_resource_blob_content(const JSON::StringView uri,
                                     const JSON::StringView mime_type,
                                     const JSON::StringView blob) -> JSON {
   require_resource_contents(uri, mime_type, blob);
+  // The entry reports what it carries as "A base64-encoded string representing
+  // the binary data of the item", so a payload in another encoding reports
+  // binary no reader recovers
+  // https://modelcontextprotocol.io/specification/2026-07-28/schema#blobresourcecontents
+  internal::require(sourcemeta::core::is_base64(blob),
+                    "Resource blob must be base64");
   auto result{JSON::make_object()};
   result.assign_assume_new("uri", JSON{uri}, MCP_HASH_URI);
   if (internal::validation::reportable(mime_type)) {

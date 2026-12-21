@@ -398,14 +398,11 @@ static auto embedded_metaschema_chain_accepts(
   const auto *current{candidate.schema};
   std::string_view current_identifier{candidate.identifier};
 
-  while (true) {
+  while (visited.size() < BASE_DIALECT_CHAIN_LIMIT) {
     // The meta-schema is present, but its chain can never terminate at an
     // official base dialect, just like a self-descriptive or cyclic
-    // meta-schema that the resolver knows about. A chain that goes deeper than
-    // any document means is refused here too, as the resolver can answer every
-    // link with a fresh one and so keep this walk going for ever
-    if (visited.size() >= BASE_DIALECT_CHAIN_LIMIT ||
-        !visited.emplace(current_identifier).second || !current->is_object()) {
+    // meta-schema that the resolver knows about
+    if (!visited.emplace(current_identifier).second || !current->is_object()) {
       throw sourcemeta::core::SchemaUnknownBaseDialectError();
     }
 
@@ -453,6 +450,11 @@ static auto embedded_metaschema_chain_accepts(
     current = &resolved.back();
     current_identifier = dialect_uri;
   }
+
+  // A chain that goes deeper than any document means is refused, as the
+  // resolver can answer every link with a fresh one and so keep this walk
+  // going for ever
+  throw sourcemeta::core::SchemaUnknownBaseDialectError();
 }
 
 // A meta-schema that the document embeds takes precedence over what the

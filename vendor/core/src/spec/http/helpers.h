@@ -64,66 +64,96 @@ inline auto http_media_specificity(const std::string_view range,
   return 2;
 }
 
-template <typename Visitor>
-inline auto http_for_each_list_entry(const std::string_view header,
-                                     Visitor visit) -> void {
-  std::size_t position{0};
-  while (position < header.size()) {
-    while (position < header.size() && http_is_ows(header[position])) {
-      ++position;
-    }
-    std::size_t end_position{position};
-    bool in_quotes{false};
-    while (end_position < header.size()) {
-      const char current{header[end_position]};
-      if (in_quotes) {
-        if (current == '\\' && end_position + 1 < header.size()) {
-          ++end_position;
-        } else if (current == '"') {
-          in_quotes = false;
-        }
-      } else if (current == '"') {
-        in_quotes = true;
-      } else if (current == ',') {
-        break;
-      }
-      ++end_position;
-    }
-    std::size_t entry_end{end_position};
-    while (entry_end > position && http_is_ows(header[entry_end - 1])) {
-      --entry_end;
-    }
-    if (position < entry_end) {
-      visit(http_subview(header, position, entry_end - position));
-    }
-    position = (end_position < header.size()) ? end_position + 1 : end_position;
-  }
-}
-
-inline auto http_split_entry(const std::string_view entry) noexcept
-    -> std::pair<std::string_view, std::string_view> {
-  std::size_t semicolon{0};
+// RFC 9110 §5.6.4: "The backslash octet ("\") can be used as a single-octet
+// quoting mechanism within quoted-string and comment constructs", so a
+// delimiter inside a quoted-string is content rather than a boundary, and so
+// is the double quote a backslash stands before. The scan stops on the first
+// delimiter outside a quoted-string, or on the end of the value when it
+// carries none, which leaves an unterminated quoted-string running to the end
+// rather than reopening the search
+inline auto http_scan_to_delimiter(const std::string_view value,
+                                   std::size_t position,
+                                   const char delimiter) noexcept
+    -> std::size_t {
   bool in_quotes{false};
-  // RFC 9110 §8.8.3: "etagc = %x21 / %x23-7E / obs-text", so a semicolon
-  // inside a double-quoted value is content and must not split the entry from
-  // its parameters
-  while (semicolon < entry.size()) {
-    const char current{entry[semicolon]};
+  while (position < value.size()) {
+    const char current{value[position]};
     if (in_quotes) {
-      if (current == '\\' && semicolon + 1 < entry.size()) {
-        ++semicolon;
+      if (current == '\\' && position + 1 < value.size()) {
+        ++position;
       } else if (current == '"') {
         in_quotes = false;
       }
     } else if (current == '"') {
       in_quotes = true;
-    } else if (current == ';') {
+    } else if (current == delimiter) {
       break;
     }
-    ++semicolon;
+    ++position;
   }
+  return position;
+}
+
+// RFC 9110 §5.6.1.2: "#element => [ element ] *( OWS "," OWS [ element ] )", so
+// the padding around a separator belongs to neither entry beside it. The
+// position is left past the separator that closed the entry, or at the end of
+// the header when none did, and an entry made of nothing but padding comes
+// back empty
+inline auto http_next_list_entry(const std::string_view header,
+                                 std::size_t &position) noexcept
+    -> std::string_view {
+  while (position < header.size() && http_is_ows(header[position])) {
+    ++position;
+  }
+  const auto end_position{http_scan_to_delimiter(header, position, ',')};
+  std::size_t entry_end{end_position};
+  while (entry_end > position && http_is_ows(header[entry_end - 1])) {
+    --entry_end;
+  }
+  const auto entry{http_subview(header, position, entry_end - position)};
+  position = (end_position < header.size()) ? end_position + 1 : end_position;
+  return entry;
+}
+
+template <typename Visitor>
+inline auto http_for_each_list_entry(const std::string_view header,
+                                     Visitor visit) -> void {
+  std::size_t position{0};
+  while (position < header.size()) {
+    const auto entry{http_next_list_entry(header, position)};
+    if (!entry.empty()) {
+      visit(entry);
+    }
+  }
+}
+
+// RFC 9110 §8.8.3: "etagc = %x21 / %x23-7E / obs-text", so a semicolon inside
+// a double-quoted value is content and must not split the entry from its
+// parameters
+inline auto http_split_entry(const std::string_view entry) noexcept
+    -> std::pair<std::string_view, std::string_view> {
+  const auto semicolon{http_scan_to_delimiter(entry, 0, ';')};
   return {http_trim_trailing_ows(http_subview(entry, 0, semicolon)),
           http_subview(entry, semicolon, entry.size() - semicolon)};
+}
+
+// RFC 9110 §5.6.6: "parameters = *( OWS ";" OWS [ parameter ] )", so the
+// repetition admits a separator that no parameter follows, which comes back
+// empty. Splitting an entry from its parameters keeps the semicolon with them,
+// and the scan of each parameter ends on the next one, so one always stands
+// where a parameter begins
+inline auto http_next_parameter(const std::string_view parameters,
+                                std::size_t &position) noexcept
+    -> std::string_view {
+  assert(parameters[position] == ';');
+  ++position;
+  while (position < parameters.size() && http_is_ows(parameters[position])) {
+    ++position;
+  }
+  const auto end_position{http_scan_to_delimiter(parameters, position, ';')};
+  const auto raw{http_subview(parameters, position, end_position - position)};
+  position = end_position;
+  return raw;
 }
 
 template <typename Visitor>
@@ -131,41 +161,12 @@ inline auto http_for_each_parameter(const std::string_view parameters,
                                     Visitor visit) -> void {
   std::size_t position{0};
   while (position < parameters.size()) {
-    // Splitting an entry from its parameters keeps the semicolon with them,
-    // and the scan of each parameter ends on the next one, so one always
-    // stands where a parameter begins
-    assert(parameters[position] == ';');
-    ++position;
-    while (position < parameters.size() && http_is_ows(parameters[position])) {
-      ++position;
-    }
-    std::size_t end_position{position};
-    bool in_quotes{false};
-    while (end_position < parameters.size()) {
-      const char current{parameters[end_position]};
-      if (in_quotes) {
-        if (current == '\\' && end_position + 1 < parameters.size()) {
-          ++end_position;
-        } else if (current == '"') {
-          in_quotes = false;
-        }
-      } else if (current == '"') {
-        in_quotes = true;
-      } else if (current == ';') {
-        break;
-      }
-      ++end_position;
-    }
-    const auto raw{http_subview(parameters, position, end_position - position)};
-    position = end_position;
+    const auto raw{http_next_parameter(parameters, position)};
     if (raw.empty()) {
       continue;
     }
-    std::size_t equals{0};
-    while (equals < raw.size() && raw[equals] != '=') {
-      ++equals;
-    }
-    if (equals == raw.size()) {
+    const auto equals{raw.find('=')};
+    if (equals == std::string_view::npos) {
       visit(http_trim_trailing_ows(raw), std::string_view{});
     } else {
       visit(http_trim_trailing_ows(http_subview(raw, 0, equals)),
@@ -173,6 +174,14 @@ inline auto http_for_each_parameter(const std::string_view parameters,
                 http_subview(raw, equals + 1, raw.size() - equals - 1)));
     }
   }
+}
+
+// RFC 9110 §5.6.4: "quoted-string = DQUOTE *( qdtext / quoted-pair ) DQUOTE",
+// so the two delimiters are the shortest one there is and a value carrying
+// only one of them is not quoted at all
+inline auto http_is_quoted_string(const std::string_view value) noexcept
+    -> bool {
+  return value.size() >= 2 && value.front() == '"' && value.back() == '"';
 }
 
 // RFC 9110 §5.6.4: a parameter value is either a token or a quoted-string, and
@@ -187,10 +196,8 @@ inline auto http_parameter_value_equal(const std::string_view name,
                                        std::string_view right) noexcept
     -> bool {
   const bool fold_case{equals_ignore_case(name, "charset")};
-  const bool left_quoted{left.size() >= 2 && left.front() == '"' &&
-                         left.back() == '"'};
-  const bool right_quoted{right.size() >= 2 && right.front() == '"' &&
-                          right.back() == '"'};
+  const bool left_quoted{http_is_quoted_string(left)};
+  const bool right_quoted{http_is_quoted_string(right)};
   if (left_quoted) {
     left = http_subview(left, 1, left.size() - 2);
   }
@@ -314,6 +321,14 @@ inline auto http_parse_qvalue(const std::string_view value) noexcept -> float {
   return result;
 }
 
+// RFC 9110 §12.4.2: "weight = OWS ";" OWS "q=" qvalue", naming a parameter
+// the same section calls "case-insensitive", so the one parameter that carries
+// the weight is named by a single letter in either case
+inline auto http_is_weight_parameter(const std::string_view name) noexcept
+    -> bool {
+  return name.size() == 1 && (name[0] == 'q' || name[0] == 'Q');
+}
+
 inline auto http_extract_quality(const std::string_view parameters) noexcept
     -> float {
   float quality{1.0F};
@@ -321,7 +336,7 @@ inline auto http_extract_quality(const std::string_view parameters) noexcept
       parameters,
       [&quality](const std::string_view name,
                  const std::string_view value) noexcept -> void {
-        if (name.size() == 1 && (name[0] == 'q' || name[0] == 'Q')) {
+        if (http_is_weight_parameter(name)) {
           quality = http_parse_qvalue(value);
         }
       });
@@ -342,41 +357,16 @@ inline auto http_split_media_range(const std::string_view parameters) noexcept
   float quality{1.0F};
   while (position < parameters.size()) {
     const std::size_t separator{position};
-    assert(parameters[position] == ';');
-    ++position;
-    while (position < parameters.size() && http_is_ows(parameters[position])) {
-      ++position;
-    }
-    std::size_t end_position{position};
-    bool in_quotes{false};
-    while (end_position < parameters.size()) {
-      const char current{parameters[end_position]};
-      if (in_quotes) {
-        if (current == '\\' && end_position + 1 < parameters.size()) {
-          ++end_position;
-        } else if (current == '"') {
-          in_quotes = false;
-        }
-      } else if (current == '"') {
-        in_quotes = true;
-      } else if (current == ';') {
-        break;
-      }
-      ++end_position;
-    }
-    const auto raw{http_subview(parameters, position, end_position - position)};
-    position = end_position;
+    const auto raw{http_next_parameter(parameters, position)};
     if (raw.empty()) {
       continue;
     }
-    std::size_t equals{0};
-    while (equals < raw.size() && raw[equals] != '=') {
-      ++equals;
-    }
-    const auto name{http_trim_trailing_ows(http_subview(raw, 0, equals))};
-    if (name.size() == 1 && (name[0] == 'q' || name[0] == 'Q')) {
+    const auto equals{raw.find('=')};
+    const auto named{(equals == std::string_view::npos) ? raw.size() : equals};
+    if (http_is_weight_parameter(
+            http_trim_trailing_ows(http_subview(raw, 0, named)))) {
       media_parameters_end = separator;
-      const auto value{(equals == raw.size())
+      const auto value{(equals == std::string_view::npos)
                            ? std::string_view{}
                            : http_trim_trailing_ows(http_subview(
                                  raw, equals + 1, raw.size() - equals - 1))};
@@ -420,14 +410,13 @@ inline auto http_for_each_media_range(const std::string_view header,
 template <typename Visitor>
 inline auto http_for_each_field_value(const std::string_view header,
                                       Visitor visit) -> void {
-  http_for_each_list_entry(
-      header, [&visit](const std::string_view entry) -> auto {
-        const auto [value, parameters] = http_split_entry(entry);
-        (void)parameters;
-        if (!value.empty()) {
-          visit(value);
-        }
-      });
+  http_for_each_list_entry(header,
+                           [&visit](const std::string_view entry) -> auto {
+                             const auto value{http_split_entry(entry).first};
+                             if (!value.empty()) {
+                               visit(value);
+                             }
+                           });
 }
 
 } // namespace sourcemeta::core

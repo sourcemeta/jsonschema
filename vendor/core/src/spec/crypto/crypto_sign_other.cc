@@ -23,6 +23,17 @@
 #include <utility>     // std::move, std::pair
 
 namespace sourcemeta::core {
+
+// Clang reads an exhaustive switch as carrying an arm for the value that never
+// arrives, which this fold closes by labelling as the default the one arm that
+// leaves the switch for the answer below it, so every compiler answers a value
+// no enumerator names the same way. The directives sit at file scope, since one
+// inside a function takes a region nothing reaches
+#if defined(__clang__)
+#define SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(value) default:
+#else
+#define SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(value) case value:
+#endif
 namespace {
 
 // The DigestInfo prefixes for the EMSA-PKCS1-v1_5 encoding, taken verbatim
@@ -39,14 +50,14 @@ constexpr std::array<std::uint8_t, 19> DIGEST_INFO_SHA512{
 
 auto digest_info_prefix(const SignatureHashFunction hash) -> std::string_view {
   switch (hash) {
+    SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(SignatureHashFunction::SHA512)
+    break;
     case SignatureHashFunction::SHA256:
       return {reinterpret_cast<const char *>(DIGEST_INFO_SHA256.data()),
               DIGEST_INFO_SHA256.size()};
     case SignatureHashFunction::SHA384:
       return {reinterpret_cast<const char *>(DIGEST_INFO_SHA384.data()),
               DIGEST_INFO_SHA384.size()};
-    case SignatureHashFunction::SHA512:
-      break;
   }
 
   return {reinterpret_cast<const char *>(DIGEST_INFO_SHA512.data()),
@@ -139,12 +150,12 @@ auto emsa_pss_encode(const RandomSource &source,
 
 auto to_curve_parameters(const EllipticCurve curve) -> EllipticCurveParameters {
   switch (curve) {
+    SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(EllipticCurve::P521)
+    break;
     case EllipticCurve::P256:
       return curve_p256();
     case EllipticCurve::P384:
       return curve_p384();
-    case EllipticCurve::P521:
-      break;
   }
 
   return curve_p521();
@@ -157,12 +168,12 @@ struct HashSizes {
 
 auto hash_sizes(const SignatureHashFunction hash) -> HashSizes {
   switch (hash) {
+    SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(SignatureHashFunction::SHA512)
+    break;
     case SignatureHashFunction::SHA256:
       return {.block_bytes = 64, .output_bytes = 32};
     case SignatureHashFunction::SHA384:
       return {.block_bytes = 128, .output_bytes = 48};
-    case SignatureHashFunction::SHA512:
-      break;
   }
 
   return {.block_bytes = 128, .output_bytes = 64};
@@ -175,9 +186,11 @@ auto hash_sizes(const SignatureHashFunction hash) -> HashSizes {
 auto hmac(const SignatureHashFunction hash, const std::string_view key,
           const std::string_view message) -> SecureString {
   const auto block_bytes{hash_sizes(hash).block_bytes};
-  SecureString block_key{key.size() > block_bytes
-                             ? secure_digest_message(hash, key)
-                             : SecureString{key}};
+  // RFC 2104 Section 2 hashes a key longer than the block first. Every key this
+  // sees is the generator state of RFC 6979 Section 3.2, which is one digest
+  // wide and so always within the block of the same hash
+  assert(key.size() <= block_bytes);
+  SecureString block_key{key};
   block_key.resize(block_bytes, '\x00');
 
   SecureString inner_input(block_bytes, '\x00');
@@ -224,8 +237,100 @@ auto sign_rsa(const PrivateKey::Internal &key,
   return bignum_to_bytes(representative, key.modulus.size());
 }
 
+// The first half of a signature over one nonce, which is the affine x of
+// [k]G taken into the order (FIPS 186-5 Section 6.4.1 steps 5 and 6). The
+// ladder leaves its projective output fixed-width rather than normalized, so it
+// does not leak the secret nonce through a value-dependent loop
+auto ecdsa_r_for_nonce(const CurveBignum &nonce, const JacobianPoint &generator,
+                       const EllipticCurveParameters &parameters)
+    -> CurveBignum {
+  const auto point{
+      point_scalar_multiply_constant_time(nonce, generator, parameters)};
+  auto first_half{point_affine_x_constant_time(point, parameters)};
+  bignum_reduce(first_half, parameters.order);
+  return first_half;
+}
+
+// The second half of a signature over one nonce, k^-1 (z + r * d) mod n
+// evaluated over the constant-time field arithmetic modulo the order
+// (FIPS 186-5 Section 6.4.1 step 7). The nonce inverse and every partial sum
+// that mixes in the private scalar d carry secret material, so each is wiped
+// before returning; the resulting two halves are the public signature
+auto ecdsa_s_for_nonce(const CurveBignum &nonce, const CurveBignum &first_half,
+                       const CurveBignum &digest_integer,
+                       const CurveBignum &private_scalar,
+                       const EllipticCurveParameters &parameters)
+    -> CurveBignum {
+  const auto order_field{barrett_context(parameters.order)};
+  auto nonce_inverse{field_inverse_ct(nonce, order_field)};
+  const SecureBignumScope nonce_inverse_scope{nonce_inverse};
+  auto private_reduced{barrett_reduce(private_scalar, order_field)};
+  const SecureBignumScope private_reduced_scope{private_reduced};
+  auto private_product{
+      field_mod_multiply_ct(first_half, private_reduced, order_field)};
+  const SecureBignumScope private_product_scope{private_product};
+  const auto digest_reduced{barrett_reduce(digest_integer, order_field)};
+  auto shifted_digest{
+      field_add_ct(digest_reduced, private_product, order_field)};
+  const SecureBignumScope shifted_digest_scope{shifted_digest};
+  auto second_half{
+      field_mod_multiply_ct(nonce_inverse, shifted_digest, order_field)};
+  bignum_normalize(second_half);
+  return second_half;
+}
+
+// RFC 6979 Section 3.2 step h, sub-step 3 advances the generator state before
+// the next candidate is drawn. Section 3.3 notes that the reseeding the
+// underlying construction offers is never invoked here, so this is that state
+// advance and not a reseed
+auto advance_nonce_generator(const SignatureHashFunction hash,
+                             SecureString &hmac_key, SecureString &hmac_value)
+    -> void {
+  SecureString key_input{hmac_value};
+  key_input.push_back('\x00');
+  hmac_key = hmac(hash, hmac_key, key_input);
+  hmac_value = hmac(hash, hmac_key, hmac_value);
+}
+
+// The two halves of a signature as a fixed-width pair, which is what the
+// signing paths below hand back
+auto ecdsa_concatenated_signature(const CurveBignum &first_half,
+                                  const CurveBignum &second_half,
+                                  const std::size_t field_bytes)
+    -> std::string {
+  std::string signature{bignum_to_bytes(first_half, field_bytes)};
+  signature.append(bignum_to_bytes(second_half, field_bytes));
+  return signature;
+}
+
+// The pair two usable halves answer with, and no value where either came out
+// zero, which FIPS 186-5 Section 6.4.1 draws another candidate over. Both
+// tests run whatever the first of them answers, as the halves are derived from
+// a secret nonce. The judgement is held apart from the one on the nonce
+// candidate below, which a message can bring about, since neither half can be
+// brought to zero at all
+auto ecdsa_signature_over_usable_halves(const CurveBignum &first_half,
+                                        const CurveBignum &second_half,
+                                        const std::size_t field_bytes)
+    -> std::optional<std::string> {
+  const auto unusable_signature{
+      static_cast<unsigned>(bignum_is_zero(first_half)) |
+      static_cast<unsigned>(bignum_is_zero(second_half))};
+  if (unusable_signature != 0) {
+    return std::nullopt;
+  }
+
+  return ecdsa_concatenated_signature(first_half, second_half, field_bytes);
+}
+
 // The signature for one nonce candidate (FIPS 186-5 Section 6.4.1), returning
-// no value when the candidate must be rejected and a fresh one drawn
+// no value when the candidate must be rejected and a fresh one drawn. The
+// arithmetic the rejections guard, and the pair they answer with, are held in
+// functions beside this one, because a signature with either half zero is a
+// chance of two to the minus the order's bit length and so nothing a test can
+// arrange. FIPS 186-5 Section 6.4.1 step 11 ends in failure where a
+// deterministic procedure yields the same nonce again, where advancing the
+// generator state the way RFC 6979 does yields a different one
 auto ecdsa_signature_for_nonce(const CurveBignum &nonce,
                                const CurveBignum &digest_integer,
                                const CurveBignum &private_scalar,
@@ -233,51 +338,64 @@ auto ecdsa_signature_for_nonce(const CurveBignum &nonce,
                                const EllipticCurveParameters &parameters,
                                const std::size_t field_bytes)
     -> std::optional<std::string> {
-  if (bignum_is_zero(nonce) || bignum_compare(nonce, parameters.order) >= 0) {
+  // Both tests run whatever the first of them answers, as the nonce is secret
+  // and which of the two turned a candidate away is nothing to time
+  const auto unusable_nonce{
+      static_cast<unsigned>(bignum_is_zero(nonce)) |
+      static_cast<unsigned>(bignum_compare(nonce, parameters.order) >= 0)};
+  if (unusable_nonce != 0) {
     return std::nullopt;
   }
 
-  const auto point{
-      point_scalar_multiply_constant_time(nonce, generator, parameters)};
+  const auto first_half{ecdsa_r_for_nonce(nonce, generator, parameters)};
+  // The second half is well defined for a first half of zero, where the term
+  // carrying it drops out, so both are taken before either is judged
+  const auto second_half{ecdsa_s_for_nonce(nonce, first_half, digest_integer,
+                                           private_scalar, parameters)};
+  return ecdsa_signature_over_usable_halves(first_half, second_half,
+                                            field_bytes);
+}
 
-  // The ladder leaves its projective output fixed-width rather than normalized,
-  // so it does not leak the secret nonce through a value-dependent loop. The
-  // nonce lies in [1, n), so the result is never the point at infinity, and the
-  // r == 0 rejection below draws another candidate regardless, which is what
-  // RFC 6979 Section 3.2 step h asks for. FIPS 186-5 Section 6.4.1 step 11
-  // instead ends in failure where the nonce came from its own deterministic
-  // procedure, that procedure yielding the same nonce again, where advancing
-  // the generator state the way RFC 6979 does yields a different one
-  auto r{point_affine_x_constant_time(point, parameters)};
-  bignum_reduce(r, parameters.order);
-  if (bignum_is_zero(r)) {
-    return std::nullopt;
+// RFC 6979 Section 3.2 step h, sub-step 2 draws enough generator output to
+// cover the order. The draw is the secret nonce, so it is taken in wiping
+// storage before it is read out as an integer
+auto ecdsa_nonce_candidate(const SignatureHashFunction hash,
+                           const SecureString &hmac_key,
+                           SecureString &hmac_value,
+                           const std::size_t order_bits) -> CurveBignum {
+  SecureString candidate;
+  while (candidate.size() * 8 < order_bits) {
+    hmac_value = hmac(hash, hmac_key, hmac_value);
+    candidate.append(hmac_value);
   }
 
-  // s = k^-1 (z + r * d) mod n, evaluated over the constant-time field
-  // arithmetic modulo the order. The nonce inverse and every partial sum that
-  // mixes in the private scalar d carry secret material, so each is wiped
-  // before returning; the resulting r and s are the public signature
-  const auto order_field{barrett_context(parameters.order)};
-  auto nonce_inverse{field_inverse_ct(nonce, order_field)};
-  const SecureBignumScope nonce_inverse_scope{nonce_inverse};
-  auto private_reduced{barrett_reduce(private_scalar, order_field)};
-  const SecureBignumScope private_reduced_scope{private_reduced};
-  auto private_product{field_mod_multiply_ct(r, private_reduced, order_field)};
-  const SecureBignumScope private_product_scope{private_product};
-  const auto digest_reduced{barrett_reduce(digest_integer, order_field)};
-  auto shifted_digest{
-      field_add_ct(digest_reduced, private_product, order_field)};
-  const SecureBignumScope shifted_digest_scope{shifted_digest};
-  auto s{field_mod_multiply_ct(nonce_inverse, shifted_digest, order_field)};
-  bignum_normalize(s);
-  if (bignum_is_zero(s)) {
-    return std::nullopt;
+  return bits2int(candidate, order_bits);
+}
+
+// RFC 6979 Section 3.2 step h answers with the first signature a candidate
+// yields. The bound it gives up at, and the refusal after the last attempt, are
+// held here rather than left in the signing path below, as reaching either
+// means two hundred and fifty six candidates refused in a row
+auto ecdsa_signature_over_derived_nonces(
+    const SignatureHashFunction hash, SecureString &hmac_key,
+    SecureString &hmac_value, const std::size_t order_bits,
+    const CurveBignum &digest_integer, const CurveBignum &private_scalar,
+    const JacobianPoint &generator, const EllipticCurveParameters &parameters,
+    const std::size_t field_bytes) -> std::optional<std::string> {
+  for (std::size_t attempt = 0; attempt < 256; ++attempt) {
+    auto nonce{ecdsa_nonce_candidate(hash, hmac_key, hmac_value, order_bits)};
+    const SecureBignumScope nonce_scope{nonce};
+    const auto signature{ecdsa_signature_for_nonce(nonce, digest_integer,
+                                                   private_scalar, generator,
+                                                   parameters, field_bytes)};
+    if (signature.has_value()) {
+      return signature;
+    }
+
+    advance_nonce_generator(hash, hmac_key, hmac_value);
   }
 
-  std::string signature{bignum_to_bytes(r, field_bytes)};
-  signature.append(bignum_to_bytes(s, field_bytes));
-  return signature;
+  return std::nullopt;
 }
 
 // ECDSA signature generation (FIPS 186-5 Section 6.4.1) with the per-signature
@@ -324,35 +442,9 @@ auto sign_ecdsa(const EllipticCurve curve, const SignatureHashFunction hash,
   hmac_key = hmac(hash, hmac_key, seed);
   hmac_value = hmac(hash, hmac_key, hmac_value);
 
-  for (std::size_t attempt = 0; attempt < 256; ++attempt) {
-    // RFC 6979 Section 3.2 step h.2: draw enough output to cover the order. The
-    // candidate is the secret nonce, so it too lives in wiping storage
-    SecureString candidate;
-    while (candidate.size() * 8 < order_bits) {
-      hmac_value = hmac(hash, hmac_key, hmac_value);
-      candidate.append(hmac_value);
-    }
-
-    auto nonce{bits2int(candidate, order_bits)};
-    const SecureBignumScope nonce_scope{nonce};
-    const auto signature{ecdsa_signature_for_nonce(nonce, digest_integer,
-                                                   private_scalar, generator,
-                                                   parameters, field_bytes)};
-    if (signature.has_value()) {
-      return signature;
-    }
-
-    // RFC 6979 Section 3.2 step h, sub-step 3 advances the generator state
-    // before drawing the next candidate. Section 3.3 notes that the reseeding
-    // the underlying construction offers is never invoked here, so this is
-    // that state advance and not a reseed
-    SecureString key_input{hmac_value};
-    key_input.push_back('\x00');
-    hmac_key = hmac(hash, hmac_key, key_input);
-    hmac_value = hmac(hash, hmac_key, hmac_value);
-  }
-
-  return std::nullopt;
+  return ecdsa_signature_over_derived_nonces(
+      hash, hmac_key, hmac_value, order_bits, digest_integer, private_scalar,
+      generator, parameters, field_bytes);
 }
 
 // The public point [d]G of an elliptic curve private key recovered from its
@@ -381,6 +473,73 @@ auto ec_public_from_scalar(const EllipticCurve curve,
   bignum_normalize(coordinate_y);
   return {bignum_to_bytes(coordinate_x, parameters.field_bytes),
           bignum_to_bytes(coordinate_y, parameters.field_bytes)};
+}
+
+// RFC 5915 Section 3: ECPrivateKey is a SEQUENCE whose second field is the
+// private scalar as an OCTET STRING. Walking that structure is what admitted
+// this key in the first place, so reading it again here can only repeat checks
+// already made and turns nothing away. The document carries the scalar alone on
+// this backend, so the public point is recomputed from it
+auto ec_private_key_from_pkcs8(const PKCS8Key &parsed) -> PrivateKey {
+  const auto sequence{der_read(parsed.key)};
+  assert(sequence.has_value() && sequence->tag == 0x30);
+  const auto version{der_read(sequence->content)};
+  assert(version.has_value() && version->tag == 0x02);
+  const auto scalar{der_read(version->rest)};
+  assert(scalar.has_value() && scalar->tag == 0x04);
+  const auto stripped_scalar{strip_left(scalar->content, '\x00')};
+  auto padded_scalar{
+      pad_left(stripped_scalar, curve_field_bytes(parsed.curve), '\x00')};
+  const SecureStringScope padded_scalar_scope{padded_scalar};
+  auto point{ec_public_from_scalar(parsed.curve, padded_scalar)};
+  return PrivateKey{
+      new PrivateKey::Internal{.kind = PrivateKey::Type::EllipticCurve,
+                               .modulus = {},
+                               .public_exponent = {},
+                               .private_exponent = {},
+                               .prime1 = {},
+                               .prime2 = {},
+                               .exponent1 = {},
+                               .exponent2 = {},
+                               .coefficient = {},
+                               .scalar = padded_scalar,
+                               .elliptic_curve = parsed.curve,
+                               .edwards_seed = {},
+                               .edwards_curve = {},
+                               .coordinate_x = std::move(point.first),
+                               .coordinate_y = std::move(point.second)}};
+}
+
+// RFC 8017 Appendix A.1.2 has RSAPrivateKey be a SEQUENCE of version, modulus,
+// publicExponent, privateExponent and the further primes, and reading it apart
+// is what admitted this key in the first place, so nothing is re-read here.
+// Only the two-prime form, which is the one version zero names, can have its
+// private operation taken through those primes by the cheaper path of RFC 8017
+// Section 5.1.2 step 2.b, as the multi-prime form needs the further primes that
+// follow them and this backend has no use for the five on their own
+auto rsa_private_key_from_pkcs8(const PKCS8Key &parsed) -> PrivateKey {
+  assert(parsed.rsa.version.size() == 1);
+  const auto two_prime{parsed.rsa.version.front() == '\x00'};
+  return PrivateKey{new PrivateKey::Internal{
+      .kind = PrivateKey::Type::RSA,
+      .modulus = std::string{parsed.rsa.modulus},
+      .public_exponent = std::string{parsed.rsa.public_exponent},
+      .private_exponent = std::string{parsed.rsa.private_exponent},
+      .prime1 = two_prime ? std::string{parsed.rsa.prime1} : std::string{},
+      .prime2 = two_prime ? std::string{parsed.rsa.prime2} : std::string{},
+      .exponent1 =
+          two_prime ? std::string{parsed.rsa.exponent1} : std::string{},
+      .exponent2 =
+          two_prime ? std::string{parsed.rsa.exponent2} : std::string{},
+      .coefficient =
+          two_prime ? std::string{parsed.rsa.coefficient} : std::string{},
+      .scalar = {},
+      .elliptic_curve = {},
+      .edwards_seed = {},
+      .edwards_curve = {},
+      .rsa_pss_restricted = parsed.rsa_pss_restricted,
+      .coordinate_x = {},
+      .coordinate_y = {}}};
 }
 
 } // namespace
@@ -448,83 +607,12 @@ auto make_private_key(const std::string_view pem) -> std::optional<PrivateKey> {
   }
 
   switch (parsed->kind) {
-    case PKCS8KeyKind::RSA: {
-      // RFC 8017 Appendix A.1.2 has RSAPrivateKey be a SEQUENCE of version,
-      // modulus, publicExponent, privateExponent and the further primes, and
-      // reading it apart is what admitted this key in the first place. Reading
-      // it again here would only repeat checks already made, which left this
-      // arm unable to turn anything away and the tests that name it covering
-      // the gate rather than the arm
-      // RFC 8017 Appendix A.1.2: only the two-prime form, which is the one
-      // version zero names, can have its private operation taken through those
-      // primes by the cheaper path of RFC 8017 Section 5.1.2 step 2.b, as the
-      // multi-prime form needs the further primes that follow them and this
-      // backend has no use for the five on their own
-      const auto two_prime{parsed->rsa.version.size() == 1 &&
-                           parsed->rsa.version.front() == '\x00'};
-      return PrivateKey{new PrivateKey::Internal{
-          .kind = PrivateKey::Type::RSA,
-          .modulus = std::string{parsed->rsa.modulus},
-          .public_exponent = std::string{parsed->rsa.public_exponent},
-          .private_exponent = std::string{parsed->rsa.private_exponent},
-          .prime1 = two_prime ? std::string{parsed->rsa.prime1} : std::string{},
-          .prime2 = two_prime ? std::string{parsed->rsa.prime2} : std::string{},
-          .exponent1 =
-              two_prime ? std::string{parsed->rsa.exponent1} : std::string{},
-          .exponent2 =
-              two_prime ? std::string{parsed->rsa.exponent2} : std::string{},
-          .coefficient =
-              two_prime ? std::string{parsed->rsa.coefficient} : std::string{},
-          .scalar = {},
-          .elliptic_curve = {},
-          .edwards_seed = {},
-          .edwards_curve = {},
-          .rsa_pss_restricted = parsed->rsa_pss_restricted,
-          .coordinate_x = {},
-          .coordinate_y = {}}};
-    }
-    case PKCS8KeyKind::EllipticCurve: {
-      // RFC 5915 Section 3: ECPrivateKey is a SEQUENCE whose second field is
-      // the private scalar as an OCTET STRING
-      const auto sequence{der_read(parsed->key)};
-      if (!sequence.has_value() || sequence->tag != 0x30) {
-        return std::nullopt;
-      }
-
-      const auto version{der_read(sequence->content)};
-      if (!version.has_value() || version->tag != 0x02) {
-        return std::nullopt;
-      }
-
-      const auto scalar{der_read(version->rest)};
-      if (!scalar.has_value() || scalar->tag != 0x04) {
-        return std::nullopt;
-      }
-
-      const auto stripped_scalar{strip_left(scalar->content, '\x00')};
-      auto padded_scalar{
-          pad_left(stripped_scalar, curve_field_bytes(parsed->curve), '\x00')};
-      const SecureStringScope padded_scalar_scope{padded_scalar};
-      auto point{ec_public_from_scalar(parsed->curve, padded_scalar)};
-      return PrivateKey{
-          new PrivateKey::Internal{.kind = PrivateKey::Type::EllipticCurve,
-                                   .modulus = {},
-                                   .public_exponent = {},
-                                   .private_exponent = {},
-                                   .prime1 = {},
-                                   .prime2 = {},
-                                   .exponent1 = {},
-                                   .exponent2 = {},
-                                   .coefficient = {},
-                                   .scalar = padded_scalar,
-                                   .elliptic_curve = parsed->curve,
-                                   .edwards_seed = {},
-                                   .edwards_curve = {},
-                                   .coordinate_x = std::move(point.first),
-                                   .coordinate_y = std::move(point.second)}};
-    }
-    case PKCS8KeyKind::Edwards:
-      break;
+    SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(PKCS8KeyKind::Edwards)
+    break;
+    case PKCS8KeyKind::RSA:
+      return rsa_private_key_from_pkcs8(parsed.value());
+    case PKCS8KeyKind::EllipticCurve:
+      return ec_private_key_from_pkcs8(parsed.value());
   }
 
   const auto seed{der_read(parsed->key)};
@@ -740,11 +828,8 @@ auto eddsa_sign(const PrivateKey &key, const std::string_view message)
     return std::nullopt;
   }
 
-  switch (internal->edwards_curve) {
-    case EdwardsCurve::Ed25519:
-      return edwards25519_sign(internal->edwards_seed, message);
-    case EdwardsCurve::Ed448:
-      break;
+  if (internal->edwards_curve == EdwardsCurve::Ed25519) {
+    return edwards25519_sign(internal->edwards_seed, message);
   }
 
   return edwards448_sign(internal->edwards_seed, message);
@@ -757,6 +842,8 @@ auto derive_public_key(const PrivateKey &key) -> std::optional<PublicKey> {
   }
 
   switch (internal->kind) {
+    SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(PrivateKey::Type::Edwards)
+    break;
     case PrivateKey::Type::RSA:
       return make_rsa_public_key(internal->modulus, internal->public_exponent);
     case PrivateKey::Type::EllipticCurve:
@@ -766,18 +853,14 @@ auto derive_public_key(const PrivateKey &key) -> std::optional<PublicKey> {
       assert(!internal->coordinate_x.empty());
       return make_ec_public_key(internal->elliptic_curve,
                                 internal->coordinate_x, internal->coordinate_y);
-    case PrivateKey::Type::Edwards:
-      break;
   }
 
   const auto point{internal->edwards_curve == EdwardsCurve::Ed25519
                        ? edwards25519_public_key(internal->edwards_seed)
                        : edwards448_public_key(internal->edwards_seed)};
-  if (!point.has_value()) {
-    return std::nullopt;
-  }
-
-  return make_eddsa_public_key(internal->edwards_curve, point.value());
+  return make_eddsa_public_key(internal->edwards_curve, point);
 }
+
+#undef SOURCEMETA_CORE_CRYPTO_LEAVING_CASE
 
 } // namespace sourcemeta::core

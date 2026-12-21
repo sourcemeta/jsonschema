@@ -17,6 +17,18 @@ namespace sourcemeta::core {
 inline constexpr std::size_t DEFLATE_MAXIMUM_MATCH_LENGTH{258};
 inline constexpr std::size_t DEFLATE_WINDOW_SIZE{32768};
 inline constexpr std::size_t DEFLATE_MAXIMUM_STORED_LENGTH{65535};
+
+// A run of stored blocks covers an empty input with one empty block, and
+// otherwise splits the input into blocks of the largest length one can carry
+constexpr auto stored_block_count(const std::size_t size) -> std::size_t {
+  if (size == 0) {
+    return 1;
+  }
+
+  return (size + DEFLATE_MAXIMUM_STORED_LENGTH - 1) /
+         DEFLATE_MAXIMUM_STORED_LENGTH;
+}
+
 inline constexpr std::uint32_t DEFLATE_END_OF_BLOCK{256};
 
 // The index of the length symbol, counting from symbol 257, for every match
@@ -504,7 +516,9 @@ public:
     }
 
     std::size_t position{0};
-    while (true) {
+    // A stream carries at least one block, so an input with nothing left to
+    // compress still goes round once
+    for (std::size_t blocks{0}; blocks == 0 || position < size; ++blocks) {
       const std::size_t block_start{position};
       const std::size_t block_length{this->level_ == 1 ? FAST_BLOCK_INPUT_LENGTH
                                                        : BLOCK_INPUT_LENGTH};
@@ -524,9 +538,6 @@ public:
       const bool final{position >= size};
       this->emit_block(writer, input + block_start, position - block_start,
                        final);
-      if (final) {
-        break;
-      }
     }
 
     writer.align();
@@ -869,7 +880,8 @@ private:
 
   auto emit_stored(DeflateBitWriter &writer, const std::uint8_t *data,
                    std::size_t size, const bool final) -> void {
-    while (true) {
+    const auto chunks{stored_block_count(size)};
+    for (std::size_t index{0}; index < chunks; ++index) {
       const std::size_t chunk{std::min(size, DEFLATE_MAXIMUM_STORED_LENGTH)};
       const bool last{final && chunk == size};
       writer.add(last ? 1U : 0U, 1);
@@ -884,18 +896,12 @@ private:
       writer.bytes(data, chunk);
       data += chunk;
       size -= chunk;
-      if (size == 0) {
-        break;
-      }
     }
   }
 
   static auto stored_cost(const unsigned int pending_bits,
                           const std::size_t size) -> std::uint64_t {
-    const std::size_t chunks{size == 0
-                                 ? 1
-                                 : (size + DEFLATE_MAXIMUM_STORED_LENGTH - 1) /
-                                       DEFLATE_MAXIMUM_STORED_LENGTH};
+    const auto chunks{stored_block_count(size)};
     const std::uint64_t first_padding{(8 - ((pending_bits + 3) % 8)) % 8};
     return 3 + first_padding + 32 + ((chunks - 1) * 40) +
            (static_cast<std::uint64_t>(size) * 8);

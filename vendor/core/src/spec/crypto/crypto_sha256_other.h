@@ -5,6 +5,7 @@
 // implementations
 
 #include <array>       // std::array
+#include <bit>         // std::rotr
 #include <cstddef>     // std::size_t
 #include <cstdint>     // std::uint8_t, std::uint32_t, std::uint64_t
 #include <cstring>     // std::memcpy
@@ -12,43 +13,38 @@
 
 namespace sourcemeta::core {
 
-// FIPS 180-4 Section 4.1.2 logical functions. Each right rotation is written
-// out as a shift pair rather than through a helper, so that an unoptimized
-// build does not pay a function call per rotation
-inline constexpr auto sha256_big_sigma_0(std::uint32_t value) noexcept
+// FIPS 180-4 Section 4.1.2 logical functions
+constexpr auto sha256_big_sigma_0(std::uint32_t value) noexcept
     -> std::uint32_t {
-  return ((value >> 2u) | (value << 30u)) ^ ((value >> 13u) | (value << 19u)) ^
-         ((value >> 22u) | (value << 10u));
+  return std::rotr(value, 2) ^ std::rotr(value, 13) ^ std::rotr(value, 22);
 }
 
-inline constexpr auto sha256_big_sigma_1(std::uint32_t value) noexcept
+constexpr auto sha256_big_sigma_1(std::uint32_t value) noexcept
     -> std::uint32_t {
-  return ((value >> 6u) | (value << 26u)) ^ ((value >> 11u) | (value << 21u)) ^
-         ((value >> 25u) | (value << 7u));
+  return std::rotr(value, 6) ^ std::rotr(value, 11) ^ std::rotr(value, 25);
 }
 
-inline constexpr auto sha256_small_sigma_0(std::uint32_t value) noexcept
+constexpr auto sha256_small_sigma_0(std::uint32_t value) noexcept
     -> std::uint32_t {
-  return ((value >> 7u) | (value << 25u)) ^ ((value >> 18u) | (value << 14u)) ^
-         (value >> 3u);
+  return std::rotr(value, 7) ^ std::rotr(value, 18) ^ (value >> 3u);
 }
 
-inline constexpr auto sha256_small_sigma_1(std::uint32_t value) noexcept
+constexpr auto sha256_small_sigma_1(std::uint32_t value) noexcept
     -> std::uint32_t {
-  return ((value >> 17u) | (value << 15u)) ^ ((value >> 19u) | (value << 13u)) ^
-         (value >> 10u);
+  return std::rotr(value, 17) ^ std::rotr(value, 19) ^ (value >> 10u);
 }
 
-// Equivalent to (x & y) ^ (~x & z) but avoids a bitwise NOT
-inline constexpr auto sha256_choice(std::uint32_t x, std::uint32_t y,
-                                    std::uint32_t z) noexcept -> std::uint32_t {
-  return z ^ (x & (y ^ z));
+// Equivalent to taking the second where the first is set and the third where it
+// is clear, without the bitwise NOT that spelling needs
+constexpr auto sha256_choice(std::uint32_t selector, std::uint32_t when_set,
+                             std::uint32_t when_clear) noexcept
+    -> std::uint32_t {
+  return when_clear ^ (selector & (when_set ^ when_clear));
 }
 
-inline constexpr auto sha256_majority(std::uint32_t x, std::uint32_t y,
-                                      std::uint32_t z) noexcept
-    -> std::uint32_t {
-  return (x & y) ^ (x & z) ^ (y & z);
+constexpr auto sha256_majority(std::uint32_t first, std::uint32_t second,
+                               std::uint32_t third) noexcept -> std::uint32_t {
+  return (first & second) ^ (first & third) ^ (second & third);
 }
 
 inline auto sha256_process_block(const std::uint8_t *block,
@@ -56,7 +52,7 @@ inline auto sha256_process_block(const std::uint8_t *block,
     -> void {
   // First 32 bits of the fractional parts of the cube roots
   // of the first 64 prime numbers (FIPS 180-4 Section 4.2.2)
-  static constexpr std::array<std::uint32_t, 64> round_constants = {
+  static constexpr std::array<std::uint32_t, 64> ROUND_CONSTANTS = {
       {0x428a2f98U, 0x71374491U, 0xb5c0fbcfU, 0xe9b5dba5U, 0x3956c25bU,
        0x59f111f1U, 0x923f82a4U, 0xab1c5ed5U, 0xd807aa98U, 0x12835b01U,
        0x243185beU, 0x550c7dc3U, 0x72be5d74U, 0x80deb1feU, 0x9bdc06a7U,
@@ -93,7 +89,7 @@ inline auto sha256_process_block(const std::uint8_t *block,
 
   auto working = state;
   auto *working_data = working.data();
-  const auto *constants_data = round_constants.data();
+  const auto *constants_data = ROUND_CONSTANTS.data();
 
   // Compression function (FIPS 180-4 Section 6.2.2 step 3)
   for (std::uint64_t round_index = 0u; round_index < 64u; ++round_index) {

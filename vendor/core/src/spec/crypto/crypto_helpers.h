@@ -16,6 +16,17 @@
 
 namespace sourcemeta::core {
 
+// Clang reads an exhaustive switch as carrying an arm for the value that never
+// arrives, which this fold closes by labelling as the default the one arm that
+// leaves the switch for the answer below it, so every compiler answers a value
+// no enumerator names the same way. The directives sit at file scope, since one
+// inside a function takes a region nothing reaches
+#if defined(__clang__)
+#define SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(value) default:
+#else
+#define SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(value) case value:
+#endif
+
 // The largest RSA key any backend accepts, so that every backend agrees on
 // the range of valid key sizes
 inline constexpr std::size_t MAXIMUM_KEY_BYTES{512};
@@ -108,12 +119,12 @@ rsa_public_exponent_acceptable(const std::string_view exponent,
 inline auto curve_field_bytes(const EllipticCurve curve) noexcept
     -> std::size_t {
   switch (curve) {
+    SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(EllipticCurve::P521)
+    break;
     case EllipticCurve::P256:
       return 32;
     case EllipticCurve::P384:
       return 48;
-    case EllipticCurve::P521:
-      break;
   }
 
   return 66;
@@ -123,6 +134,8 @@ inline auto curve_field_bytes(const EllipticCurve curve) noexcept
 // Appendix D.1.2), so a private scalar can be range-checked against it
 inline auto curve_order_bytes(const EllipticCurve curve) -> std::string {
   switch (curve) {
+    SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(EllipticCurve::P521)
+    break;
     case EllipticCurve::P256:
       return hex_to_bytes("ffffffff00000000ffffffffffffffffbce6faada7179e84"
                           "f3b9cac2fc632551")
@@ -131,8 +144,6 @@ inline auto curve_order_bytes(const EllipticCurve curve) -> std::string {
       return hex_to_bytes("ffffffffffffffffffffffffffffffffffffffffffffffff"
                           "c7634d81f4372ddf581a0db248b0a77aecec196accc52973")
           .value();
-    case EllipticCurve::P521:
-      break;
   }
 
   return hex_to_bytes("01fffffffffffffffffffffffffffffffffffffffffffffff"
@@ -181,11 +192,8 @@ inline auto ec_private_scalar_in_range(const std::string_view scalar,
 // The public key octet length is fixed per curve (RFC 8032 Section 5.1.2)
 inline auto eddsa_public_key_bytes(const EdwardsCurve curve) noexcept
     -> std::size_t {
-  switch (curve) {
-    case EdwardsCurve::Ed25519:
-      return 32;
-    case EdwardsCurve::Ed448:
-      break;
+  if (curve == EdwardsCurve::Ed25519) {
+    return 32;
   }
 
   return 57;
@@ -213,12 +221,12 @@ inline auto secure_digest_bytes(std::array<std::uint8_t, Size> &&digest)
 inline auto digest_message(const SignatureHashFunction hash,
                            const std::string_view message) -> std::string {
   switch (hash) {
+    SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(SignatureHashFunction::SHA512)
+    break;
     case SignatureHashFunction::SHA256:
       return digest_bytes(sha256_digest(message));
     case SignatureHashFunction::SHA384:
       return digest_bytes(sha384_digest(message));
-    case SignatureHashFunction::SHA512:
-      break;
   }
 
   return digest_bytes(sha512_digest(message));
@@ -229,16 +237,18 @@ inline auto secure_digest_message(const SignatureHashFunction hash,
                                   const std::string_view message)
     -> SecureString {
   switch (hash) {
+    SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(SignatureHashFunction::SHA512)
+    break;
     case SignatureHashFunction::SHA256:
       return secure_digest_bytes(sha256_digest(message));
     case SignatureHashFunction::SHA384:
       return secure_digest_bytes(sha384_digest(message));
-    case SignatureHashFunction::SHA512:
-      break;
   }
 
   return secure_digest_bytes(sha512_digest(message));
 }
+
+#undef SOURCEMETA_CORE_CRYPTO_LEAVING_CASE
 
 } // namespace sourcemeta::core
 

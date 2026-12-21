@@ -63,11 +63,24 @@ public:
                                  const sourcemeta::core::Pointer &current) const
       -> std::optional<sourcemeta::core::Pointer> override {
     const auto allof_prefix{current.concat("allOf")};
+    if (!target.starts_with(allof_prefix)) {
+      return target;
+    }
+
     const auto relative{target.resolve_from(allof_prefix)};
+    if (relative.empty() || !relative.at(0).is_index()) {
+      return target;
+    }
+
     const auto old_index{relative.at(0).to_index()};
-    const auto new_index{this->index_mapping_.at(old_index)};
+    const auto match{this->index_mapping_.find(old_index)};
+    if (match == this->index_mapping_.cend()) {
+      return target;
+    }
+
     const sourcemeta::core::Pointer old_prefix{allof_prefix.concat(old_index)};
-    const sourcemeta::core::Pointer new_prefix{allof_prefix.concat(new_index)};
+    const sourcemeta::core::Pointer new_prefix{
+        allof_prefix.concat(match->second)};
     return target.rebase(old_prefix, new_prefix);
   }
 

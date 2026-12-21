@@ -41,14 +41,15 @@ auto compact_value(const ActiveContext &active_context,
                       container_includes(definition, KEYWORD_INDEX)};
 
   if (value.defines(KEYWORD_ID, KEYWORD_ID_HASH)) {
-    const auto extra{
-        value.object_size() - 1 -
-        (value.defines(KEYWORD_INDEX, KEYWORD_INDEX_HASH) ? 1U : 0U)};
     // An identifier is a string in expanded form, which the entry point holds
     // the input to
     const auto &identifier{value.at(KEYWORD_ID, KEYWORD_ID_HASH)};
     assert(identifier.is_string());
-    if (extra == 0 && index_ok && definition != nullptr &&
+    // A node carrying anything beyond its name and an index is never handed
+    // over, for the reason the caller reads out
+    assert(value.object_size() ==
+           (value.defines(KEYWORD_INDEX, KEYWORD_INDEX_HASH) ? 2U : 1U));
+    if (index_ok && definition != nullptr &&
         definition->type_mapping.has_value()) {
       if (definition->type_mapping.value() == KEYWORD_ID) {
         return JSON{compact_iri(active_context, inverse_context,

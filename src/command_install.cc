@@ -78,8 +78,9 @@ auto dependency_resolve(const sourcemeta::core::Options &options,
         return result;
       }
     } catch (...) {
-      // Failing to fetch a mapped URI is expected to fall back to the
-      // remaining resolution strategies
+      sourcemeta::jsonschema::LOG_DEBUG(options)
+          << "Falling back after failing to fetch mapped URI: "
+          << mapped.value() << "\n";
     }
   }
 
@@ -152,6 +153,30 @@ auto existing_configuration_path(
 }
 
 enum class OrphanedBehavior : std::uint8_t { Delete, Error };
+
+auto write_dependency(const std::filesystem::path &path,
+                      const sourcemeta::core::JSON &document) -> void {
+  std::filesystem::create_directories(path.parent_path());
+  atomic_write_json(path, document);
+}
+
+auto make_fetcher(const sourcemeta::core::Options &options,
+                  const std::filesystem::path &configuration_path)
+    -> sourcemeta::blaze::Configuration::FetchCallback {
+  return [&options,
+          &configuration_path](std::string_view uri) -> sourcemeta::core::JSON {
+    return dependency_fetch(options, configuration_path, uri);
+  };
+}
+
+auto make_resolver(const sourcemeta::core::Options &options,
+                   const sourcemeta::blaze::Configuration &configuration)
+    -> sourcemeta::core::SchemaResolver {
+  return [&options, &configuration](std::string_view identifier)
+             -> sourcemeta::core::SchemaResolverResult {
+    return dependency_resolve(options, configuration, identifier);
+  };
+}
 
 auto make_on_event(const sourcemeta::core::Options &options,
                    int &error_exit_code, const bool is_json,
@@ -475,23 +500,9 @@ auto sourcemeta::jsonschema::install(const sourcemeta::core::Options &options)
   }
 
   const sourcemeta::blaze::Configuration::WriteCallback writer{
-      [](const std::filesystem::path &path,
-         const sourcemeta::core::JSON &document) -> void {
-        std::filesystem::create_directories(path.parent_path());
-        atomic_write_json(path, document);
-      }};
-
-  const sourcemeta::blaze::Configuration::FetchCallback fetcher{
-      [&options,
-       &configuration_path](std::string_view uri) -> sourcemeta::core::JSON {
-        return dependency_fetch(options, configuration_path.value(), uri);
-      }};
-
-  const sourcemeta::core::SchemaResolver resolver{
-      [&options, &configuration](std::string_view identifier)
-          -> sourcemeta::core::SchemaResolverResult {
-        return dependency_resolve(options, configuration, identifier);
-      }};
+      write_dependency};
+  const auto fetcher{make_fetcher(options, configuration_path.value())};
+  const auto resolver{make_resolver(options, configuration)};
 
   int error_exit_code{0};
   const auto on_event{make_on_event(

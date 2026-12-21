@@ -15,7 +15,7 @@ sourcemeta_library(NAMESPACE sourcemeta PROJECT core NAME crypto
     crypto_sha2_64.h crypto_sha256_other.h crypto_fill_random.h
     crypto_helpers.h
     crypto_der.h crypto_aes.h crypto_kdf.h crypto_hkdf_loop.h
-    crypto_keccak.h)
+    crypto_keccak.h crypto_provider.h)
 
 target_link_libraries(sourcemeta_core_crypto
   PUBLIC sourcemeta::core::error)

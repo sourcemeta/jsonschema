@@ -58,7 +58,7 @@ public:
       bool has_match{false};
       bool conflict{false};
       for (std::size_t index = 0; index < type->size(); ++index) {
-        const auto branch_types{branch_type_set(type->at(index))};
+        const auto branch_types{branch_type_set(type->at(index), vocabularies)};
         if ((branch_types & metadata.instances).none()) {
           continue;
         }
@@ -274,14 +274,28 @@ private:
     return result;
   }
 
-  static auto branch_type_set(const sourcemeta::core::JSON &branch)
+  // A branch that says nothing about the type it takes, or says it in a form
+  // that leaves room for more, takes an instance of any type at all, which is
+  // not the same as taking none. Reading it as none leaves the branch out of
+  // the ones a keyword is pushed into, and then that branch goes on accepting
+  // what the keyword was there to turn away
+  static auto
+  branch_type_set(const sourcemeta::core::JSON &branch,
+                  const sourcemeta::core::SchemaVocabularies &vocabularies)
       -> sourcemeta::core::JSON::TypeSet {
+    sourcemeta::core::JSON::TypeSet every_type;
+    every_type.set();
+
     if (!branch.is_object()) {
-      return {};
+      return every_type;
     }
 
     const auto *type{branch.try_at("type")};
     if ((type != nullptr) && (type->is_string() || type->is_array())) {
+      if (!is_known_type_form(*type, vocabularies)) {
+        return every_type;
+      }
+
       return parse_schema_type(*type);
     }
 
@@ -294,7 +308,7 @@ private:
       return result;
     }
 
-    return {};
+    return every_type;
   }
 
   mutable std::vector<

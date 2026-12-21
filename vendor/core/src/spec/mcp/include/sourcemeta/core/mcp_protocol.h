@@ -512,7 +512,7 @@ mcp_protocol_version_is_valid(const JSON::StringView value) noexcept -> bool {
 /// ```
 ///
 /// @see
-/// https://modelcontextprotocol.io/specification/2026-07-28/basic/lifecycle
+/// https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning
 [[nodiscard]] constexpr auto
 mcp_uses_initialization_handshake(const MCPProtocolVersion version) noexcept
     -> bool {
@@ -534,7 +534,7 @@ mcp_uses_initialization_handshake(const MCPProtocolVersion version) noexcept
 /// ```
 ///
 /// @see
-/// https://modelcontextprotocol.io/specification/2026-07-28/basic/lifecycle
+/// https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning
 [[nodiscard]] constexpr auto
 mcp_supports_ping(const MCPProtocolVersion version) noexcept -> bool {
   return version != MCPProtocolVersion::V_2026_07_28;

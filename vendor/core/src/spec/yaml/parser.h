@@ -1854,42 +1854,20 @@ private:
     return result;
   }
 
-  auto parse_block_mapping(const Token &start_token,
-                           const JSON::ParseContext context,
-                           const std::size_t index, const std::string &property,
-                           const std::uint64_t key_line = 0,
-                           const std::uint64_t key_column = 0,
-                           const std::uint64_t node_start_column = 0) -> JSON {
-    this->invoke_callback(
-        JSON::ParsePhase::Pre, JSON::Type::Object,
-        this->effective_line(start_token, context, key_line),
-        this->effective_column(start_token, context, key_column), context,
-        index, property);
-
-    JSON result{JSON::make_object()};
+  // Reads the entries of a block mapping, every one of which stands at the
+  // indentation the mapping opened on, and hands back the token that opens
+  // whatever follows it.
+  // See https://yaml.org/spec/1.2.2/#822-block-mappings
+  auto read_block_mapping_entries(const Token &start_token,
+                                  const std::uint64_t base_column,
+                                  const std::size_t mapping_indent,
+                                  JSON &result) -> void {
     std::unordered_set<std::string> seen_keys;
-
     auto token{start_token};
-    // Node properties standing before the indicator that opens the first entry
-    // are part of that entry, so the mapping is read against where they start
-    // rather than against where the indicator does
-    const auto base_column{node_start_column > 0 ? node_start_column
-                                                 : start_token.column};
-    const auto mapping_indent{static_cast<std::size_t>(base_column - 1)};
     bool first_entry{true};
 
-    while (true) {
+    while (first_entry || token.column == base_column) {
       this->lexer_->set_block_indent(mapping_indent);
-
-      // YAML 1.2.2 Section 8.2.2 holds every entry of a block mapping to the
-      // same indentation, so a key standing at another column opens an entry
-      // of whatever encloses this mapping rather than one of its own, and is
-      // left for that to read
-      if (!first_entry && token.column != base_column) {
-        this->pending_tokens_.push_back(token);
-        break;
-      }
-
       first_entry = false;
 
       const bool explicit_key{token.type == TokenType::BlockMappingKey};
@@ -1964,7 +1942,7 @@ private:
             token.type == TokenType::BlockSequenceEntry) {
           this->pending_tokens_.push_back(token);
         }
-        break;
+        return;
       }
 
       if (token.type == TokenType::Scalar) {
@@ -2073,6 +2051,35 @@ private:
         token = after;
       }
     }
+
+    // A collection nested in an entry reads its own lines against a deeper
+    // indentation, which stops standing for anything once the walk leaves the
+    // mapping, so the token handed back is handed back against the mapping's
+    this->lexer_->set_block_indent(mapping_indent);
+    this->pending_tokens_.push_back(token);
+  }
+
+  auto parse_block_mapping(const Token &start_token,
+                           const JSON::ParseContext context,
+                           const std::size_t index, const std::string &property,
+                           const std::uint64_t key_line = 0,
+                           const std::uint64_t key_column = 0,
+                           const std::uint64_t node_start_column = 0) -> JSON {
+    this->invoke_callback(
+        JSON::ParsePhase::Pre, JSON::Type::Object,
+        this->effective_line(start_token, context, key_line),
+        this->effective_column(start_token, context, key_column), context,
+        index, property);
+
+    JSON result{JSON::make_object()};
+    // Node properties standing before the indicator that opens the first entry
+    // are part of that entry, so the mapping is read against where they start
+    // rather than against where the indicator does
+    const auto base_column{node_start_column > 0 ? node_start_column
+                                                 : start_token.column};
+    this->read_block_mapping_entries(start_token, base_column,
+                                     static_cast<std::size_t>(base_column - 1),
+                                     result);
 
     this->invoke_callback(JSON::ParsePhase::Post, JSON::Type::Object,
                           this->lexer_->line(), this->lexer_->column(),

@@ -3,6 +3,7 @@
 #include <sourcemeta/core/crypto_secure.h>
 
 #include "crypto_kdf.h"
+#include "crypto_provider.h"
 
 #include <array>       // std::array
 #include <cstddef>     // std::size_t
@@ -32,12 +33,10 @@ auto extract(const sourcemeta::core::KDFHash hash, const std::string_view salt,
   // in for a pseudorandom key, which is both wrong and predictable, so it
   // throws as the HMAC underneath does rather than reporting a derivation that
   // never happened
-  if (!sourcemeta::core::hkdf_extract(hash, salt, input_key_material,
-                                      output.data())) {
-    throw sourcemeta::core::CryptoError(
-        "Could not extract an HKDF pseudorandom key");
-  }
-
+  [[maybe_unused]] const auto extracted{sourcemeta::core::hkdf_extract(
+      hash, salt, input_key_material, output.data())};
+  SOURCEMETA_CORE_CRYPTO_PROVIDER_RAISED(
+      extracted, "Could not extract an HKDF pseudorandom key")
   return output;
 }
 
@@ -59,11 +58,9 @@ auto expand(const sourcemeta::core::KDFHash hash,
   }
 
   std::string output(length, '\0');
-  if (!sourcemeta::core::hkdf_expand(hash, pseudorandom_key, info,
-                                     as_bytes(output), length)) {
-    return std::nullopt;
-  }
-
+  [[maybe_unused]] const auto expanded{sourcemeta::core::hkdf_expand(
+      hash, pseudorandom_key, info, as_bytes(output), length)};
+  SOURCEMETA_CORE_CRYPTO_PROVIDER_ANSWERED(expanded)
   return output;
 }
 
@@ -80,11 +77,9 @@ auto derive(const sourcemeta::core::KDFHash hash,
   }
 
   std::string output(length, '\0');
-  if (!sourcemeta::core::hkdf_derive(hash, input_key_material, salt, info,
-                                     as_bytes(output), length)) {
-    return std::nullopt;
-  }
-
+  [[maybe_unused]] const auto derived{sourcemeta::core::hkdf_derive(
+      hash, input_key_material, salt, info, as_bytes(output), length)};
+  SOURCEMETA_CORE_CRYPTO_PROVIDER_ANSWERED(derived)
   return output;
 }
 

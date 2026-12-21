@@ -16,12 +16,12 @@ auto hmac_sha384_digest(const std::string_view key,
     -> std::array<std::uint8_t, 48> {
   // A key longer than the block size is hashed first (RFC 2104 Section 2),
   // which also keeps the key length within the OpenSSL length parameter
-  constexpr std::size_t block_size{128};
+  constexpr std::size_t BLOCK_SIZE{128};
   std::array<std::uint8_t, 48> key_digest{};
   const unsigned char *key_data{
       reinterpret_cast<const unsigned char *>(key.data())};
   auto key_size{key.size()};
-  if (key_size > block_size) {
+  if (key_size > BLOCK_SIZE) {
     key_digest = sha384_digest(key);
     key_data = key_digest.data();
     key_size = key_digest.size();

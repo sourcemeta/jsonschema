@@ -393,8 +393,8 @@ auto boot_time_seconds() noexcept -> std::optional<std::uint64_t> {
       break;
     }
 
-    for (std::size_t index = 0; index < static_cast<std::size_t>(count);
-         index++) {
+    const auto available{static_cast<std::size_t>(count)};
+    for (std::size_t index = 0; index < available; index++) {
       const auto character{buffer[index]};
       if (collecting) {
         if (character < '0' || character > '9' || length == digits.size()) {
@@ -528,7 +528,7 @@ auto process_start_time() noexcept
 
   const std::chrono::duration<double> since_epoch{
       static_cast<double>(boot.value()) +
-      static_cast<double>(started.value()) / static_cast<double>(ticks)};
+      (static_cast<double>(started.value()) / static_cast<double>(ticks))};
   return std::chrono::system_clock::time_point{
       std::chrono::duration_cast<std::chrono::system_clock::duration>(
           since_epoch)};

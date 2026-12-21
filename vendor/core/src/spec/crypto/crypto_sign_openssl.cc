@@ -228,12 +228,12 @@ auto encode_ecdsa_signature(const std::string_view der,
   const auto width{static_cast<int>(field_bytes)};
   std::string raw(field_bytes * 2, '\x00');
   auto *raw_data{reinterpret_cast<unsigned char *>(raw.data())};
-  const auto ok{
+  const auto written{
       BN_bn2binpad(ECDSA_SIG_get0_r(signature), raw_data, width) == width &&
       BN_bn2binpad(ECDSA_SIG_get0_s(signature), raw_data + width, width) ==
           width};
   ECDSA_SIG_free(signature);
-  if (!ok) {
+  if (!written) {
     return std::nullopt;
   }
 

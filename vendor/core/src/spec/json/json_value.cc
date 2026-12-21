@@ -62,6 +62,17 @@
 
 namespace sourcemeta::core {
 
+// Clang reads an exhaustive switch as carrying an arm for the value that never
+// arrives, which this fold closes by labelling as the default the one arm that
+// leaves the switch for the answer below it, so every compiler answers a value
+// no enumerator names the same way. The directives sit at file scope, since one
+// inside a function takes a region nothing reaches
+#if defined(__clang__)
+#define SOURCEMETA_CORE_JSON_LEAVING_CASE(value) default:
+#else
+#define SOURCEMETA_CORE_JSON_LEAVING_CASE(value) case value:
+#endif
+
 static constexpr auto TRIM_WHITESPACE = " \t\n\r\v\f";
 
 namespace {
@@ -499,16 +510,8 @@ JSON::JSON(const JSON &other) {
       std::construct_at(&this->data_decimal, other.data_decimal);
       this->current_type_ = Type::Decimal;
       return;
-      // Clang settles that no other value arrives and keeps an arm for the
-      // one that never does, so the last of them carries the default there,
-      // while the compilers that read a case label are told every name
-#if defined(__clang__)
     case Type::Array:
-    default:
-#else
-    case Type::Array:
-    case Type::Object:
-#endif
+      SOURCEMETA_CORE_JSON_LEAVING_CASE(Type::Object)
       break;
   }
 
@@ -571,31 +574,23 @@ JSON::JSON(const JSON &other) {
             tasks.push_back({.source = &source_data[index],
                              .destination = &destination_data[index]});
           }
-          break;
-        }
-        // Clang settles that no other value arrives and keeps an arm for the
-        // one that never does, so the last of them carries the default there,
-        // while the compilers that read a case label are told every name
-#if defined(__clang__)
-        default: {
-#else
-        case Type::Object: {
-#endif
-          std::construct_at(&destination.data_object, Object{});
-          destination.current_type_ = Type::Object;
-          const auto &source_data{source.data_object.data_};
-          auto &destination_data{destination.data_object.data_};
-          destination_data.reserve(source_data.size());
-          for (const auto &entry : source_data) {
-            destination_data.emplace_back(entry.first, JSON{nullptr},
-                                          entry.hash);
-          }
-          for (std::size_t index = 0; index < source_data.size(); ++index) {
-            tasks.push_back({.source = &source_data[index].second,
-                             .destination = &destination_data[index].second});
+        } break;
+          SOURCEMETA_CORE_JSON_LEAVING_CASE(Type::Object) {
+            std::construct_at(&destination.data_object, Object{});
+            destination.current_type_ = Type::Object;
+            const auto &source_data{source.data_object.data_};
+            auto &destination_data{destination.data_object.data_};
+            destination_data.reserve(source_data.size());
+            for (const auto &entry : source_data) {
+              destination_data.emplace_back(entry.first, JSON{nullptr},
+                                            entry.hash);
+            }
+            for (std::size_t index = 0; index < source_data.size(); ++index) {
+              tasks.push_back({.source = &source_data[index].second,
+                               .destination = &destination_data[index].second});
+            }
           }
           break;
-        }
       }
     }
   } catch (...) {
@@ -664,46 +659,38 @@ auto JSON::operator=(const JSON &other) -> JSON & {
       this->~JSON();
       this->data_boolean = value;
       this->current_type_ = Type::Boolean;
-      return *this;
     }
+      return *this;
     case Type::Integer: {
       const auto value{other.data_integer};
       this->~JSON();
       this->data_integer = value;
       this->current_type_ = Type::Integer;
-      return *this;
     }
+      return *this;
     case Type::Real: {
       const auto value{other.data_real};
       this->~JSON();
       this->data_real = value;
       this->current_type_ = Type::Real;
-      return *this;
     }
+      return *this;
     case Type::String: {
       String value{other.data_string};
       this->~JSON();
       std::construct_at(&this->data_string, std::move(value));
       this->current_type_ = Type::String;
-      return *this;
     }
+      return *this;
     case Type::Decimal: {
       Decimal value{other.data_decimal};
       this->~JSON();
       std::construct_at(&this->data_decimal, std::move(value));
       this->current_type_ = Type::Decimal;
-      return *this;
     }
-    // Clang settles that no other value arrives and keeps an arm for the
-    // one that never does, so the last of them carries the default there,
-    // while the compilers that read a case label are told every name
-#if defined(__clang__)
+      return *this;
     case Type::Array:
-    default:
-#else
-    case Type::Array:
-    case Type::Object:
-#endif
+      SOURCEMETA_CORE_JSON_LEAVING_CASE(Type::Object)
       break;
   }
 
@@ -852,15 +839,7 @@ auto JSON::operator<(const JSON &other) const -> bool {
       return this->to_string() < other.to_string();
     case Type::Array:
       return this->as_array() < other.as_array();
-      // Clang keeps an arm for the value that never arrives and counts it as
-      // one that nothing took, so the last of them is written as the default
-      // there, while the compilers reading a case label are the ones holding
-      // this switch to naming them all
-#if defined(__clang__)
-    default:
-#else
-    case Type::Object:
-#endif
+      SOURCEMETA_CORE_JSON_LEAVING_CASE(Type::Object)
       return this->as_object() < other.as_object();
 #if !defined(__clang__)
     default:
@@ -1110,24 +1089,17 @@ auto JSON::operator-=(const JSON &substractive) -> JSON & {
             return accumulator + 1 + pair.first.size() +
                    pair.second.fast_hash();
           });
-      // Clang settles that no other value arrives and keeps an arm for the
-      // one that never does, so the last of them carries the default there,
-      // while the compilers that read a case label are told every name
-#if defined(__clang__)
-    default: {
-#else
-    case Type::Decimal: {
-#endif
-      const auto &decimal{this->to_decimal()};
-      if (decimal.is_integral()) {
-        const auto integral{decimal.to_integral()};
-        if (integral.is_int64()) {
-          return 4 + (static_cast<std::uint64_t>(integral.to_int64()) % 256);
+      SOURCEMETA_CORE_JSON_LEAVING_CASE(Type::Decimal) {
+        const auto &decimal{this->to_decimal()};
+        if (decimal.is_integral()) {
+          const auto integral{decimal.to_integral()};
+          if (integral.is_int64()) {
+            return 4 + (static_cast<std::uint64_t>(integral.to_int64()) % 256);
+          }
         }
-      }
 
-      return 5;
-    }
+        return 5;
+      }
   }
 
     // Clang settles that no other value arrives, so only GCC and MSVC
@@ -1535,5 +1507,7 @@ auto JSON::maybe_destruct_union() -> void {
 
   this->current_type_ = Type::Null;
 }
+
+#undef SOURCEMETA_CORE_JSON_LEAVING_CASE
 
 } // namespace sourcemeta::core

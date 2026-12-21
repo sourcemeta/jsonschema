@@ -93,10 +93,14 @@ inline auto is_identifier_start(const char32_t codepoint) -> bool {
   return is_id_start(codepoint) || codepoint == U'$' || codepoint == U'_';
 }
 
+// ECMA-262 admits the two joiners in their own right as well as through the
+// identifier property, which carries them too. They are weighed first, so that
+// the grammar's own answer for each is the one that stands whatever a later
+// revision of that property comes to say
 inline auto is_identifier_part(const char32_t codepoint) -> bool {
-  return is_id_continue(codepoint) || codepoint == U'$' ||
-         codepoint == ECMA262_ZERO_WIDTH_NON_JOINER ||
-         codepoint == ECMA262_ZERO_WIDTH_JOINER;
+  return codepoint == ECMA262_ZERO_WIDTH_NON_JOINER ||
+         codepoint == ECMA262_ZERO_WIDTH_JOINER || is_id_continue(codepoint) ||
+         codepoint == U'$';
 }
 
 inline auto significant_digits(const std::u32string_view digits)
@@ -347,7 +351,11 @@ struct Ecma262Reader {
       return this->read_group();
     }
 
-    if (current == ECMA262_END || ECMA262_SYNTAX_CHARACTERS.contains(current)) {
+    // An alternative reads a term only while something is left of it, and the
+    // forms above either answer or leave the position where they found it, so
+    // there is always a code point standing here
+    assert(current != ECMA262_END);
+    if (ECMA262_SYNTAX_CHARACTERS.contains(current)) {
       return false;
     }
 
@@ -546,8 +554,11 @@ struct Ecma262Reader {
     // A property that stands for a set of strings only resolves under set
     // notation, and never where the property is negated
     if (is_listed_property(ECMA262_BINARY_PROPERTIES_OF_STRINGS, first)) {
-      return (this->unicode_sets && !negated) ? std::optional<bool>{true}
-                                              : std::nullopt;
+      if (this->unicode_sets && !negated) {
+        return true;
+      }
+
+      return std::nullopt;
     }
 
     if (is_listed_property(ECMA262_GENERAL_CATEGORY_VALUES, first) ||
@@ -706,8 +717,15 @@ struct Ecma262Reader {
       const auto strings{this->read_set_expression()};
       // A negated class can never stand for a set of strings, as there is no
       // sensible complement of one
-      return strings.has_value() && (!negated || !strings.value()) &&
-             this->consume(U']');
+      if (!strings.has_value() || (negated && strings.value())) {
+        return false;
+      }
+
+      // Every way the contents come back with an answer looks for the closing
+      // bracket before answering, so one is always left standing here
+      assert(this->peek() == U']');
+      this->position += 1;
+      return true;
     }
 
     while (this->peek() != U']') {
@@ -835,10 +853,14 @@ struct Ecma262Reader {
       this->position += 1;
       const bool negated{this->consume(U'^')};
       const auto strings{this->read_set_expression()};
-      if (!strings.has_value() || (negated && strings.value()) ||
-          !this->consume(U']')) {
+      if (!strings.has_value() || (negated && strings.value())) {
         return std::nullopt;
       }
+
+      // Every way the contents come back with an answer looks for the closing
+      // bracket before answering, so one is always left standing here
+      assert(this->peek() == U']');
+      this->position += 1;
 
       return Ecma262SetOperand{.is_character = false,
                                .value = 0,
@@ -892,7 +914,10 @@ struct Ecma262Reader {
     }
 
     bool strings{false};
-    while (true) {
+    // Whether a bar stood after the alternative just read, which is what says
+    // another one follows it
+    bool reads_another{true};
+    while (reads_another) {
       std::size_t length{0};
       while (this->peek() != U'}' && this->peek() != U'|') {
         if (!this->read_set_character().has_value()) {
@@ -904,13 +929,11 @@ struct Ecma262Reader {
 
       // An alternative of any length other than one stands for a string
       strings = strings || length != 1;
-      if (!this->consume(U'|')) {
-        break;
-      }
+      reads_another = this->consume(U'|');
     }
 
-    // The loop above leaves only on a closing brace or on a bar, and a bar is
-    // taken by the consume that ends it, so a brace is what stands here
+    // The scan above stops on a closing brace or on a bar, and the loop goes
+    // round for as long as a bar stands, so a brace is what is left here
     [[maybe_unused]] const auto closed{this->consume(U'}')};
     assert(closed);
 

@@ -25,6 +25,7 @@ public:
          SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER});
 
     const auto &disallow{schema.at("disallow")};
+    this->wrapped_ = disallow.is_string();
     if (disallow.is_string()) {
       return true;
     }
@@ -71,6 +72,13 @@ public:
                                  const sourcemeta::core::Pointer &target,
                                  const sourcemeta::core::Pointer &current) const
       -> std::optional<sourcemeta::core::Pointer> override {
+    // Only what `disallow` spelled on its own moves, into the first entry of
+    // the array that stands for it. An array is rewritten entry by entry, so
+    // every entry answers to the position it already had
+    if (!this->wrapped_) {
+      return target;
+    }
+
     return target.rebase(
         current.concat("disallow"),
         current.concat(sourcemeta::core::Pointer{"disallow", 0}));
@@ -106,4 +114,5 @@ private:
   }
 
   mutable bool convert_to_schemas_{true};
+  mutable bool wrapped_{false};
 };

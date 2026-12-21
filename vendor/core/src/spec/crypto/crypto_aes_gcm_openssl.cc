@@ -27,7 +27,8 @@ auto cipher_for_key(const std::size_t key_size) -> const EVP_CIPHER * {
 
 namespace sourcemeta::core {
 
-auto aes_gcm_seal(const std::string_view key, const std::string_view iv,
+auto aes_gcm_seal(const std::string_view key,
+                  const std::string_view initialization_vector,
                   const std::string_view associated_data,
                   const std::string_view plaintext)
     -> std::optional<AESGCMCiphertext> {
@@ -47,11 +48,12 @@ auto aes_gcm_seal(const std::string_view key, const std::string_view iv,
   int associated_length{0};
   if (EVP_EncryptInit_ex(context, cipher, nullptr, nullptr, nullptr) == 1 &&
       EVP_CIPHER_CTX_ctrl(context, EVP_CTRL_GCM_SET_IVLEN,
-                          static_cast<int>(iv.size()), nullptr) == 1 &&
+                          static_cast<int>(initialization_vector.size()),
+                          nullptr) == 1 &&
       EVP_EncryptInit_ex(context, nullptr, nullptr,
                          reinterpret_cast<const unsigned char *>(key.data()),
-                         reinterpret_cast<const unsigned char *>(iv.data())) ==
-          1 &&
+                         reinterpret_cast<const unsigned char *>(
+                             initialization_vector.data())) == 1 &&
       (associated_data.empty() ||
        EVP_EncryptUpdate(
            context, nullptr, &associated_length,
@@ -73,7 +75,8 @@ auto aes_gcm_seal(const std::string_view key, const std::string_view iv,
   return result;
 }
 
-auto aes_gcm_open(const std::string_view key, const std::string_view iv,
+auto aes_gcm_open(const std::string_view key,
+                  const std::string_view initialization_vector,
                   const std::string_view associated_data,
                   const std::string_view ciphertext, const std::string_view tag)
     -> std::optional<std::string> {
@@ -86,16 +89,21 @@ auto aes_gcm_open(const std::string_view key, const std::string_view iv,
 
   std::optional<std::string> result;
   std::string plaintext(ciphertext.size(), '\x00');
+  // The tag parameter is not const-qualified but is only read from
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+  auto *const tag_data{const_cast<unsigned char *>(
+      reinterpret_cast<const unsigned char *>(tag.data()))};
   int length{0};
   int final_length{0};
   int associated_length{0};
   if (EVP_DecryptInit_ex(context, cipher, nullptr, nullptr, nullptr) == 1 &&
       EVP_CIPHER_CTX_ctrl(context, EVP_CTRL_GCM_SET_IVLEN,
-                          static_cast<int>(iv.size()), nullptr) == 1 &&
+                          static_cast<int>(initialization_vector.size()),
+                          nullptr) == 1 &&
       EVP_DecryptInit_ex(context, nullptr, nullptr,
                          reinterpret_cast<const unsigned char *>(key.data()),
-                         reinterpret_cast<const unsigned char *>(iv.data())) ==
-          1 &&
+                         reinterpret_cast<const unsigned char *>(
+                             initialization_vector.data())) == 1 &&
       (associated_data.empty() ||
        EVP_DecryptUpdate(
            context, nullptr, &associated_length,
@@ -106,10 +114,8 @@ auto aes_gcm_open(const std::string_view key, const std::string_view iv,
            context, reinterpret_cast<unsigned char *>(plaintext.data()),
            &length, reinterpret_cast<const unsigned char *>(ciphertext.data()),
            static_cast<int>(ciphertext.size())) == 1) &&
-      EVP_CIPHER_CTX_ctrl(
-          context, EVP_CTRL_GCM_SET_TAG, static_cast<int>(TAG_BYTES),
-          const_cast<unsigned char *>(
-              reinterpret_cast<const unsigned char *>(tag.data()))) == 1 &&
+      EVP_CIPHER_CTX_ctrl(context, EVP_CTRL_GCM_SET_TAG,
+                          static_cast<int>(TAG_BYTES), tag_data) == 1 &&
       // The final step verifies the tag and reports failure for a mismatch
       EVP_DecryptFinal_ex(
           context, reinterpret_cast<unsigned char *>(plaintext.data()) + length,

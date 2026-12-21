@@ -96,10 +96,11 @@ auto http_parse_media_type(const std::string_view media_type)
   // RFC 6838 §4.2: "Characters after last plus always specify a structured
   // syntax suffix", so a trailing plus with nothing after it names none
   const auto plus{subtype.rfind('+')};
-  const auto suffix{
-      (plus == std::string_view::npos || plus + 1 == subtype.size())
-          ? std::string_view{}
-          : http_subview(subtype, plus, subtype.size() - plus)};
+  const bool suffixed{plus != std::string_view::npos &&
+                      plus + 1 != subtype.size()};
+  const auto suffix{suffixed
+                        ? http_subview(subtype, plus, subtype.size() - plus)
+                        : std::string_view{}};
 
   return HTTPMediaType{.type = http_subview(bare, 0, slash),
                        .subtype = subtype,

@@ -6,12 +6,25 @@ public:
       : SchemaTransformRule{"unsatisfiable_in_place_applicator_type"} {
   }
 
+  // Taking a branch away renumbers the ones that follow it, and taking a
+  // keyword away takes whatever reaches through it, so a keyword that
+  // something reaches into stays as it is. Walking the frame is linear on the
+  // whole document, so ask once per keyword, and only once one is about to go
+  [[nodiscard]] static auto
+  is_reached_into(const sourcemeta::core::SchemaFrame &frame,
+                  const sourcemeta::core::SchemaFrame::Location &location,
+                  const sourcemeta::core::JSON::String &keyword) -> bool {
+    return frame.has_references_through(
+        location.pointer,
+        sourcemeta::core::WeakPointer::Token{std::cref(keyword)});
+  }
+
   [[nodiscard]] auto
   condition(const sourcemeta::core::JSON &schema,
             const sourcemeta::core::JSON &,
             const sourcemeta::core::SchemaVocabularies &vocabularies,
-            const sourcemeta::core::SchemaFrame &,
-            const sourcemeta::core::SchemaFrame::Location &,
+            const sourcemeta::core::SchemaFrame &frame,
+            const sourcemeta::core::SchemaFrame::Location &location,
             const sourcemeta::core::SchemaWalker &walker,
             const sourcemeta::core::SchemaResolver &) const -> bool override {
     ONLY_CONTINUE_IF(schema.is_object() && schema.defines("type"));
@@ -40,6 +53,7 @@ public:
         }
 
         const auto &branches{entry.second};
+        const auto before{locations.size()};
         for (std::size_t index = 0; index < branches.size(); ++index) {
           const auto &branch{branches.at(index)};
           if (!branch.is_object()) {
@@ -56,6 +70,11 @@ public:
             locations.push_back(sourcemeta::core::Pointer{keyword, index});
           }
         }
+
+        if (locations.size() != before &&
+            is_reached_into(frame, location, keyword)) {
+          locations.resize(before);
+        }
       } else if (keyword_type ==
                      SchemaKeywordType::ApplicatorValueInPlaceMaybe ||
                  keyword_type ==
@@ -70,7 +89,8 @@ public:
         }
 
         const auto branch_types{parse_schema_type(*branch_type)};
-        if (branch_types.any() && (parent_types & branch_types).none()) {
+        if (branch_types.any() && (parent_types & branch_types).none() &&
+            !is_reached_into(frame, location, keyword)) {
           locations.push_back(sourcemeta::core::Pointer{keyword});
         }
       }

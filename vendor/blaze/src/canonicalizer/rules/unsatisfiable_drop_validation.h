@@ -50,6 +50,10 @@ public:
         continue;
       }
 
+      if (is_presence_flag(entry.first, entry.second)) {
+        continue;
+      }
+
       const auto &metadata{walker(entry.first, vocabularies)};
       if (!is_removable_keyword_type(metadata.type)) {
         continue;

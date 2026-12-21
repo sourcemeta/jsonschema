@@ -33,7 +33,14 @@ public:
       return true;
     }
 
-    if (extends->is_array() && !extends->empty()) {
+    // A list that inherits from nothing says nothing, the same as not being
+    // here at all
+    if (extends->is_array() && extends->empty()) {
+      this->locations_ = {sourcemeta::core::Pointer{KEYWORD}};
+      return true;
+    }
+
+    if (extends->is_array()) {
       std::vector<sourcemeta::core::Pointer> locations;
       for (std::size_t index = 0; index < extends->size(); ++index) {
         if (is_empty_schema(extends->at(index))) {

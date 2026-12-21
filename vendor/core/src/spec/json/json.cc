@@ -18,6 +18,17 @@
 
 namespace sourcemeta::core {
 
+// Clang reads an exhaustive switch as carrying an arm for the value that never
+// arrives, which this fold closes by labelling as the default the one arm that
+// leaves the switch for the answer below it, so every compiler answers a value
+// no enumerator names the same way. The directives sit at file scope, since one
+// inside a function takes a region nothing reaches
+#if defined(__clang__)
+#define SOURCEMETA_CORE_JSON_LEAVING_CASE(value) default:
+#else
+#define SOURCEMETA_CORE_JSON_LEAVING_CASE(value) case value:
+#endif
+
 template <bool ShouldThrow>
 static auto internal_parse_json(
     const char *&cursor, const char *end, std::uint64_t &line,
@@ -328,15 +339,7 @@ auto operator<<(std::basic_ostream<JSON::Char, JSON::CharTraits> &stream,
       return stream << "string";
     case sourcemeta::core::JSON::Type::Array:
       return stream << "array";
-      // Clang keeps an arm for the value that never arrives and counts it as
-      // one that nothing took, so the last of them is written as the default
-      // there, while the compilers reading a case label are the ones holding
-      // this switch to naming them all
-#if defined(__clang__)
-    default:
-#else
-    case sourcemeta::core::JSON::Type::Object:
-#endif
+      SOURCEMETA_CORE_JSON_LEAVING_CASE(sourcemeta::core::JSON::Type::Object)
       return stream << "object";
 #if !defined(__clang__)
     default:
@@ -344,5 +347,7 @@ auto operator<<(std::basic_ostream<JSON::Char, JSON::CharTraits> &stream,
 #endif
   }
 }
+
+#undef SOURCEMETA_CORE_JSON_LEAVING_CASE
 
 } // namespace sourcemeta::core

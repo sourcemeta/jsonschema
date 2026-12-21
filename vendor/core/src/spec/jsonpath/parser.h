@@ -111,17 +111,24 @@ private:
     this->position_ += size;
   }
 
+  // The grammar attaches whitespace to the segment that follows it, so a
+  // lookahead that finds no segment gives the position back, without which a
+  // query that ends in whitespace would be accepted
+  auto at_segment_start() -> bool {
+    const auto saved{this->position_};
+    this->skip_whitespace();
+    if (!this->at_end() && (this->peek() == '.' || this->peek() == '[')) {
+      return true;
+    }
+
+    this->position_ = saved;
+    return false;
+  }
+
   // segments = *(S segment)
   auto parse_segments(bool &singular) -> std::vector<JSONPath::Segment> {
     std::vector<JSONPath::Segment> segments;
-    while (true) {
-      const auto saved{this->position_};
-      this->skip_whitespace();
-      if (this->at_end() || (this->peek() != '.' && this->peek() != '[')) {
-        this->position_ = saved;
-        break;
-      }
-
+    while (this->at_segment_start()) {
       auto segment{this->parse_segment(singular)};
       segment.kind = classify_segment(segment);
       segments.push_back(std::move(segment));
@@ -204,23 +211,19 @@ private:
     this->position_ += 1;
     bool internal_whitespace{this->skip_whitespace()};
     segment.selectors.push_back(this->parse_selector(singular));
-    while (true) {
+    internal_whitespace = this->skip_whitespace() || internal_whitespace;
+    while (!this->at_end() && this->peek() == ',') {
+      this->position_ += 1;
+      this->skip_whitespace();
+      segment.selectors.push_back(this->parse_selector(singular));
       internal_whitespace = this->skip_whitespace() || internal_whitespace;
-      if (this->at_end()) {
-        this->fail();
-      }
-
-      if (this->peek() == ',') {
-        this->position_ += 1;
-        this->skip_whitespace();
-        segment.selectors.push_back(this->parse_selector(singular));
-      } else if (this->peek() == ']') {
-        this->position_ += 1;
-        break;
-      } else {
-        this->fail();
-      }
     }
+
+    if (this->at_end() || this->peek() != ']') {
+      this->fail();
+    }
+
+    this->position_ += 1;
 
     if (segment.selectors.size() > 1 || internal_whitespace) {
       singular = false;
@@ -347,11 +350,7 @@ private:
     const char quote{this->peek()};
     this->position_ += 1;
     JSON::String result;
-    while (true) {
-      if (this->at_end()) {
-        this->fail();
-      }
-
+    while (!this->at_end()) {
       const char character{this->peek()};
       if (character == quote) {
         this->position_ += 1;
@@ -371,6 +370,8 @@ private:
 
       this->copy_character(result);
     }
+
+    this->fail();
   }
 
   // escapable = %x62 / %x66 / %x6E / %x72 / %x74 / "/" / "\" / (%x75 hexchar)
@@ -505,6 +506,24 @@ private:
     return JSONPath::SelectorName{.name = std::move(name), .hash = hash};
   }
 
+  // Both logical operators are a doubled character, and the whitespace around
+  // one belongs to it, so a lookahead that finds no operator gives the position
+  // back for whatever reads the input next
+  auto at_doubled_operator(const char character) -> bool {
+    const auto saved{this->position_};
+    this->skip_whitespace();
+    if (this->position_ + 1 < this->input_.size() &&
+        this->input_[this->position_] == character &&
+        this->input_[this->position_ + 1] == character) {
+      this->position_ += 2;
+      this->skip_whitespace();
+      return true;
+    }
+
+    this->position_ = saved;
+    return false;
+  }
+
   // logical-or-expr = logical-and-expr *(S "||" S logical-and-expr)
   auto parse_logical_or() -> JSONPath::FilterExpression {
     // Every cycle in the filter grammar, through parentheses, nested filter
@@ -517,19 +536,8 @@ private:
 
     std::vector<JSONPath::FilterExpression> children;
     children.push_back(this->parse_logical_and());
-    while (true) {
-      const auto saved{this->position_};
-      this->skip_whitespace();
-      if (this->position_ + 1 < this->input_.size() &&
-          this->input_[this->position_] == '|' &&
-          this->input_[this->position_ + 1] == '|') {
-        this->position_ += 2;
-        this->skip_whitespace();
-        children.push_back(this->parse_logical_and());
-      } else {
-        this->position_ = saved;
-        break;
-      }
+    while (this->at_doubled_operator('|')) {
+      children.push_back(this->parse_logical_and());
     }
 
     this->depth_ -= 1;
@@ -545,19 +553,8 @@ private:
   auto parse_logical_and() -> JSONPath::FilterExpression {
     std::vector<JSONPath::FilterExpression> children;
     children.push_back(this->parse_basic_expression());
-    while (true) {
-      const auto saved{this->position_};
-      this->skip_whitespace();
-      if (this->position_ + 1 < this->input_.size() &&
-          this->input_[this->position_] == '&' &&
-          this->input_[this->position_ + 1] == '&') {
-        this->position_ += 2;
-        this->skip_whitespace();
-        children.push_back(this->parse_basic_expression());
-      } else {
-        this->position_ = saved;
-        break;
-      }
+    while (this->at_doubled_operator('&')) {
+      children.push_back(this->parse_basic_expression());
     }
 
     if (children.size() == 1) {
@@ -991,15 +988,13 @@ private:
     }
 
     if (this->peek() != ')') {
-      while (true) {
+      call.arguments.push_back(this->parse_function_argument());
+      this->skip_whitespace();
+      while (!this->at_end() && this->peek() == ',') {
+        this->position_ += 1;
+        this->skip_whitespace();
         call.arguments.push_back(this->parse_function_argument());
         this->skip_whitespace();
-        if (!this->at_end() && this->peek() == ',') {
-          this->position_ += 1;
-          this->skip_whitespace();
-        } else {
-          break;
-        }
       }
     }
 

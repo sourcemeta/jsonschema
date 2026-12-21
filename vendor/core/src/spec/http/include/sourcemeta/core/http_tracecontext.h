@@ -5,11 +5,14 @@
 #include <sourcemeta/core/http_export.h>
 #endif
 
+#include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/http_syntax.h>
 #include <sourcemeta/core/text.h>
 
+#include <algorithm>   // std::min
 #include <array>       // std::array
 #include <concepts>    // std::invocable
+#include <cstddef>     // std::size_t
 #include <cstdint>     // std::uint8_t
 #include <optional>    // std::optional
 #include <string_view> // std::string_view
@@ -144,7 +147,9 @@ auto http_parse_traceparent(const std::string_view value) noexcept
 /// @see https://www.w3.org/TR/trace-context/#randomness-of-trace-id
 /// @see https://www.w3.org/TR/trace-context/#privacy-of-traceparent-field
 SOURCEMETA_CORE_HTTP_EXPORT
-auto http_make_traceparent(const bool sampled) -> std::array<char, 55>;
+auto http_make_traceparent(const bool sampled,
+                           const RandomSource &source = system_random_source())
+    -> std::array<char, 55>;
 
 /// @ingroup http
 /// Generate the traceparent field value to send onward for a request that
@@ -181,7 +186,9 @@ auto http_make_traceparent(const bool sampled) -> std::array<char, 55>;
 /// @see https://www.w3.org/TR/trace-context/#mutating-the-traceparent-field
 /// @see https://www.w3.org/TR/trace-context/#versioning-of-traceparent
 SOURCEMETA_CORE_HTTP_EXPORT
-auto http_continue_traceparent(const std::string_view value, const bool sampled)
+auto http_continue_traceparent(
+    const std::string_view value, const bool sampled,
+    const RandomSource &source = system_random_source())
     -> std::optional<std::array<char, 55>>;
 
 /// @ingroup http
@@ -247,19 +254,21 @@ inline auto http_parse_tracestate(const std::string_view value,
   if (!http_is_tracestate(value)) {
     return false;
   }
-  auto rest{value};
-  while (true) {
-    const auto comma{rest.find(',')};
-    const auto entry{trim(rest.substr(0, comma), http_is_ows)};
+  std::size_t position{0};
+  // The end of the value stands in for the separator the last member lacks, so
+  // the cursor passes it once every member has been read
+  while (position <= value.size()) {
+    const auto comma{value.find(',', position)};
+    const auto entry{
+        trim(value.substr(position, comma - position), http_is_ows)};
     const auto equal{entry.find('=')};
     if (equal != std::string_view::npos) {
       callback(entry.substr(0, equal), entry.substr(equal + 1));
     }
-    if (comma == std::string_view::npos) {
-      return true;
-    }
-    rest.remove_prefix(comma + 1);
+    position = std::min(comma, value.size()) + 1;
   }
+
+  return true;
 }
 
 /// @ingroup http

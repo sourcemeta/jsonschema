@@ -2,6 +2,8 @@
 #include <sourcemeta/core/idna.h>
 #include <sourcemeta/core/text.h>
 
+#include <algorithm>   // std::min
+#include <cstddef>     // std::size_t
 #include <string_view> // std::string_view
 
 namespace sourcemeta::core {
@@ -40,10 +42,14 @@ auto is_hostname(const std::string_view value) -> bool {
     return false;
   }
 
-  std::string_view remaining{value};
-  while (true) {
-    const auto dot{remaining.find('.')};
-    const auto label{remaining.substr(0, dot)};
+  std::size_t position{0};
+  // The end of the value stands in for the separator the last label lacks, so
+  // the cursor passes it once every label has been read. A trailing dot is not
+  // part of the host name grammar, and the empty label it leaves behind is what
+  // the check below turns down
+  while (position <= value.size()) {
+    const auto dot{value.find('.', position)};
+    const auto label{value.substr(position, dot - position)};
     if (!is_hostname_label(label)) {
       return false;
     }
@@ -57,16 +63,10 @@ auto is_hostname(const std::string_view value) -> bool {
       return false;
     }
 
-    if (dot == std::string_view::npos) {
-      return true;
-    }
-
-    remaining.remove_prefix(dot + 1);
-    // Trailing dot is not part of the host name grammar
-    if (remaining.empty()) {
-      return false;
-    }
+    position = std::min(dot, value.size()) + 1;
   }
+
+  return true;
 }
 
 } // namespace sourcemeta::core

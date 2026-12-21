@@ -9,7 +9,7 @@
 #include <iterator>         // std::advance
 #include <string_view>      // std::basic_string_view
 #include <type_traits>      // std::remove_cvref_t
-#include <utility>          // std::pair, std::move, std::unreachable
+#include <utility>          // std::pair, std::move
 #include <vector>           // std::vector
 
 namespace sourcemeta::core {
@@ -372,22 +372,22 @@ public:
       -> const mapped_type & {
     assert(this->hash(key) == key_hash);
 
+    // The caller answers for the entry standing there, so the search ends
+    // where it is found rather than where the entries run out
+    auto iterator{this->cbegin()};
+
     // Move the perfect hash condition out of the loop for extra performance
     if (this->HASHER.is_perfect(key_hash)) {
-      for (const auto &entry : *this) {
-        if (entry.hash == key_hash) {
-          return entry.second;
-        }
+      while (iterator->hash != key_hash) {
+        ++iterator;
       }
     } else {
-      for (const auto &entry : *this) {
-        if (entry.hash == key_hash && entry.first == key) {
-          return entry.second;
-        }
+      while (iterator->hash != key_hash || iterator->first != key) {
+        ++iterator;
       }
     }
 
-    std::unreachable();
+    return iterator->second;
   }
 
   /// Access an object entry by its key name
@@ -397,44 +397,44 @@ public:
       -> const mapped_type & {
     assert(this->hash(key) == key_hash);
 
+    // The caller answers for the entry standing there, so the search ends
+    // where it is found rather than where the entries run out
+    auto iterator{this->cbegin()};
+
     // Move the perfect hash condition out of the loop for extra performance
     if (this->HASHER.is_perfect(key_hash)) {
-      for (const auto &entry : *this) {
-        if (entry.hash == key_hash) {
-          return entry.second;
-        }
+      while (iterator->hash != key_hash) {
+        ++iterator;
       }
     } else {
-      for (const auto &entry : *this) {
-        if (entry.hash == key_hash && entry.first == key) {
-          return entry.second;
-        }
+      while (iterator->hash != key_hash || iterator->first != key) {
+        ++iterator;
       }
     }
 
-    std::unreachable();
+    return iterator->second;
   }
 
   /// Access an object entry by its key name
   auto at(const Key &key, const hash_type key_hash) -> mapped_type & {
     assert(this->hash(key) == key_hash);
 
+    // The caller answers for the entry standing there, so the search ends
+    // where it is found rather than where the entries run out
+    auto iterator{this->data_.begin()};
+
     // Move the perfect hash condition out of the loop for extra performance
     if (this->HASHER.is_perfect(key_hash)) {
-      for (auto &entry : this->data_) {
-        if (entry.hash == key_hash) {
-          return entry.second;
-        }
+      while (iterator->hash != key_hash) {
+        ++iterator;
       }
     } else {
-      for (auto &entry : this->data_) {
-        if (entry.hash == key_hash && entry.first == key) {
-          return entry.second;
-        }
+      while (iterator->hash != key_hash || iterator->first != key) {
+        ++iterator;
       }
     }
 
-    std::unreachable();
+    return iterator->second;
   }
 
   /// Access an object entry by its key name
@@ -443,22 +443,22 @@ public:
   auto at(T key, const hash_type key_hash) -> mapped_type & {
     assert(this->hash(key) == key_hash);
 
+    // The caller answers for the entry standing there, so the search ends
+    // where it is found rather than where the entries run out
+    auto iterator{this->data_.begin()};
+
     // Move the perfect hash condition out of the loop for extra performance
     if (this->HASHER.is_perfect(key_hash)) {
-      for (auto &entry : this->data_) {
-        if (entry.hash == key_hash) {
-          return entry.second;
-        }
+      while (iterator->hash != key_hash) {
+        ++iterator;
       }
     } else {
-      for (auto &entry : this->data_) {
-        if (entry.hash == key_hash && entry.first == key) {
-          return entry.second;
-        }
+      while (iterator->hash != key_hash || iterator->first != key) {
+        ++iterator;
       }
     }
 
-    std::unreachable();
+    return iterator->second;
   }
 
   /// Try to access an object entry by its key name

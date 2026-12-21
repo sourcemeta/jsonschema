@@ -47,13 +47,17 @@ inline auto ec_curve_from_group_name(const std::string_view name) noexcept
     -> std::optional<EllipticCurve> {
   if (name == "P-256" || name == "prime256v1") {
     return EllipticCurve::P256;
-  } else if (name == "P-384" || name == "secp384r1") {
-    return EllipticCurve::P384;
-  } else if (name == "P-521" || name == "secp521r1") {
-    return EllipticCurve::P521;
-  } else {
-    return std::nullopt;
   }
+
+  if (name == "P-384" || name == "secp384r1") {
+    return EllipticCurve::P384;
+  }
+
+  if (name == "P-521" || name == "secp521r1") {
+    return EllipticCurve::P521;
+  }
+
+  return std::nullopt;
 }
 
 // A big-endian minimal-length byte string of a bignum, as the JWK members and

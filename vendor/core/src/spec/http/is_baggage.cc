@@ -1,6 +1,7 @@
 #include <sourcemeta/core/http.h>
 #include <sourcemeta/core/text.h>
 
+#include <algorithm>   // std::min
 #include <cstddef>     // std::size_t
 #include <string_view> // std::string_view
 
@@ -8,8 +9,10 @@ namespace sourcemeta::core {
 
 auto http_is_baggage(const std::string_view value) noexcept -> bool {
   std::size_t members{0};
-  auto rest{value};
-  while (true) {
+  std::size_t position{0};
+  // The end of the value stands in for the separator the last member lacks, so
+  // the cursor passes it once every member has been read
+  while (position <= value.size()) {
     // The list production is one member followed by at most 179 more, so 180
     // is the cap. The separate figures of 64 members and 8192 bytes are the
     // point past which a platform "MAY drop list-members" rather than a bound
@@ -21,8 +24,9 @@ auto http_is_baggage(const std::string_view value) noexcept -> bool {
     }
 
     ++members;
-    const auto comma{rest.find(',')};
-    auto member{trim(rest.substr(0, comma), http_is_ows)};
+    const auto comma{value.find(',', position)};
+    const auto member{
+        trim(value.substr(position, comma - position), http_is_ows)};
 
     // A member carries its own pair and then any number of properties, and
     // only the pair must hold an equals sign, since "Additional metadata MAY
@@ -34,9 +38,12 @@ auto http_is_baggage(const std::string_view value) noexcept -> bool {
     // https://www.w3.org/TR/baggage/#definition
     // https://www.w3.org/TR/trace-context/#tracestate-header-field-values
     bool pair{true};
-    while (true) {
-      const auto semicolon{member.find(';')};
-      const auto entry{trim(member.substr(0, semicolon), http_is_ows)};
+    std::size_t entry_position{0};
+    while (entry_position <= member.size()) {
+      const auto semicolon{member.find(';', entry_position)};
+      const auto entry{
+          trim(member.substr(entry_position, semicolon - entry_position),
+               http_is_ows)};
       const auto equal{entry.find('=')};
       if (pair && equal == std::string_view::npos) {
         return false;
@@ -66,19 +73,13 @@ auto http_is_baggage(const std::string_view value) noexcept -> bool {
       }
 
       pair = false;
-      if (semicolon == std::string_view::npos) {
-        break;
-      }
-
-      member.remove_prefix(semicolon + 1);
+      entry_position = std::min(semicolon, member.size()) + 1;
     }
 
-    if (comma == std::string_view::npos) {
-      return true;
-    }
-
-    rest.remove_prefix(comma + 1);
+    position = std::min(comma, value.size()) + 1;
   }
+
+  return true;
 }
 
 } // namespace sourcemeta::core

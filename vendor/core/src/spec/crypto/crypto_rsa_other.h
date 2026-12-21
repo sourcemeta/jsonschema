@@ -8,6 +8,7 @@
 #include "crypto_bignum.h"
 #include "crypto_other.h"
 
+#include <cassert>  // assert
 #include <cstddef>  // std::size_t
 #include <cstdint>  // std::uint64_t
 #include <optional> // std::optional, std::nullopt
@@ -29,8 +30,14 @@ inline auto rsa_private_operation_crt(const PrivateKey::Internal &key,
   const SecureBignumScope prime1_scope{prime1};
   auto prime2{bignum_from_bytes(key.prime2)};
   const SecureBignumScope prime2_scope{prime2};
-  if (bignum_is_zero(prime1) || bignum_is_zero(prime2) ||
-      modulus_words > 2 * prime1.size || modulus_words > 2 * prime2.size) {
+  // A component of zero names no prime, which is what both the raw component
+  // entry point and the document reader hold every component to before a key
+  // carries it
+  assert(!bignum_is_zero(prime1) && !bignum_is_zero(prime2));
+
+  // RFC 8017 Section 5.1.2 step 2.b needs each prime to be about half the
+  // modulus, so components nowhere near it name no usable shortcut
+  if (modulus_words > 2 * prime1.size || modulus_words > 2 * prime2.size) {
     return std::nullopt;
   }
 
@@ -104,7 +111,7 @@ inline auto rsa_private_result_matches(const Bignum &candidate,
   for (std::size_t index = bignum_bit_length(public_exponent); index > 0;
        --index) {
     power = field_square_ct(power, context);
-    if (bignum_get_bit(public_exponent, index - 1)) {
+    if (bignum_get_bit_fixed(public_exponent, index - 1)) {
       power = field_mod_multiply_ct(power, candidate, context);
     }
   }

@@ -9,8 +9,8 @@ public:
   condition(const sourcemeta::core::JSON &schema,
             const sourcemeta::core::JSON &,
             const sourcemeta::core::SchemaVocabularies &vocabularies,
-            const sourcemeta::core::SchemaFrame &,
-            const sourcemeta::core::SchemaFrame::Location &,
+            const sourcemeta::core::SchemaFrame &frame,
+            const sourcemeta::core::SchemaFrame::Location &location,
             const sourcemeta::core::SchemaWalker &walker,
             const sourcemeta::core::SchemaResolver &) const -> bool override {
 
@@ -46,11 +46,33 @@ public:
                  SchemaVocabularies::Known::JSON_SCHEMA_2019_09_APPLICATOR}) &&
             (entry.first == "unevaluatedProperties" ||
              entry.first == "unevaluatedItems"))) {
-        this->keyword_instances_[entry.first] = metadata.instances;
+        // A keyword that none of the types answers for is taken away rather
+        // than copied into a branch, so one that something reaches into stays
+        // where it is, saying nothing about the types that are left
+        if (!answers_for_any(*type, metadata.instances) &&
+            frame.has_references_through(
+                location.pointer,
+                sourcemeta::core::WeakPointer::Token{std::cref(entry.first)})) {
+          continue;
+        }
+
+        this->keyword_instances_.emplace_back(entry.first, metadata.instances);
       }
     }
 
     return true;
+  }
+
+  [[nodiscard]] static auto
+  answers_for_any(const sourcemeta::core::JSON &type,
+                  const sourcemeta::core::JSON::TypeSet &instances) -> bool {
+    for (const auto &entry : type.as_array()) {
+      if ((instances & parse_schema_type(entry)).any()) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   auto transform(sourcemeta::core::JSON &schema) const -> void override {
@@ -100,6 +122,8 @@ public:
         schema.at("allOf").push_back(std::move(second_branch));
         schema.erase("type");
         this->disjunctors_prefix_ = {ALLOF_KEYWORD, allof_index, ANYOF_KEYWORD};
+        this->moved_anyof_prefix_ = {ALLOF_KEYWORD, allof_index - 1,
+                                     ANYOF_KEYWORD};
       } else {
         auto allof_wrapper{sourcemeta::core::JSON::make_array()};
         allof_wrapper.push_back(std::move(first_branch));
@@ -107,11 +131,13 @@ public:
         schema.at("type").into(std::move(allof_wrapper));
         schema.rename("type", "allOf");
         this->disjunctors_prefix_ = {ALLOF_KEYWORD, 1, ANYOF_KEYWORD};
+        this->moved_anyof_prefix_ = {ALLOF_KEYWORD, 0, ANYOF_KEYWORD};
       }
     } else {
       schema.at("type").into(std::move(disjunctors));
       schema.rename("type", "anyOf");
       this->disjunctors_prefix_ = {ANYOF_KEYWORD};
+      this->moved_anyof_prefix_ = sourcemeta::core::Pointer{};
     }
   }
 
@@ -120,9 +146,20 @@ public:
                                  const sourcemeta::core::Pointer &target,
                                  const sourcemeta::core::Pointer &current) const
       -> std::optional<sourcemeta::core::Pointer> override {
+    static const sourcemeta::core::JSON::String ANYOF_KEYWORD{"anyOf"};
     const auto relative{target.resolve_from(current)};
-    assert(!relative.empty() && relative.at(0).is_property());
+    if (relative.empty() || !relative.at(0).is_property()) {
+      return target;
+    }
+
     const auto &keyword{relative.at(0).to_property()};
+    // A disjunction the node already had becomes a branch of its own, which
+    // leaves anything that reached into it reaching into that branch instead
+    if (keyword == ANYOF_KEYWORD && !this->moved_anyof_prefix_.empty()) {
+      return target.rebase(current.concat(ANYOF_KEYWORD),
+                           current.concat(this->moved_anyof_prefix_));
+    }
+
     const auto match{this->keyword_branch_index_.find(keyword)};
     if (match == this->keyword_branch_index_.end()) {
       return SchemaTransformRule::rereference(reference, origin, target,
@@ -137,8 +174,9 @@ public:
   }
 
 private:
-  mutable std::unordered_map<std::string, sourcemeta::core::JSON::TypeSet>
+  mutable std::vector<std::pair<std::string, sourcemeta::core::JSON::TypeSet>>
       keyword_instances_;
   mutable std::unordered_map<std::string, std::size_t> keyword_branch_index_;
   mutable sourcemeta::core::Pointer disjunctors_prefix_;
+  mutable sourcemeta::core::Pointer moved_anyof_prefix_;
 };

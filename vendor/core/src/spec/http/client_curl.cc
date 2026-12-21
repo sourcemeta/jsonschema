@@ -6,7 +6,7 @@
 
 #include <cstddef>     // std::size_t
 #include <cstdint>     // std::uint16_t
-#include <cstring>     // std::strlen, std::memcpy
+#include <cstring>     // std::strlen
 #include <optional>    // std::optional
 #include <string>      // std::string
 #include <string_view> // std::string_view
@@ -16,7 +16,6 @@
 
 #include <array>   // std::array
 #include <cstdlib> // std::getenv
-#include <cstring> // std::memcpy, std::strlen
 #include <vector>  // std::vector
 
 // When cURL is not linked at build time, we load it at runtime via dlopen
@@ -34,6 +33,8 @@ using CURLoption = int;
 using CURLINFO = int;
 using curl_off_t = long long;
 
+// The shape of this name belongs to the library's frozen interface
+// NOLINTNEXTLINE(readability-identifier-naming)
 struct curl_slist {
   char *data;
   curl_slist *next;
@@ -107,7 +108,7 @@ public:
   }
 
   ~CurlHandle() {
-    if (this->handle_) {
+    if (this->handle_ != nullptr) {
       this->api_.easy_cleanup(this->handle_);
     }
   }
@@ -136,12 +137,12 @@ public:
   }
 
   ~CurlHeaderList() {
-    if (this->list_) {
+    if (this->list_ != nullptr) {
       // libcurl duplicates every appended line and does not clear its copy
       // on release, so wipe each one first to keep a secret header value
       // out of freed memory
-      for (auto *entry{this->list_}; entry; entry = entry->next) {
-        if (entry->data) {
+      for (auto *entry{this->list_}; entry != nullptr; entry = entry->next) {
+        if (entry->data != nullptr) {
           sourcemeta::core::secure_zero(entry->data, std::strlen(entry->data));
         }
       }
@@ -157,7 +158,7 @@ public:
 
   auto append(const std::string &line) -> void {
     auto *result{this->api_.slist_append(this->list_, line.c_str())};
-    if (result) {
+    if (result != nullptr) {
       this->list_ = result;
     }
   }
@@ -205,7 +206,7 @@ auto header_callback(char *data, std::size_t size, std::size_t count,
 
 using sourcemeta::core::HTTPSystemBackendError;
 
-constexpr std::string_view CURL_LIBRARY_ENV{"SOURCEMETA_CORE_CURL_SO"};
+constexpr const char *CURL_LIBRARY_ENV{"SOURCEMETA_CORE_CURL_SO"};
 
 // Tried in order. Every entry carries the `.so.4` SONAME so we only ever
 // bind an ABI-compatible cURL (never the unversioned `libcurl.so` dev
@@ -216,7 +217,7 @@ constexpr std::string_view CURL_LIBRARY_ENV{"SOURCEMETA_CORE_CURL_SO"};
 // environments where the cache is absent (custom prefixes, ldconfig not
 // run). The trailing GnuTLS entry is an ABI-compatible last resort for
 // minimal Debian and Ubuntu systems that ship only that build
-constexpr std::array<std::string_view, 10> CURL_CANDIDATE_PATHS{
+constexpr std::array<const char *, 10> CURL_CANDIDATE_PATHS{
     {"libcurl.so.4", "/usr/lib/x86_64-linux-gnu/libcurl.so.4",
      "/usr/lib/aarch64-linux-gnu/libcurl.so.4",
      "/usr/lib/arm-linux-gnueabihf/libcurl.so.4",
@@ -242,19 +243,17 @@ auto resolve_symbol(const ResolvedLibrary &library, const char *name)
         {library.path}};
   }
 
-  // Copy the pointer representation instead of reinterpret_cast, which the
-  // standard only conditionally supports for object-to-function conversions.
-  // POSIX guarantees dlsym results are convertible to function pointers
-  Signature function{};
-  std::memcpy(&function, &symbol, sizeof(function));
-  return function;
+  // IEEE Std 1003.1-2024 XSH dlsym APPLICATION USAGE states that this
+  // conversion is not defined by the C standard and that a conforming
+  // implementation is required to make it work
+  return reinterpret_cast<Signature>(symbol);
 }
 
 auto open_library() -> ResolvedLibrary {
-  if (const auto *configured_path{std::getenv(CURL_LIBRARY_ENV.data())};
+  if (const auto *configured_path{std::getenv(CURL_LIBRARY_ENV)};
       configured_path != nullptr && configured_path[0] != '\0') {
     if (auto *handle{dlopen(configured_path, RTLD_NOW)}; handle != nullptr) {
-      return {handle, configured_path};
+      return {.handle = handle, .path = configured_path};
     }
 
     throw HTTPSystemBackendError{
@@ -263,15 +262,15 @@ auto open_library() -> ResolvedLibrary {
         {std::string{configured_path}}};
   }
 
-  for (const auto candidate : CURL_CANDIDATE_PATHS) {
-    if (auto *handle{dlopen(candidate.data(), RTLD_NOW)}; handle != nullptr) {
-      return {handle, std::string{candidate}};
+  for (const auto *const candidate : CURL_CANDIDATE_PATHS) {
+    if (auto *handle{dlopen(candidate, RTLD_NOW)}; handle != nullptr) {
+      return {.handle = handle, .path = std::string{candidate}};
     }
   }
 
   std::vector<std::string> searched;
   searched.reserve(CURL_CANDIDATE_PATHS.size());
-  for (const auto candidate : CURL_CANDIDATE_PATHS) {
+  for (const auto *const candidate : CURL_CANDIDATE_PATHS) {
     searched.emplace_back(candidate);
   }
 
@@ -283,34 +282,34 @@ auto open_library() -> ResolvedLibrary {
 auto load_curl() -> const CurlApi & {
   // The handle is intentionally never dlclose()d: the function pointers
   // must remain valid for the lifetime of the process
-  static const ResolvedLibrary library{open_library()};
-  static const CurlApi api{
+  static const ResolvedLibrary LIBRARY{open_library()};
+  static const CurlApi API{
       .global_init = resolve_symbol<decltype(CurlApi::global_init)>(
-          library, "curl_global_init"),
+          LIBRARY, "curl_global_init"),
       .easy_init = resolve_symbol<decltype(CurlApi::easy_init)>(
-          library, "curl_easy_init"),
+          LIBRARY, "curl_easy_init"),
       .easy_cleanup = resolve_symbol<decltype(CurlApi::easy_cleanup)>(
-          library, "curl_easy_cleanup"),
+          LIBRARY, "curl_easy_cleanup"),
       .easy_setopt = resolve_symbol<decltype(CurlApi::easy_setopt)>(
-          library, "curl_easy_setopt"),
+          LIBRARY, "curl_easy_setopt"),
       .easy_perform = resolve_symbol<decltype(CurlApi::easy_perform)>(
-          library, "curl_easy_perform"),
+          LIBRARY, "curl_easy_perform"),
       .easy_getinfo = resolve_symbol<decltype(CurlApi::easy_getinfo)>(
-          library, "curl_easy_getinfo"),
+          LIBRARY, "curl_easy_getinfo"),
       .easy_strerror = resolve_symbol<decltype(CurlApi::easy_strerror)>(
-          library, "curl_easy_strerror"),
+          LIBRARY, "curl_easy_strerror"),
       .slist_append = resolve_symbol<decltype(CurlApi::slist_append)>(
-          library, "curl_slist_append"),
+          LIBRARY, "curl_slist_append"),
       .slist_free_all = resolve_symbol<decltype(CurlApi::slist_free_all)>(
-          library, "curl_slist_free_all")};
-  return api;
+          LIBRARY, "curl_slist_free_all")};
+  return API;
 }
 
 #endif
 
 auto acquire_api() -> const CurlApi & {
 #ifdef SOURCEMETA_CORE_HTTP_USE_SYSTEM_CURL
-  static const CurlApi api{.global_init = &curl_global_init,
+  static const CurlApi API{.global_init = &curl_global_init,
                            .easy_init = &curl_easy_init,
                            .easy_cleanup = &curl_easy_cleanup,
                            .easy_setopt = &curl_easy_setopt,
@@ -319,7 +318,7 @@ auto acquire_api() -> const CurlApi & {
                            .easy_strerror = &curl_easy_strerror,
                            .slist_append = &curl_slist_append,
                            .slist_free_all = &curl_slist_free_all};
-  return api;
+  return API;
 #else
   return load_curl();
 #endif
@@ -332,10 +331,10 @@ namespace sourcemeta::core {
 auto HTTPSystemRequest::send() const -> HTTPResponse {
   const CurlApi &api{acquire_api()};
 
-  static const CURLcode global_initialization{api.global_init(CURL_GLOBAL_ALL)};
-  if (global_initialization != CURLE_OK) {
+  static const CURLcode GLOBAL_INITIALIZATION{api.global_init(CURL_GLOBAL_ALL)};
+  if (GLOBAL_INITIALIZATION != CURLE_OK) {
     throw HTTPError{"Failed to initialise the HTTP client", this->method_,
-                    this->url_, api.easy_strerror(global_initialization)};
+                    this->url_, api.easy_strerror(GLOBAL_INITIALIZATION)};
   }
 
   const CurlHandle handle{api};
@@ -384,7 +383,7 @@ auto HTTPSystemRequest::send() const -> HTTPResponse {
     // The semicolon form is how cURL distinguishes a header with an
     // empty value from a header to suppress
     if (value.bytes().empty()) {
-      line += ";";
+      line += ';';
     } else {
       line += ": ";
       line += value.bytes();
@@ -400,8 +399,11 @@ auto HTTPSystemRequest::send() const -> HTTPResponse {
     api.easy_setopt(
         handle.get(), CURLOPT_POSTFIELDSIZE_LARGE,
         static_cast<curl_off_t>(this->body_.value().bytes().size()));
-    api.easy_setopt(handle.get(), CURLOPT_POSTFIELDS,
-                    this->body_.value().bytes().data());
+    // The size set above is what the library reads, so it never looks for a
+    // terminator the view does not promise
+    // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage)
+    const auto *const body{this->body_.value().bytes().data()};
+    api.easy_setopt(handle.get(), CURLOPT_POSTFIELDS, body);
   } else if (this->method_ == HTTPMethod::POST &&
              !this->header("Content-Type").has_value()) {
     // A bodyless POST carries no representation, so libcurl's default
@@ -412,7 +414,7 @@ auto HTTPSystemRequest::send() const -> HTTPResponse {
     header_list.append("Content-Type:");
   }
 
-  if (header_list.get()) {
+  if (header_list.get() != nullptr) {
     api.easy_setopt(handle.get(), CURLOPT_HTTPHEADER, header_list.get());
   }
 

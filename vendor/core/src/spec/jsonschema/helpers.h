@@ -509,6 +509,9 @@ inline auto embedded_metaschema_link_valid(
 // its own, and a handler that means to catch what the caller threw unwraps
 // this rather than reading anything out of it
 struct ForeignError : public std::exception {
+  // Only one of the standard libraries this builds against gives this a move
+  // constructor, so taking it by value would copy on the other one
+  // NOLINTNEXTLINE(modernize-pass-by-value)
   explicit ForeignError(const std::exception_ptr &value) : error{value} {
   }
 

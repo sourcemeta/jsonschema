@@ -13,6 +13,18 @@ Checks:
   - "portability-*"
   - "readability-*"
   - "llvm-namespace-comment"
+  # A value that is deliberately discarded says so with the attribute meant
+  # for it, rather than with either of the two casts that predate it
+  - "custom-avoid-void-cast"
+  # A helper that earns a name earns a function, and one small enough to go
+  # without a name reads better where it is used
+  - "custom-avoid-named-lambda"
+  # A loop whose body does nothing has either put the work in its header or
+  # has none to do, and both read better written as what they are
+  - "custom-avoid-empty-loop"
+  # A loop that runs until something inside it stops it says so with a stated
+  # condition, which leaves one spelling for that rather than two
+  - "custom-avoid-unconditional-for"
   # A by-value parameter is spelled const in the declaration too, so that a
   # declaration reads exactly like the definition below it
   - "-readability-avoid-const-params-in-decls"
@@ -183,14 +195,74 @@ Checks:
 WarningsAsErrors: "*"
 FormatStyle: "none"
 UseColor: true
+# Matched at analysis time out of this file rather than compiled into the
+# tool, so the rule travels with the configuration that names it
+CustomChecks:
+  - Name: "avoid-void-cast"
+    Query: |
+      match expr(anyOf(
+        cStyleCastExpr(hasDestinationType(voidType())),
+        cxxStaticCastExpr(hasDestinationType(voidType()))
+      )).bind("cast")
+    Diagnostic:
+      - BindName: "cast"
+        Message: "prefer the [[maybe_unused]] attribute over a cast to void"
+        Level: "Warning"
+  - Name: "avoid-named-lambda"
+    Query: |
+      match varDecl(
+        hasInitializer(expr(ignoringImplicit(anyOf(
+          lambdaExpr(),
+          initListExpr(has(lambdaExpr())),
+          cxxConstructExpr(has(lambdaExpr()))
+        ))))
+      ).bind("lambda")
+    Diagnostic:
+      - BindName: "lambda"
+        Message: "prefer a free function, or an unnamed lambda where it is used, over one bound to a name"
+        Level: "Warning"
+  # Covers both spellings of an empty body, the braces holding nothing and the
+  # bare semicolon, across all four kinds of loop. The rule the tool ships with
+  # for a stray semicolon reads indentation rather than the body, so it passes
+  # over a body left empty on a line of its own
+  - Name: "avoid-empty-loop"
+    Query: |
+      match stmt(anyOf(
+        forStmt(hasBody(stmt(anyOf(compoundStmt(statementCountIs(0)), nullStmt())))),
+        cxxForRangeStmt(hasBody(stmt(anyOf(compoundStmt(statementCountIs(0)), nullStmt())))),
+        whileStmt(hasBody(stmt(anyOf(compoundStmt(statementCountIs(0)), nullStmt())))),
+        doStmt(hasBody(stmt(anyOf(compoundStmt(statementCountIs(0)), nullStmt()))))
+      )).bind("loop")
+    Diagnostic:
+      - BindName: "loop"
+        Message: "prefer a loop that does its work in the body over one that leaves the body empty"
+        Level: "Warning"
+  # The missing condition is the whole of it, so a header that still seeds a
+  # counter or advances one is matched the same as one that states nothing
+  - Name: "avoid-unconditional-for"
+    Query: |
+      match forStmt(unless(hasCondition(expr()))).bind("header")
+    Diagnostic:
+      - BindName: "header"
+        Message: "prefer a loop with a stated condition over a for header that leaves the condition out"
+        Level: "Warning"
 CheckOptions:
-  bugprone-empty-catch.IgnoreCatchWithKeywords: "@TODO;@FIXME;expected"
+  # A catch body that does nothing is a swallowed failure whether or not a
+  # comment sits inside it, so the keyword exemption this rule ships with is
+  # taken away rather than extended
+  bugprone-empty-catch.IgnoreCatchWithKeywords: ""
   portability-restrict-system-includes.Includes: "*,-expected"
   readability-function-cognitive-complexity.IgnoreMacros: "true"
   readability-function-cognitive-complexity.Threshold: "100"
   modernize-use-trailing-return-type.TransformLambdas: "none"
-  readability-identifier-length.IgnoredVariableNames: "^([a-h]|[x-z]|r|s|iv|IV)$"
-  readability-identifier-length.IgnoredParameterNames: "^(iv|n|x|y)$"
+  readability-identifier-length.IgnoredVariableNames: "^$"
+  readability-identifier-length.IgnoredParameterNames: "^$"
+  readability-identifier-length.IgnoredLoopCounterNames: "^$"
+  readability-identifier-length.IgnoredExceptionVariableNames: "^$"
+  readability-identifier-length.IgnoredBindingNames: "^$"
+  readability-identifier-length.MinimumLoopCounterNameLength: "3"
+  readability-identifier-length.MinimumExceptionNameLength: "3"
+  readability-identifier-length.MinimumBindingNameLength: "3"
   readability-identifier-naming.NamespaceCase: "lower_case"
   readability-identifier-naming.ClassCase: "CamelCase"
   readability-identifier-naming.ClassIgnoredRegexp: "^const_iterator$"

@@ -29,7 +29,7 @@
 #include <map>         // std::map
 #include <optional>    // std::optional, std::nullopt
 #include <string_view> // std::string_view
-#include <utility>     // std::move, std::swap, std::unreachable
+#include <utility>     // std::move, std::swap
 #include <vector>      // std::vector
 
 namespace sourcemeta::core {
@@ -71,30 +71,33 @@ constexpr auto OPENAPI_DIALECT_3_2{
 constexpr auto OPENAPI_DIALECT_3_0{
     "tag:spec.openapis.org,2024-10-18:oas/3.0/dialect"sv};
 
+// Clang reads an exhaustive switch as carrying an arm for the value that never
+// arrives, which this fold closes by labelling as the default the one arm that
+// leaves the switch for the answer below it, so every compiler answers a value
+// no enumerator names the same way. The directives sit at file scope, since one
+// inside a function takes a region nothing reaches
+#if defined(__clang__)
+#define SOURCEMETA_CORE_OPENAPI_LEAVING_CASE(value) default:
+#else
+#define SOURCEMETA_CORE_OPENAPI_LEAVING_CASE(value) case value:
+#endif
+
 // The revision a document declares settles which dialect its Schema Objects
 // fall back on, as each revision publishes one of its own
 inline auto openapi_dialect(const OpenAPIVersion version) -> JSON::StringView {
   switch (version) {
+    SOURCEMETA_CORE_OPENAPI_LEAVING_CASE(OpenAPIVersion::OPENAPI_3_2)
+    break;
     case OpenAPIVersion::OPENAPI_3_0:
       return OPENAPI_DIALECT_3_0;
     case OpenAPIVersion::OPENAPI_3_1:
       return OPENAPI_DIALECT_3_1;
-      // Clang keeps an arm for the value that never arrives and counts it as
-      // one that nothing took, so the last enumerator is written as the default
-      // there, while the compilers reading a case label are the ones holding
-      // this switch to naming them all
-#if defined(__clang__)
-    default:
-#else
-    case OpenAPIVersion::OPENAPI_3_2:
-#endif
-      return OPENAPI_DIALECT_3_2;
-#if !defined(__clang__)
-    default:
-      std::unreachable();
-#endif
   }
+
+  return OPENAPI_DIALECT_3_2;
 }
+
+#undef SOURCEMETA_CORE_OPENAPI_LEAVING_CASE
 
 constexpr auto OPENAPI_HASH_OPENAPI{JSON::Object::hash("openapi"sv)};
 constexpr auto OPENAPI_HASH_JSON_SCHEMA_DIALECT{
@@ -229,25 +232,13 @@ inline auto openapi_check_object(const OpenAPIObjectKind expected,
     case OpenAPIObjectKind::MediaType:
       openapi_check_media_type_or_reference(value, base, walk);
       return;
-      // Clang keeps an arm for the kinds that never arrive and counts it as
-      // one that nothing took, so a kind that does arrive is written as the
-      // default there, while the compilers reading a case label are the ones
-      // holding this switch to naming them all. No other kind is ever what a
-      // reference expects to find, which the assertion above says
-      //
-      // An Operation Object is not what a `$ref` ever expects, but it is what
-      // a Link Object's `operationRef` always does
-#if defined(__clang__)
+    // No other kind is ever what a reference expects to find, which the
+    // assertion above says, so this arm answers for the one kind left. An
+    // Operation Object is not what a `$ref` ever expects, but it is what a Link
+    // Object's `operationRef` always does
     default:
-#else
-    case OpenAPIObjectKind::Operation:
-#endif
       openapi_check_operation(value, base, walk);
       return;
-#if !defined(__clang__)
-    default:
-      std::unreachable();
-#endif
   }
 }
 
@@ -632,19 +623,18 @@ inline auto openapi_check_tag_parents(const OpenAPIWalk &walk,
     // comes back round, and the step that would run past the edges there are
     // is the one that settles the latter, so neither leaves this loop to run
     // out of steps
-    for (std::size_t step = 0;; step += 1) {
+    std::size_t step{0};
+    for (auto next{parents.find(name)}; next != parents.cend();
+         next = parents.find(name)) {
       assert(step <= parents.size());
-      const auto next{parents.find(name)};
-      if (next == parents.cend()) {
-        break;
-      }
-
       name = next->second;
       if (step == parents.size()) {
         throw openapi_error_at(locations, location,
                                "The Tag Object parents must not form a cycle",
                                "parent"sv);
       }
+
+      step += 1;
     }
   }
 }

@@ -141,26 +141,30 @@ inline auto edwards_point_add_constant_time(
     const EdwardsPoint &left, const EdwardsPoint &right,
     const EdwardsParameters &parameters,
     const CurveBarrettContext &field) noexcept -> EdwardsPoint {
-  const auto a{field_mod_multiply_ct(left.x, right.x, field)};
-  const auto b{field_mod_multiply_ct(left.y, right.y, field)};
-  const auto c{field_mod_multiply_ct(
+  const auto x_product{field_mod_multiply_ct(left.x, right.x, field)};
+  const auto y_product{field_mod_multiply_ct(left.y, right.y, field)};
+  const auto scaled_t_product{field_mod_multiply_ct(
       field_mod_multiply_ct(parameters.coefficient_d, left.t, field), right.t,
       field)};
-  const auto d{field_mod_multiply_ct(left.z, right.z, field)};
-  const auto e{field_subtract_ct(
+  const auto z_product{field_mod_multiply_ct(left.z, right.z, field)};
+  const auto cross_term{field_subtract_ct(
       field_mod_multiply_ct(field_add_ct(left.x, left.y, field),
                             field_add_ct(right.x, right.y, field), field),
-      field_add_ct(a, b, field), field)};
-  const auto f{field_subtract_ct(d, c, field)};
-  const auto g{field_add_ct(d, c, field)};
-  // H = B - a * A, where a is -1 or 1
-  const auto h{parameters.coefficient_a_is_minus_one
-                   ? field_add_ct(b, a, field)
-                   : field_subtract_ct(b, a, field)};
-  return EdwardsPoint{.x = field_mod_multiply_ct(e, f, field),
-                      .y = field_mod_multiply_ct(g, h, field),
-                      .z = field_mod_multiply_ct(f, g, field),
-                      .t = field_mod_multiply_ct(e, h, field)};
+      field_add_ct(x_product, y_product, field), field)};
+  const auto z_minus_t_term{
+      field_subtract_ct(z_product, scaled_t_product, field)};
+  const auto z_plus_t_term{field_add_ct(z_product, scaled_t_product, field)};
+  // The remaining factor takes the sign of the curve coefficient, which is
+  // either minus one or one
+  const auto y_adjusted_term{
+      parameters.coefficient_a_is_minus_one
+          ? field_add_ct(y_product, x_product, field)
+          : field_subtract_ct(y_product, x_product, field)};
+  return EdwardsPoint{
+      .x = field_mod_multiply_ct(cross_term, z_minus_t_term, field),
+      .y = field_mod_multiply_ct(z_plus_t_term, y_adjusted_term, field),
+      .z = field_mod_multiply_ct(z_minus_t_term, z_plus_t_term, field),
+      .t = field_mod_multiply_ct(cross_term, y_adjusted_term, field)};
 }
 
 // Dedicated doubling in extended coordinates (Hisil, Wong, Carter, and Dawson
@@ -174,25 +178,31 @@ inline auto edwards_point_double_constant_time(
     const EdwardsPoint &point, const EdwardsParameters &parameters,
     const CurveBarrettContext &field, const bool extended) noexcept
     -> EdwardsPoint {
-  const auto a{field_square_ct(point.x, field)};
-  const auto b{field_square_ct(point.y, field)};
+  const auto x_squared{field_square_ct(point.x, field)};
+  const auto y_squared{field_square_ct(point.y, field)};
   const auto z_squared{field_square_ct(point.z, field)};
-  const auto c{field_add_ct(z_squared, z_squared, field)};
-  // D = a * A, where a is -1 or 1
-  const auto d{parameters.coefficient_a_is_minus_one
-                   ? field_subtract_ct(CurveBignum{}, a, field)
-                   : a};
-  const auto e{field_subtract_ct(
+  const auto doubled_z_squared{field_add_ct(z_squared, z_squared, field)};
+  // The first square takes the sign of the curve coefficient, which is either
+  // minus one or one
+  const auto signed_x_squared{
+      parameters.coefficient_a_is_minus_one
+          ? field_subtract_ct(CurveBignum{}, x_squared, field)
+          : x_squared};
+  const auto cross_term{field_subtract_ct(
       field_square_ct(field_add_ct(point.x, point.y, field), field),
-      field_add_ct(a, b, field), field)};
-  const auto g{field_add_ct(d, b, field)};
-  const auto f{field_subtract_ct(g, c, field)};
-  const auto h{field_subtract_ct(d, b, field)};
-  return EdwardsPoint{.x = field_mod_multiply_ct(e, f, field),
-                      .y = field_mod_multiply_ct(g, h, field),
-                      .z = field_mod_multiply_ct(f, g, field),
-                      .t = extended ? field_mod_multiply_ct(e, h, field)
-                                    : CurveBignum{}};
+      field_add_ct(x_squared, y_squared, field), field)};
+  const auto squares_sum{field_add_ct(signed_x_squared, y_squared, field)};
+  const auto sum_minus_doubled_z{
+      field_subtract_ct(squares_sum, doubled_z_squared, field)};
+  const auto squares_difference{
+      field_subtract_ct(signed_x_squared, y_squared, field)};
+  return EdwardsPoint{
+      .x = field_mod_multiply_ct(cross_term, sum_minus_doubled_z, field),
+      .y = field_mod_multiply_ct(squares_sum, squares_difference, field),
+      .z = field_mod_multiply_ct(sum_minus_doubled_z, squares_sum, field),
+      .t = extended
+               ? field_mod_multiply_ct(cross_term, squares_difference, field)
+               : CurveBignum{}};
 }
 
 // For the signing path, where the scalar is secret: a fixed four-bit window
@@ -316,11 +326,11 @@ inline auto edwards_point_encode(const EdwardsPoint &point,
   // secret scalar, so the coordinate recovery is taken in constant time
   const auto &field{parameters.field};
   const auto z_inverse{field_inverse_ct(point.z, field)};
-  const auto x{field_mod_multiply_ct(point.x, z_inverse, field)};
-  const auto y{field_mod_multiply_ct(point.y, z_inverse, field)};
-  const auto big_endian{bignum_to_bytes(y, length)};
+  const auto affine_x{field_mod_multiply_ct(point.x, z_inverse, field)};
+  const auto affine_y{field_mod_multiply_ct(point.y, z_inverse, field)};
+  const auto big_endian{bignum_to_bytes(affine_y, length)};
   std::string encoding{big_endian.rbegin(), big_endian.rend()};
-  if (bignum_get_bit(x, 0)) {
+  if (bignum_get_bit(affine_x, 0)) {
     encoding.back() =
         static_cast<char>(static_cast<std::uint8_t>(encoding.back()) | 0x80U);
   }
@@ -354,17 +364,18 @@ inline auto edwards25519_decode_point(const std::string_view encoding,
       static_cast<unsigned>(static_cast<std::uint8_t>(bytes.back()) >> 7) & 1U};
   bytes.back() =
       static_cast<char>(static_cast<std::uint8_t>(bytes.back()) & 0x7fU);
-  const auto y{bignum_from_bytes_little_endian(bytes)};
+  const auto affine_y{bignum_from_bytes_little_endian(bytes)};
 
-  // A y coordinate at or beyond the field prime is not a canonical encoding
+  // A coordinate at or beyond the field prime is not a canonical
+  // encoding
   const auto &prime{parameters.prime};
-  if (bignum_compare(y, prime) >= 0) {
+  if (bignum_compare(affine_y, prime) >= 0) {
     return std::nullopt;
   }
 
   const auto &field{parameters.field};
   const auto one{bignum_from_u64<CURVE_BIGNUM_CAPACITY>(1)};
-  const auto y_squared{field_square_ct(y, field)};
+  const auto y_squared{field_square_ct(affine_y, field)};
 
   // Solve x^2 = (y^2 - 1) / (d * y^2 + 1) (mod p)
   const auto numerator{field_subtract_ct(y_squared, one, field)};
@@ -417,9 +428,9 @@ inline auto edwards25519_decode_point(const std::string_view encoding,
   }
 
   return EdwardsPoint{.x = candidate,
-                      .y = y,
+                      .y = affine_y,
                       .z = one,
-                      .t = field_mod_multiply_ct(candidate, y, field)};
+                      .t = field_mod_multiply_ct(candidate, affine_y, field)};
 }
 
 // The Edwards25519 domain parameters (RFC 8032 Section 5.1)
@@ -481,7 +492,10 @@ inline auto edwards25519() -> const EdwardsParameters & {
 inline auto edwards25519_verify(const std::string_view public_key,
                                 const std::string_view message,
                                 const std::string_view signature) -> bool {
-  if (public_key.size() != 32 || signature.size() != 64) {
+  // A key of this kind only comes about once its octets were held to this
+  // width, which every backend does where it builds one
+  assert(public_key.size() == 32);
+  if (signature.size() != 64) {
     return false;
   }
 
@@ -540,7 +554,7 @@ inline auto edwards25519_prune_scalar(std::string &scalar_bytes) noexcept
 // point [s]B where s is the pruned first half of the seed hash (RFC 8032
 // Section 5.1.5)
 inline auto edwards25519_public_key(const std::string_view secret)
-    -> std::optional<std::string> {
+    -> std::string {
   // A key of this kind only comes about once its seed was read at this width
   assert(secret.size() == 32);
   const auto &parameters{edwards25519()};
@@ -641,17 +655,18 @@ inline auto edwards448_decode_point(const std::string_view encoding,
       static_cast<unsigned>(static_cast<std::uint8_t>(bytes.back()) >> 7) & 1U};
   bytes.back() =
       static_cast<char>(static_cast<std::uint8_t>(bytes.back()) & 0x7fU);
-  const auto y{bignum_from_bytes_little_endian(bytes)};
+  const auto affine_y{bignum_from_bytes_little_endian(bytes)};
 
-  // A y coordinate at or beyond the field prime is not a canonical encoding
+  // A coordinate at or beyond the field prime is not a canonical
+  // encoding
   const auto &prime{parameters.prime};
-  if (bignum_compare(y, prime) >= 0) {
+  if (bignum_compare(affine_y, prime) >= 0) {
     return std::nullopt;
   }
 
   const auto &field{parameters.field};
   const auto one{bignum_from_u64<CURVE_BIGNUM_CAPACITY>(1)};
-  const auto y_squared{field_square_ct(y, field)};
+  const auto y_squared{field_square_ct(affine_y, field)};
 
   // Solve x^2 = (y^2 - 1) / (d * y^2 - 1) (mod p)
   const auto numerator{field_subtract_ct(y_squared, one, field)};
@@ -701,9 +716,9 @@ inline auto edwards448_decode_point(const std::string_view encoding,
   }
 
   return EdwardsPoint{.x = candidate,
-                      .y = y,
+                      .y = affine_y,
                       .z = one,
-                      .t = field_mod_multiply_ct(candidate, y, field)};
+                      .t = field_mod_multiply_ct(candidate, affine_y, field)};
 }
 
 // The Edwards448 domain parameters (RFC 8032 Section 5.2)
@@ -745,7 +760,10 @@ inline auto edwards448() -> const EdwardsParameters & {
 inline auto edwards448_verify(const std::string_view public_key,
                               const std::string_view message,
                               const std::string_view signature) -> bool {
-  if (public_key.size() != 57 || signature.size() != 114) {
+  // A key of this kind only comes about once its octets were held to this
+  // width, which every backend does where it builds one
+  assert(public_key.size() == 57);
+  if (signature.size() != 114) {
     return false;
   }
 
@@ -807,7 +825,7 @@ inline auto edwards448_prune_scalar(std::string &scalar_bytes) noexcept
 // The Ed448 public key derived from the 57-byte private seed (RFC 8032
 // Section 5.2.5)
 inline auto edwards448_public_key(const std::string_view secret)
-    -> std::optional<std::string> {
+    -> std::string {
   // A key of this kind only comes about once its seed was read at this width
   assert(secret.size() == 57);
   const auto &parameters{edwards448()};

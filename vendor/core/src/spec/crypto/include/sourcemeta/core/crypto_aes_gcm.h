@@ -56,11 +56,12 @@ struct AESGCMCiphertext {
 /// #include <sourcemeta/core/crypto.h>
 /// #include <cassert>
 ///
-/// const auto result{sourcemeta::core::aes_gcm_encrypt(key, iv, "", "hello")};
+/// const auto result{sourcemeta::core::aes_gcm_encrypt(
+///     key, initialization_vector, "", "hello")};
 /// assert(result.has_value());
 /// ```
 auto SOURCEMETA_CORE_CRYPTO_EXPORT aes_gcm_encrypt(
-    const std::string_view key, const std::string_view iv,
+    const std::string_view key, const std::string_view initialization_vector,
     const std::string_view associated_data, const std::string_view plaintext,
     const std::uint32_t maximum_input_bytes = AES_GCM_MAXIMUM_INPUT_BYTES)
     -> std::optional<AESGCMCiphertext>;
@@ -78,11 +79,12 @@ auto SOURCEMETA_CORE_CRYPTO_EXPORT aes_gcm_encrypt(
 /// #include <cassert>
 ///
 /// const auto plaintext{sourcemeta::core::aes_gcm_decrypt(
-///     key, iv, "", result.value().ciphertext(), result.value().tag())};
+///     key, initialization_vector, "", result.value().ciphertext(),
+///     result.value().tag())};
 /// assert(plaintext.has_value());
 /// ```
 auto SOURCEMETA_CORE_CRYPTO_EXPORT aes_gcm_decrypt(
-    const std::string_view key, const std::string_view iv,
+    const std::string_view key, const std::string_view initialization_vector,
     const std::string_view associated_data, const std::string_view ciphertext,
     const std::string_view tag,
     const std::uint32_t maximum_input_bytes = AES_GCM_MAXIMUM_INPUT_BYTES)

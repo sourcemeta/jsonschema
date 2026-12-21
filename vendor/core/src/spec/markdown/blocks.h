@@ -83,7 +83,10 @@ inline auto parse_table_row(const std::string_view string,
   last_line_offset = 0;
   const auto length{string.size()};
   auto offset{scan_table_cell_end(string, 0)};
-  while (true) {
+  // Every row ends at a line ending, and the scan over one leaves the cursor on
+  // whatever follows it, so the cursor arrives at the end of the string once
+  // the last row has been read
+  while (offset < length) {
     const auto cell_length{scan_table_cell(string, offset)};
     const auto pipe_length{scan_table_cell_end(string, offset + cell_length)};
     if (cell_length > 0 || pipe_length > 0) {
@@ -99,13 +102,11 @@ inline auto parse_table_row(const std::string_view string,
     // pipe, so a line ending is what follows it
     assert(string[offset] == '\n');
     offset += scan_table_row_end(string, offset);
-    if (offset == length) {
-      break;
+    if (offset < length) {
+      last_line_offset = offset;
+      cells.clear();
+      offset += scan_table_cell_end(string, offset);
     }
-
-    last_line_offset = offset;
-    cells.clear();
-    offset += scan_table_cell_end(string, offset);
   }
 
   return !cells.empty();
@@ -238,8 +239,9 @@ private:
     if (this->first_nonspace_ <= this->offset_) {
       this->first_nonspace_ = this->offset_;
       this->first_nonspace_column_ = this->column_;
-      while (true) {
-        const auto character{this->peek(this->first_nonspace_)};
+      for (auto character{this->peek(this->first_nonspace_)};
+           character == ' ' || character == '\t';
+           character = this->peek(this->first_nonspace_)) {
         if (character == ' ') {
           ++this->first_nonspace_;
           ++this->first_nonspace_column_;
@@ -247,12 +249,10 @@ private:
           if (chars_to_tab == 0) {
             chars_to_tab = TAB_STOP;
           }
-        } else if (character == '\t') {
+        } else {
           ++this->first_nonspace_;
           this->first_nonspace_column_ += chars_to_tab;
           chars_to_tab = TAB_STOP;
-        } else {
-          break;
         }
       }
     }
@@ -690,16 +690,15 @@ private:
     // one of the three characters a thematic break is written with
     assert(marker == '*' || marker == '_' || marker == '-');
     std::ptrdiff_t count{1};
-    auto index{position};
-    char next{'\0'};
-    while (true) {
-      ++index;
-      next = this->peek(index);
+    auto index{position + 1};
+    auto next{this->peek(index)};
+    while (next == marker || next == ' ' || next == '\t') {
       if (next == marker) {
         ++count;
-      } else if (next != ' ' && next != '\t') {
-        break;
       }
+
+      ++index;
+      next = this->peek(index);
     }
 
     if (count >= 3 && next == '\n') {
@@ -742,13 +741,12 @@ private:
     assert(sourcemeta::core::is_digit(marker));
     std::int32_t start{0};
     std::int32_t digits{0};
-    while (true) {
+    // The assertion above settles that the cursor is on a digit, so the first
+    // pass is always taken
+    while (digits < 9 && sourcemeta::core::is_digit(this->peek(cursor))) {
       start = (10 * start) + (this->peek(cursor) - '0');
       ++cursor;
       ++digits;
-      if (digits >= 9 || !sourcemeta::core::is_digit(this->peek(cursor))) {
-        break;
-      }
     }
 
     if (interrupts_paragraph && start != 1) {

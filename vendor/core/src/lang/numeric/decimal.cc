@@ -5,23 +5,33 @@
 
 #include "big_coefficient.h"
 
-#include <array>       // std::array
-#include <bit>         // std::bit_width, std::countr_zero
-#include <cassert>     // assert
-#include <charconv>    // std::to_chars
-#include <cmath>       // std::isfinite, std::isnan, std::isinf, std::abs,
-                       // std::frexp, std::ldexp, std::signbit
-#include <cstddef>     // std::size_t
-#include <cstring>     // std::strlen
-#include <iomanip>     // std::setprecision
-#include <limits>      // std::numeric_limits
-#include <optional>    // std::optional, std::nullopt
-#include <sstream>     // std::ostringstream
-#include <stdexcept>   // std::out_of_range
-#include <string>      // std::string, std::stof, std::stod, std::to_string
-#include <string_view> // std::string_view
-#include <utility>     // std::cmp_greater, std::cmp_less_equal, std::move
-#include <vector>      // std::vector
+#if defined(__APPLE__)
+#include <xlocale.h> // locale_t, newlocale, LC_ALL_MASK, strtof_l
+#endif
+
+#include <array>        // std::array
+#include <bit>          // std::bit_width, std::countr_zero
+#include <cassert>      // assert
+#include <charconv>     // std::to_chars, std::from_chars
+#include <cmath>        // std::isfinite, std::isnan, std::isinf, std::abs,
+                        // std::frexp, std::ldexp, std::signbit, HUGE_VALF
+#include <cstddef>      // std::size_t
+#include <cstring>      // std::strlen
+#include <iomanip>      // std::setprecision
+#include <limits>       // std::numeric_limits
+#include <locale>       // std::locale
+#include <optional>     // std::optional, std::nullopt
+#include <sstream>      // std::ostringstream
+#include <string>       // std::string, std::to_string
+#include <string_view>  // std::string_view
+#include <system_error> // std::errc
+#include <utility>      // std::cmp_greater, std::cmp_less_equal, std::move
+#include <vector>       // std::vector
+
+#if defined(__APPLE__)
+#include <cerrno> // errno, ERANGE
+#include <cfenv>  // std::fegetround, std::fesetround, FE_TONEAREST
+#endif
 
 namespace {
 
@@ -150,6 +160,9 @@ template <typename FloatingPointType>
   requires std::is_floating_point_v<FloatingPointType>
 auto floating_point_to_string(const FloatingPointType value) -> std::string {
   std::ostringstream stream;
+  // The written form this module reads back carries a point, so the stream
+  // states the separator rather than taking the one the running locale names
+  stream.imbue(std::locale::classic());
   stream << std::setprecision(
                 std::numeric_limits<FloatingPointType>::max_digits10)
          << value;
@@ -656,6 +669,8 @@ auto is_representable_as_floating_point(const std::int64_t coefficient,
   }
 
   if ((flags & FLAG_BIG) != 0) {
+    // A coefficient reaches the wide form by filling an upper limb, so the one
+    // spelled out here holds something and is never a zero
     auto big{coefficient_as_big(coefficient, coefficient_high, flags)};
     return is_representable_big<FloatingPointType>(big, exponent);
   }
@@ -1272,11 +1287,60 @@ auto Decimal::to_float() const -> float {
     return std::numeric_limits<float>::quiet_NaN();
   }
 
-  try {
-    return std::stof(this->to_scientific_string());
-  } catch (const std::out_of_range &) {
+  if (this->is_infinite()) {
+    return this->is_signed() ? -std::numeric_limits<float>::infinity()
+                             : std::numeric_limits<float>::infinity();
+  }
+
+  // Read back without the conversion the running locale drives, which reads
+  // the separator that locale names rather than the one a written decimal
+  // carries, and which reports a result too small to be written in full as out
+  // of range although the format holds it
+  const auto rendered{this->to_scientific_string()};
+#if defined(__APPLE__)
+  // Apple's standard library cannot parse floating point values out of
+  // character ranges until macOS 26, so older deployment targets rely on the
+  // C library with an explicit locale to stay locale-independent. Darwin
+  // documents that a null locale argument selects the C locale, so a failed
+  // locale construction still yields the intended behavior
+  // The handle is what is const here, which is all the platform type allows
+  // NOLINTNEXTLINE(misc-misplaced-const)
+  static const locale_t C_LOCALE{newlocale(LC_ALL_MASK, "C", nullptr)};
+  errno = 0;
+  // The C library reads a number the way the environment asks it to round,
+  // while every other platform reads to nearest whatever the environment asks
+  // for, so the environment is held to nearest across the call for the two to
+  // answer alike. It is written only when it is not already there
+  const auto rounding{std::fegetround()};
+  if (rounding != FE_TONEAREST) {
+    std::fesetround(FE_TONEAREST);
+  }
+
+  const auto value{strtof_l(rendered.c_str(), nullptr, C_LOCALE)};
+  if (rounding != FE_TONEAREST) {
+    std::fesetround(rounding);
+  }
+
+  // The C library reports a range error for a subnormal result as well, which
+  // this format holds, so a range error only stands for a value out of range
+  // where the result overflows past the format or underflows all the way to
+  // zero
+  if (errno == ERANGE &&
+      (value == HUGE_VALF || value == -HUGE_VALF || value == 0.0F)) {
     throw NumericOutOfRangeError{};
   }
+
+  return value;
+#else
+  float value{};
+  const auto result{std::from_chars(rendered.data(),
+                                    rendered.data() + rendered.size(), value)};
+  if (result.ec != std::errc{}) {
+    throw NumericOutOfRangeError{};
+  }
+
+  return value;
+#endif
 }
 
 auto Decimal::to_double() const -> double {
@@ -1367,26 +1431,24 @@ auto Decimal::is_double() const -> bool {
 }
 
 auto Decimal::is_int32() const -> bool {
-  assert(this->is_integral());
-  return *this >= Decimal{std::numeric_limits<std::int32_t>::min()} &&
+  return this->is_integral() &&
+         *this >= Decimal{std::numeric_limits<std::int32_t>::min()} &&
          *this <= Decimal{std::numeric_limits<std::int32_t>::max()};
 }
 
 auto Decimal::is_int64() const -> bool {
-  assert(this->is_integral());
-  return *this >= Decimal{std::numeric_limits<std::int64_t>::min()} &&
+  return this->is_integral() &&
+         *this >= Decimal{std::numeric_limits<std::int64_t>::min()} &&
          *this <= Decimal{std::numeric_limits<std::int64_t>::max()};
 }
 
 auto Decimal::is_uint32() const -> bool {
-  assert(this->is_integral());
-  return *this >= Decimal{0} &&
+  return this->is_integral() && *this >= Decimal{0} &&
          *this <= Decimal{std::numeric_limits<std::uint32_t>::max()};
 }
 
 auto Decimal::is_uint64() const -> bool {
-  assert(this->is_integral());
-  return *this >= Decimal{0} &&
+  return this->is_integral() && *this >= Decimal{0} &&
          *this <= Decimal{std::numeric_limits<std::uint64_t>::max()};
 }
 
@@ -1764,6 +1826,8 @@ auto Decimal::scale_by(const Decimal &scale) const -> Decimal {
 
   Decimal result{*this};
   result.exponent_ = static_cast<std::int32_t>(new_exponent);
+  result.flags_ =
+      static_cast<std::uint8_t>(result.flags_ & ~FLAG_INTEGER_LITERAL);
   return result;
 }
 

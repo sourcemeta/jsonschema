@@ -150,7 +150,7 @@ struct MCPResourceAnnotations {
   /// @see
   /// https://modelcontextprotocol.io/specification/2026-07-28/schema#annotations
   std::optional<double> priority = std::nullopt;
-  /// Optional timestamp string. The caller supplies a valid ISO 8601 timestamp.
+  /// Optional timestamp string. The caller supplies an RFC 3339 timestamp.
   JSON::StringView last_modified = {};
 };
 
@@ -171,8 +171,8 @@ struct MCPDescriptorPresentation {
 
 /// @ingroup mcp
 /// Serialize advisory annotations, checking audience roles and gating
-/// lastModified to 2025-06-18 and later. Empty annotations remain an object.
-/// For example:
+/// lastModified to 2025-06-18 and later, where it is held to RFC 3339. Empty
+/// annotations remain an object. For example:
 ///
 /// ```cpp
 /// #include <sourcemeta/core/mcp.h>
@@ -204,11 +204,11 @@ mcp_serialize_resource_annotations(MCPProtocolVersion version,
 /// Core checks the block shape, not the media bytes or MIME semantics.
 /// Returns a bare content block for the caller to place in a result.
 ///
-/// The encoding of the data is a schema format annotation rather than a stated
-/// requirement, so it is not checked here, and a caller that cares about it
-/// decodes the data itself. Contrast the address of a URL mode elicitation,
-/// which the specification states as a requirement in prose and which is
-/// therefore checked. For example:
+/// The revision asks in prose that the data be base64 encoded and carry a
+/// valid media type, so a block built here is held to both. What it is held to
+/// is the encoding and the media type's syntax, not the bytes the data decodes
+/// to. A block arriving from a peer is read as the text it is instead. For
+/// example:
 ///
 /// ```cpp
 /// #include <sourcemeta/core/mcp.h>
@@ -283,8 +283,8 @@ mcp_make_embedded_resource(MCPProtocolVersion version, JSON resource,
                            const MCPResourceAnnotations &annotations = {})
     -> JSON;
 /// @ingroup mcp
-/// Build a blob resource-content entry. The caller supplies base64-encoded
-/// data. For example:
+/// Build a blob resource-content entry. The payload must be base64 encoded,
+/// padded as the encoding requires. For example:
 ///
 /// ```cpp
 /// #include <sourcemeta/core/mcp.h>

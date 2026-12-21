@@ -5,14 +5,13 @@ public:
   ImplicitObjectKeywords() : SchemaTransformRule{"implicit_object_keywords"} {
   }
 
-  [[nodiscard]] auto
-  condition(const sourcemeta::core::JSON &schema,
-            const sourcemeta::core::JSON &,
-            const sourcemeta::core::SchemaVocabularies &vocabularies,
-            const sourcemeta::core::SchemaFrame &,
-            const sourcemeta::core::SchemaFrame::Location &,
-            const sourcemeta::core::SchemaWalker &,
-            const sourcemeta::core::SchemaResolver &) const -> bool override {
+  [[nodiscard]] auto condition(
+      const sourcemeta::core::JSON &schema, const sourcemeta::core::JSON &root,
+      const sourcemeta::core::SchemaVocabularies &vocabularies,
+      const sourcemeta::core::SchemaFrame &frame,
+      const sourcemeta::core::SchemaFrame::Location &location,
+      const sourcemeta::core::SchemaWalker &walker,
+      const sourcemeta::core::SchemaResolver &resolver) const -> bool override {
     ONLY_CONTINUE_IF(schema.is_object());
 
     const auto *type{schema.try_at("type")};
@@ -22,9 +21,11 @@ public:
     this->reset();
 
     if (type_value == "object") {
-      this->check_object(schema, vocabularies);
+      this->check_object(schema, root, vocabularies, frame, location, walker,
+                         resolver);
     } else if (type_value == "array") {
-      this->check_array(schema, vocabularies);
+      this->check_array(schema, root, vocabularies, frame, location, walker,
+                        resolver);
     }
 
     ONLY_CONTINUE_IF(this->has_work_);
@@ -93,9 +94,13 @@ private:
     this->add_min_items_ = false;
   }
 
-  auto
-  check_object(const sourcemeta::core::JSON &schema,
-               const sourcemeta::core::SchemaVocabularies &vocabularies) const
+  auto check_object(const sourcemeta::core::JSON &schema,
+                    const sourcemeta::core::JSON &root,
+                    const sourcemeta::core::SchemaVocabularies &vocabularies,
+                    const sourcemeta::core::SchemaFrame &frame,
+                    const sourcemeta::core::SchemaFrame::Location &location,
+                    const sourcemeta::core::SchemaWalker &walker,
+                    const sourcemeta::core::SchemaResolver &resolver) const
       -> void {
     this->add_pattern_properties_ =
         !schema.defines("patternProperties") &&
@@ -149,8 +154,15 @@ private:
          SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_6,
          SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_7})};
 
+    static const sourcemeta::core::JSON::String UNEVALUATED_PROPERTIES{
+        "unevaluatedProperties"};
     this->add_additional_properties_ =
-        is_legacy && !schema.defines("additionalProperties");
+        !schema.defines("additionalProperties") &&
+        (is_legacy ||
+         (vocabularies.contains(
+              SchemaVocabularies::Known::JSON_SCHEMA_2019_09_APPLICATOR) &&
+          !unevaluated_in_scope(schema, vocabularies, root, frame, location,
+                                walker, resolver, UNEVALUATED_PROPERTIES)));
     this->additional_properties_as_object_ = vocabularies.contains_any(
         {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
          SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3_HYPER});
@@ -160,9 +172,13 @@ private:
                       this->add_properties_ || this->add_additional_properties_;
   }
 
-  auto
-  check_array(const sourcemeta::core::JSON &schema,
-              const sourcemeta::core::SchemaVocabularies &vocabularies) const
+  auto check_array(const sourcemeta::core::JSON &schema,
+                   const sourcemeta::core::JSON &root,
+                   const sourcemeta::core::SchemaVocabularies &vocabularies,
+                   const sourcemeta::core::SchemaFrame &frame,
+                   const sourcemeta::core::SchemaFrame::Location &location,
+                   const sourcemeta::core::SchemaWalker &walker,
+                   const sourcemeta::core::SchemaResolver &resolver) const
       -> void {
     if (!vocabularies.contains_any(
             {SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_3,
@@ -188,7 +204,15 @@ private:
 
     this->add_unique_items_ = !schema.defines("uniqueItems");
 
-    this->add_items_ = !is_modern && !schema.defines("items");
+    static const sourcemeta::core::JSON::String UNEVALUATED_ITEMS{
+        "unevaluatedItems"};
+    this->add_items_ =
+        !schema.defines("items") &&
+        (!is_modern ||
+         (vocabularies.contains(
+              SchemaVocabularies::Known::JSON_SCHEMA_2019_09_APPLICATOR) &&
+          !unevaluated_in_scope(schema, vocabularies, root, frame, location,
+                                walker, resolver, UNEVALUATED_ITEMS)));
     this->items_as_object_ = without_boolean_schemas;
 
     this->add_min_items_ = !schema.defines("minItems");

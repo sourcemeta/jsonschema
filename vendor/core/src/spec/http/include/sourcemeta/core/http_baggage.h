@@ -8,8 +8,10 @@
 #include <sourcemeta/core/http_syntax.h>
 #include <sourcemeta/core/text.h>
 
+#include <algorithm>   // std::min
 #include <cassert>     // assert
 #include <concepts>    // std::invocable
+#include <cstddef>     // std::size_t
 #include <optional>    // std::optional
 #include <string_view> // std::string_view
 
@@ -124,10 +126,13 @@ inline auto http_parse_baggage(const std::string_view value, Callback callback)
     return false;
   }
 
-  auto rest{value};
-  while (true) {
-    const auto comma{rest.find(',')};
-    const auto member{trim(rest.substr(0, comma), http_is_ows)};
+  std::size_t position{0};
+  // The end of the value stands in for the separator the last member lacks, so
+  // the cursor passes it once every member has been read
+  while (position <= value.size()) {
+    const auto comma{value.find(',', position)};
+    const auto member{
+        trim(value.substr(position, comma - position), http_is_ows)};
     const auto semicolon{member.find(';')};
     const auto pair{trim(member.substr(0, semicolon), http_is_ows)};
     const auto equal{pair.find('=')};
@@ -140,12 +145,10 @@ inline auto http_parse_baggage(const std::string_view value, Callback callback)
              semicolon == std::string_view::npos
                  ? member.substr(member.size())
                  : member.substr(semicolon + 1));
-    if (comma == std::string_view::npos) {
-      return true;
-    }
-
-    rest.remove_prefix(comma + 1);
+    position = std::min(comma, value.size()) + 1;
   }
+
+  return true;
 }
 
 /// @ingroup http
@@ -192,10 +195,13 @@ inline auto http_parse_baggage_properties(const std::string_view properties,
     return true;
   }
 
-  auto pending{properties};
-  while (true) {
-    const auto semicolon{pending.find(';')};
-    const auto entry{trim(pending.substr(0, semicolon), http_is_ows)};
+  std::size_t position{0};
+  // The end of the set stands in for the separator the last entry lacks, so
+  // the cursor passes it once every entry has been read
+  while (position <= properties.size()) {
+    const auto semicolon{properties.find(';', position)};
+    const auto entry{
+        trim(properties.substr(position, semicolon - position), http_is_ows)};
     const auto equal{entry.find('=')};
     if (!http_is_token(trim(entry.substr(0, equal), http_is_ows)) ||
         (equal != std::string_view::npos &&
@@ -203,28 +209,23 @@ inline auto http_parse_baggage_properties(const std::string_view properties,
       return false;
     }
 
-    if (semicolon == std::string_view::npos) {
-      break;
-    }
-
-    pending.remove_prefix(semicolon + 1);
+    position = std::min(semicolon, properties.size()) + 1;
   }
 
-  auto rest{properties};
-  while (true) {
-    const auto semicolon{rest.find(';')};
-    const auto entry{trim(rest.substr(0, semicolon), http_is_ows)};
+  position = 0;
+  while (position <= properties.size()) {
+    const auto semicolon{properties.find(';', position)};
+    const auto entry{
+        trim(properties.substr(position, semicolon - position), http_is_ows)};
     const auto equal{entry.find('=')};
     callback(trim(entry.substr(0, equal), http_is_ows),
              equal == std::string_view::npos
                  ? std::optional<std::string_view>{}
                  : trim(entry.substr(equal + 1), http_is_ows));
-    if (semicolon == std::string_view::npos) {
-      return true;
-    }
-
-    rest.remove_prefix(semicolon + 1);
+    position = std::min(semicolon, properties.size()) + 1;
   }
+
+  return true;
 }
 
 } // namespace sourcemeta::core

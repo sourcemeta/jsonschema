@@ -19,6 +19,17 @@
 
 namespace sourcemeta::core {
 
+// Clang reads an exhaustive switch as carrying an arm for the value that never
+// arrives, which this fold closes by labelling as the default the one arm that
+// leaves the switch for the answer below it, so every compiler answers a value
+// no enumerator names the same way. The directives sit at file scope, since one
+// inside a function takes a region nothing reaches
+#if defined(__clang__)
+#define SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(value) default:
+#else
+#define SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(value) case value:
+#endif
+
 // Identifies the field prime so that modular reduction can take the fast
 // generalized Mersenne path specific to each NIST curve
 enum class NISTPrime : std::uint8_t { P256, P384, P521 };
@@ -185,32 +196,43 @@ inline auto field_combine(CurveBignum &positive, const CurveBignum &negative,
 inline auto field_reduce_p256(CurveBignum &value,
                               const CurveBignum &prime) noexcept -> void {
   std::array<std::uint64_t, 16> limbs{};
-  auto *c{limbs.data()};
+  auto *word{limbs.data()};
   for (std::size_t index = 0; index < 16; ++index) {
-    c[index] = field_word(value, index);
+    word[index] = field_word(value, index);
   }
 
   std::array<std::uint64_t, 9> positive_columns{};
   std::array<std::uint64_t, 9> negative_columns{};
   field_accumulate<8>(positive_columns,
-                      {{c[7], c[6], c[5], c[4], c[3], c[2], c[1], c[0]}}, 1);
-  field_accumulate<8>(positive_columns,
-                      {{c[15], c[14], c[13], c[12], c[11], 0, 0, 0}}, 2);
-  field_accumulate<8>(positive_columns,
-                      {{0, c[15], c[14], c[13], c[12], 0, 0, 0}}, 2);
-  field_accumulate<8>(positive_columns,
-                      {{c[15], c[14], 0, 0, 0, c[10], c[9], c[8]}}, 1);
-  field_accumulate<8>(positive_columns,
-                      {{c[8], c[13], c[15], c[14], c[13], c[11], c[10], c[9]}},
+                      {{word[7], word[6], word[5], word[4], word[3], word[2],
+                        word[1], word[0]}},
                       1);
-  field_accumulate<8>(negative_columns,
-                      {{c[10], c[8], 0, 0, 0, c[13], c[12], c[11]}}, 1);
-  field_accumulate<8>(negative_columns,
-                      {{c[11], c[9], 0, 0, c[15], c[14], c[13], c[12]}}, 1);
-  field_accumulate<8>(negative_columns,
-                      {{c[12], 0, c[10], c[9], c[8], c[15], c[14], c[13]}}, 1);
-  field_accumulate<8>(negative_columns,
-                      {{c[13], 0, c[11], c[10], c[9], 0, c[15], c[14]}}, 1);
+  field_accumulate<8>(
+      positive_columns,
+      {{word[15], word[14], word[13], word[12], word[11], 0, 0, 0}}, 2);
+  field_accumulate<8>(positive_columns,
+                      {{0, word[15], word[14], word[13], word[12], 0, 0, 0}},
+                      2);
+  field_accumulate<8>(
+      positive_columns,
+      {{word[15], word[14], 0, 0, 0, word[10], word[9], word[8]}}, 1);
+  field_accumulate<8>(positive_columns,
+                      {{word[8], word[13], word[15], word[14], word[13],
+                        word[11], word[10], word[9]}},
+                      1);
+  field_accumulate<8>(
+      negative_columns,
+      {{word[10], word[8], 0, 0, 0, word[13], word[12], word[11]}}, 1);
+  field_accumulate<8>(
+      negative_columns,
+      {{word[11], word[9], 0, 0, word[15], word[14], word[13], word[12]}}, 1);
+  field_accumulate<8>(
+      negative_columns,
+      {{word[12], 0, word[10], word[9], word[8], word[15], word[14], word[13]}},
+      1);
+  field_accumulate<8>(
+      negative_columns,
+      {{word[13], 0, word[11], word[10], word[9], 0, word[15], word[14]}}, 1);
 
   auto positive{field_from_columns<8>(positive_columns)};
   const auto negative{field_from_columns<8>(negative_columns)};
@@ -225,46 +247,51 @@ inline auto field_reduce_p256(CurveBignum &value,
 inline auto field_reduce_p384(CurveBignum &value,
                               const CurveBignum &prime) noexcept -> void {
   std::array<std::uint64_t, 24> limbs{};
-  auto *c{limbs.data()};
+  auto *word{limbs.data()};
   for (std::size_t index = 0; index < 24; ++index) {
-    c[index] = field_word(value, index);
+    word[index] = field_word(value, index);
   }
 
   std::array<std::uint64_t, 13> positive_columns{};
   std::array<std::uint64_t, 13> negative_columns{};
   field_accumulate<12>(positive_columns,
-                       {{c[11], c[10], c[9], c[8], c[7], c[6], c[5], c[4], c[3],
-                         c[2], c[1], c[0]}},
+                       {{word[11], word[10], word[9], word[8], word[7], word[6],
+                         word[5], word[4], word[3], word[2], word[1], word[0]}},
                        1);
-  field_accumulate<12>(positive_columns,
-                       {{0, 0, 0, 0, 0, c[23], c[22], c[21], 0, 0, 0, 0}}, 2);
-  field_accumulate<12>(positive_columns,
-                       {{c[23], c[22], c[21], c[20], c[19], c[18], c[17], c[16],
-                         c[15], c[14], c[13], c[12]}},
-                       1);
-  field_accumulate<12>(positive_columns,
-                       {{c[20], c[19], c[18], c[17], c[16], c[15], c[14], c[13],
-                         c[12], c[23], c[22], c[21]}},
-                       1);
-  field_accumulate<12>(positive_columns,
-                       {{c[19], c[18], c[17], c[16], c[15], c[14], c[13], c[12],
-                         c[20], 0, c[23], 0}},
-                       1);
-  field_accumulate<12>(positive_columns,
-                       {{0, 0, 0, 0, c[23], c[22], c[21], c[20], 0, 0, 0, 0}},
-                       1);
-  field_accumulate<12>(positive_columns,
-                       {{0, 0, 0, 0, 0, 0, c[23], c[22], c[21], 0, 0, c[20]}},
-                       1);
+  field_accumulate<12>(
+      positive_columns,
+      {{0, 0, 0, 0, 0, word[23], word[22], word[21], 0, 0, 0, 0}}, 2);
+  field_accumulate<12>(
+      positive_columns,
+      {{word[23], word[22], word[21], word[20], word[19], word[18], word[17],
+        word[16], word[15], word[14], word[13], word[12]}},
+      1);
+  field_accumulate<12>(
+      positive_columns,
+      {{word[20], word[19], word[18], word[17], word[16], word[15], word[14],
+        word[13], word[12], word[23], word[22], word[21]}},
+      1);
+  field_accumulate<12>(
+      positive_columns,
+      {{word[19], word[18], word[17], word[16], word[15], word[14], word[13],
+        word[12], word[20], 0, word[23], 0}},
+      1);
+  field_accumulate<12>(
+      positive_columns,
+      {{0, 0, 0, 0, word[23], word[22], word[21], word[20], 0, 0, 0, 0}}, 1);
+  field_accumulate<12>(
+      positive_columns,
+      {{0, 0, 0, 0, 0, 0, word[23], word[22], word[21], 0, 0, word[20]}}, 1);
+  field_accumulate<12>(
+      negative_columns,
+      {{word[22], word[21], word[20], word[19], word[18], word[17], word[16],
+        word[15], word[14], word[13], word[12], word[23]}},
+      1);
+  field_accumulate<12>(
+      negative_columns,
+      {{0, 0, 0, 0, 0, 0, 0, word[23], word[22], word[21], word[20], 0}}, 1);
   field_accumulate<12>(negative_columns,
-                       {{c[22], c[21], c[20], c[19], c[18], c[17], c[16], c[15],
-                         c[14], c[13], c[12], c[23]}},
-                       1);
-  field_accumulate<12>(negative_columns,
-                       {{0, 0, 0, 0, 0, 0, 0, c[23], c[22], c[21], c[20], 0}},
-                       1);
-  field_accumulate<12>(negative_columns,
-                       {{0, 0, 0, 0, 0, 0, 0, c[23], c[23], 0, 0, 0}}, 1);
+                       {{0, 0, 0, 0, 0, 0, 0, word[23], word[23], 0, 0, 0}}, 1);
 
   auto positive{field_from_columns<12>(positive_columns)};
   const auto negative{field_from_columns<12>(negative_columns)};
@@ -278,16 +305,17 @@ inline auto field_reduce(CurveBignum &value,
                          const EllipticCurveParameters &curve) noexcept
     -> void {
   switch (curve.reduction) {
+    SOURCEMETA_CORE_CRYPTO_LEAVING_CASE(NISTPrime::P384)
+    break;
     case NISTPrime::P521:
       field_reduce_p521(value, curve.prime);
       return;
     case NISTPrime::P256:
       field_reduce_p256(value, curve.prime);
       return;
-    case NISTPrime::P384:
-      field_reduce_p384(value, curve.prime);
-      return;
   }
+
+  field_reduce_p384(value, curve.prime);
 }
 
 inline auto field_mod_multiply(const CurveBignum &left,
@@ -373,37 +401,43 @@ inline auto point_add(const JacobianPoint &left, const JacobianPoint &right,
   const auto &prime{curve.prime};
   const auto left_z_squared{field_mod_multiply(left.z, left.z, curve)};
   const auto right_z_squared{field_mod_multiply(right.z, right.z, curve)};
-  const auto u1{field_mod_multiply(left.x, right_z_squared, curve)};
-  const auto u2{field_mod_multiply(right.x, left_z_squared, curve)};
+  const auto left_x_scaled{field_mod_multiply(left.x, right_z_squared, curve)};
+  const auto right_x_scaled{field_mod_multiply(right.x, left_z_squared, curve)};
   const auto left_z_cubed{field_mod_multiply(left_z_squared, left.z, curve)};
   const auto right_z_cubed{field_mod_multiply(right_z_squared, right.z, curve)};
-  const auto s1{field_mod_multiply(left.y, right_z_cubed, curve)};
-  const auto s2{field_mod_multiply(right.y, left_z_cubed, curve)};
+  const auto left_y_scaled{field_mod_multiply(left.y, right_z_cubed, curve)};
+  const auto right_y_scaled{field_mod_multiply(right.y, left_z_cubed, curve)};
 
-  if (bignum_compare(u1, u2) == 0) {
-    if (bignum_compare(s1, s2) != 0) {
+  if (bignum_compare(left_x_scaled, right_x_scaled) == 0) {
+    if (bignum_compare(left_y_scaled, right_y_scaled) != 0) {
       return {};
     }
 
     return point_double(left, curve);
   }
 
-  const auto h{bignum_mod_subtract(u2, u1, prime)};
-  const auto r{bignum_mod_subtract(s2, s1, prime)};
-  const auto h_squared{field_square(h, curve)};
-  const auto h_cubed{field_mod_multiply(h_squared, h, curve)};
-  const auto u1_h_squared{field_mod_multiply(u1, h_squared, curve)};
+  const auto x_difference{
+      bignum_mod_subtract(right_x_scaled, left_x_scaled, prime)};
+  const auto y_difference{
+      bignum_mod_subtract(right_y_scaled, left_y_scaled, prime)};
+  const auto x_difference_squared{field_square(x_difference, curve)};
+  const auto x_difference_cubed{
+      field_mod_multiply(x_difference_squared, x_difference, curve)};
+  const auto left_x_term{
+      field_mod_multiply(left_x_scaled, x_difference_squared, curve)};
   const auto result_x{bignum_mod_subtract(
-      bignum_mod_subtract(field_square(r, curve), h_cubed, prime),
-      field_mod_multiply(bignum_from_u64<CURVE_BIGNUM_CAPACITY>(2),
-                         u1_h_squared, curve),
+      bignum_mod_subtract(field_square(y_difference, curve), x_difference_cubed,
+                          prime),
+      field_mod_multiply(bignum_from_u64<CURVE_BIGNUM_CAPACITY>(2), left_x_term,
+                         curve),
       prime)};
   const auto result_y{bignum_mod_subtract(
-      field_mod_multiply(r, bignum_mod_subtract(u1_h_squared, result_x, prime),
+      field_mod_multiply(y_difference,
+                         bignum_mod_subtract(left_x_term, result_x, prime),
                          curve),
-      field_mod_multiply(s1, h_cubed, curve), prime)};
-  const auto result_z{
-      field_mod_multiply(field_mod_multiply(h, left.z, curve), right.z, curve)};
+      field_mod_multiply(left_y_scaled, x_difference_cubed, curve), prime)};
+  const auto result_z{field_mod_multiply(
+      field_mod_multiply(x_difference, left.z, curve), right.z, curve)};
   return {.x = result_x, .y = result_y, .z = result_z};
 }
 
@@ -425,40 +459,50 @@ inline auto point_add_mixed(const JacobianPoint &left,
 
   const auto &prime{curve.prime};
   const auto z_squared{field_square(left.z, curve)};
-  const auto u2{field_mod_multiply(right.x, z_squared, curve)};
-  const auto s2{field_mod_multiply(
+  const auto right_x_scaled{field_mod_multiply(right.x, z_squared, curve)};
+  const auto right_y_scaled{field_mod_multiply(
       right.y, field_mod_multiply(left.z, z_squared, curve), curve)};
-  const auto h{bignum_mod_subtract(u2, left.x, prime)};
+  const auto x_difference{bignum_mod_subtract(right_x_scaled, left.x, prime)};
 
-  if (bignum_is_zero(h)) {
-    if (bignum_compare(s2, left.y) == 0) {
+  if (bignum_is_zero(x_difference)) {
+    if (bignum_compare(right_y_scaled, left.y) == 0) {
       return point_double(left, curve);
     }
 
     return {};
   }
 
-  const auto h_squared{field_square(h, curve)};
-  const auto two_h_squared{bignum_mod_add(h_squared, h_squared, prime)};
-  const auto scaled_h_squared{
-      bignum_mod_add(two_h_squared, two_h_squared, prime)};
-  const auto j{field_mod_multiply(h, scaled_h_squared, curve)};
-  const auto s_difference{bignum_mod_subtract(s2, left.y, prime)};
-  const auto r{bignum_mod_add(s_difference, s_difference, prime)};
-  const auto v{field_mod_multiply(left.x, scaled_h_squared, curve)};
-  const auto two_v{bignum_mod_add(v, v, prime)};
+  const auto x_difference_squared{field_square(x_difference, curve)};
+  const auto two_x_difference_squared{
+      bignum_mod_add(x_difference_squared, x_difference_squared, prime)};
+  const auto scaled_x_difference_squared{bignum_mod_add(
+      two_x_difference_squared, two_x_difference_squared, prime)};
+  const auto scaled_x_difference_cubed{
+      field_mod_multiply(x_difference, scaled_x_difference_squared, curve)};
+  const auto y_difference{bignum_mod_subtract(right_y_scaled, left.y, prime)};
+  const auto doubled_y_difference{
+      bignum_mod_add(y_difference, y_difference, prime)};
+  const auto left_x_term{
+      field_mod_multiply(left.x, scaled_x_difference_squared, curve)};
+  const auto two_left_x_term{bignum_mod_add(left_x_term, left_x_term, prime)};
   const auto result_x{bignum_mod_subtract(
-      bignum_mod_subtract(field_mod_multiply(r, r, curve), j, prime), two_v,
-      prime)};
-  const auto y_j{field_mod_multiply(left.y, j, curve)};
-  const auto two_y_j{bignum_mod_add(y_j, y_j, prime)};
+      bignum_mod_subtract(
+          field_mod_multiply(doubled_y_difference, doubled_y_difference, curve),
+          scaled_x_difference_cubed, prime),
+      two_left_x_term, prime)};
+  const auto left_y_term{
+      field_mod_multiply(left.y, scaled_x_difference_cubed, curve)};
+  const auto two_left_y_term{bignum_mod_add(left_y_term, left_y_term, prime)};
   const auto result_y{bignum_mod_subtract(
-      field_mod_multiply(r, bignum_mod_subtract(v, result_x, prime), curve),
-      two_y_j, prime)};
-  const auto z_plus_h{bignum_mod_add(left.z, h, prime)};
+      field_mod_multiply(doubled_y_difference,
+                         bignum_mod_subtract(left_x_term, result_x, prime),
+                         curve),
+      two_left_y_term, prime)};
+  const auto z_plus_x_difference{bignum_mod_add(left.z, x_difference, prime)};
   const auto result_z{bignum_mod_subtract(
-      bignum_mod_subtract(field_square(z_plus_h, curve), z_squared, prime),
-      h_squared, prime)};
+      bignum_mod_subtract(field_square(z_plus_x_difference, curve), z_squared,
+                          prime),
+      x_difference_squared, prime)};
   return {.x = result_x, .y = result_y, .z = result_z};
 }
 
@@ -545,50 +589,51 @@ inline auto point_complete_add(const JacobianPoint &left,
                                const CurveBignum &coefficient_b,
                                const CurveBarrettContext &field) noexcept
     -> JacobianPoint {
-  auto t0{field_mod_multiply_ct(left.x, right.x, field)};
-  auto t1{field_mod_multiply_ct(left.y, right.y, field)};
-  auto t2{field_mod_multiply_ct(left.z, right.z, field)};
-  auto t3{field_add_ct(left.x, left.y, field)};
-  auto t4{field_add_ct(right.x, right.y, field)};
-  t3 = field_mod_multiply_ct(t3, t4, field);
-  t4 = field_add_ct(t0, t1, field);
-  t3 = field_subtract_ct(t3, t4, field);
-  t4 = field_add_ct(left.y, left.z, field);
-  auto x3{field_add_ct(right.y, right.z, field)};
-  t4 = field_mod_multiply_ct(t4, x3, field);
-  x3 = field_add_ct(t1, t2, field);
-  t4 = field_subtract_ct(t4, x3, field);
-  x3 = field_add_ct(left.x, left.z, field);
-  auto y3{field_add_ct(right.x, right.z, field)};
-  x3 = field_mod_multiply_ct(x3, y3, field);
-  y3 = field_add_ct(t0, t2, field);
-  y3 = field_subtract_ct(x3, y3, field);
-  auto z3{field_mod_multiply_ct(coefficient_b, t2, field)};
-  x3 = field_subtract_ct(y3, z3, field);
-  z3 = field_add_ct(x3, x3, field);
-  x3 = field_add_ct(x3, z3, field);
-  z3 = field_subtract_ct(t1, x3, field);
-  x3 = field_add_ct(t1, x3, field);
-  y3 = field_mod_multiply_ct(coefficient_b, y3, field);
-  t1 = field_add_ct(t2, t2, field);
-  t2 = field_add_ct(t1, t2, field);
-  y3 = field_subtract_ct(y3, t2, field);
-  y3 = field_subtract_ct(y3, t0, field);
-  t1 = field_add_ct(y3, y3, field);
-  y3 = field_add_ct(t1, y3, field);
-  t1 = field_add_ct(t0, t0, field);
-  t0 = field_add_ct(t1, t0, field);
-  t0 = field_subtract_ct(t0, t2, field);
-  t1 = field_mod_multiply_ct(t4, y3, field);
-  t2 = field_mod_multiply_ct(t0, y3, field);
-  y3 = field_mod_multiply_ct(x3, z3, field);
-  y3 = field_add_ct(y3, t2, field);
-  x3 = field_mod_multiply_ct(t3, x3, field);
-  x3 = field_subtract_ct(x3, t1, field);
-  z3 = field_mod_multiply_ct(t4, z3, field);
-  t1 = field_mod_multiply_ct(t3, t0, field);
-  z3 = field_add_ct(z3, t1, field);
-  return {.x = x3, .y = y3, .z = z3};
+  // The numbering follows the listing, so the two can be read side by side
+  auto term0{field_mod_multiply_ct(left.x, right.x, field)};
+  auto term1{field_mod_multiply_ct(left.y, right.y, field)};
+  auto term2{field_mod_multiply_ct(left.z, right.z, field)};
+  auto term3{field_add_ct(left.x, left.y, field)};
+  auto term4{field_add_ct(right.x, right.y, field)};
+  term3 = field_mod_multiply_ct(term3, term4, field);
+  term4 = field_add_ct(term0, term1, field);
+  term3 = field_subtract_ct(term3, term4, field);
+  term4 = field_add_ct(left.y, left.z, field);
+  auto result_x{field_add_ct(right.y, right.z, field)};
+  term4 = field_mod_multiply_ct(term4, result_x, field);
+  result_x = field_add_ct(term1, term2, field);
+  term4 = field_subtract_ct(term4, result_x, field);
+  result_x = field_add_ct(left.x, left.z, field);
+  auto result_y{field_add_ct(right.x, right.z, field)};
+  result_x = field_mod_multiply_ct(result_x, result_y, field);
+  result_y = field_add_ct(term0, term2, field);
+  result_y = field_subtract_ct(result_x, result_y, field);
+  auto result_z{field_mod_multiply_ct(coefficient_b, term2, field)};
+  result_x = field_subtract_ct(result_y, result_z, field);
+  result_z = field_add_ct(result_x, result_x, field);
+  result_x = field_add_ct(result_x, result_z, field);
+  result_z = field_subtract_ct(term1, result_x, field);
+  result_x = field_add_ct(term1, result_x, field);
+  result_y = field_mod_multiply_ct(coefficient_b, result_y, field);
+  term1 = field_add_ct(term2, term2, field);
+  term2 = field_add_ct(term1, term2, field);
+  result_y = field_subtract_ct(result_y, term2, field);
+  result_y = field_subtract_ct(result_y, term0, field);
+  term1 = field_add_ct(result_y, result_y, field);
+  result_y = field_add_ct(term1, result_y, field);
+  term1 = field_add_ct(term0, term0, field);
+  term0 = field_add_ct(term1, term0, field);
+  term0 = field_subtract_ct(term0, term2, field);
+  term1 = field_mod_multiply_ct(term4, result_y, field);
+  term2 = field_mod_multiply_ct(term0, result_y, field);
+  result_y = field_mod_multiply_ct(result_x, result_z, field);
+  result_y = field_add_ct(result_y, term2, field);
+  result_x = field_mod_multiply_ct(term3, result_x, field);
+  result_x = field_subtract_ct(result_x, term1, field);
+  result_z = field_mod_multiply_ct(term4, result_z, field);
+  term1 = field_mod_multiply_ct(term3, term0, field);
+  result_z = field_add_ct(result_z, term1, field);
+  return {.x = result_x, .y = result_y, .z = result_z};
 }
 
 // Exception-free projective point doubling for the same curves (Renes,
@@ -599,41 +644,42 @@ inline auto point_complete_double(const JacobianPoint &point,
                                   const CurveBignum &coefficient_b,
                                   const CurveBarrettContext &field) noexcept
     -> JacobianPoint {
-  auto t0{field_square_ct(point.x, field)};
-  const auto t1{field_square_ct(point.y, field)};
-  auto t2{field_square_ct(point.z, field)};
-  auto t3{field_mod_multiply_ct(point.x, point.y, field)};
-  t3 = field_add_ct(t3, t3, field);
-  auto z3{field_mod_multiply_ct(point.x, point.z, field)};
-  z3 = field_add_ct(z3, z3, field);
-  auto y3{field_mod_multiply_ct(coefficient_b, t2, field)};
-  y3 = field_subtract_ct(y3, z3, field);
-  auto x3{field_add_ct(y3, y3, field)};
-  y3 = field_add_ct(x3, y3, field);
-  x3 = field_subtract_ct(t1, y3, field);
-  y3 = field_add_ct(t1, y3, field);
-  y3 = field_mod_multiply_ct(x3, y3, field);
-  x3 = field_mod_multiply_ct(x3, t3, field);
-  t3 = field_add_ct(t2, t2, field);
-  t2 = field_add_ct(t2, t3, field);
-  z3 = field_mod_multiply_ct(coefficient_b, z3, field);
-  z3 = field_subtract_ct(z3, t2, field);
-  z3 = field_subtract_ct(z3, t0, field);
-  t3 = field_add_ct(z3, z3, field);
-  z3 = field_add_ct(z3, t3, field);
-  t3 = field_add_ct(t0, t0, field);
-  t0 = field_add_ct(t3, t0, field);
-  t0 = field_subtract_ct(t0, t2, field);
-  t0 = field_mod_multiply_ct(t0, z3, field);
-  y3 = field_add_ct(y3, t0, field);
-  t0 = field_mod_multiply_ct(point.y, point.z, field);
-  t0 = field_add_ct(t0, t0, field);
-  z3 = field_mod_multiply_ct(t0, z3, field);
-  x3 = field_subtract_ct(x3, z3, field);
-  z3 = field_mod_multiply_ct(t0, t1, field);
-  z3 = field_add_ct(z3, z3, field);
-  z3 = field_add_ct(z3, z3, field);
-  return {.x = x3, .y = y3, .z = z3};
+  // The numbering follows the listing, so the two can be read side by side
+  auto term0{field_square_ct(point.x, field)};
+  const auto term1{field_square_ct(point.y, field)};
+  auto term2{field_square_ct(point.z, field)};
+  auto term3{field_mod_multiply_ct(point.x, point.y, field)};
+  term3 = field_add_ct(term3, term3, field);
+  auto result_z{field_mod_multiply_ct(point.x, point.z, field)};
+  result_z = field_add_ct(result_z, result_z, field);
+  auto result_y{field_mod_multiply_ct(coefficient_b, term2, field)};
+  result_y = field_subtract_ct(result_y, result_z, field);
+  auto result_x{field_add_ct(result_y, result_y, field)};
+  result_y = field_add_ct(result_x, result_y, field);
+  result_x = field_subtract_ct(term1, result_y, field);
+  result_y = field_add_ct(term1, result_y, field);
+  result_y = field_mod_multiply_ct(result_x, result_y, field);
+  result_x = field_mod_multiply_ct(result_x, term3, field);
+  term3 = field_add_ct(term2, term2, field);
+  term2 = field_add_ct(term2, term3, field);
+  result_z = field_mod_multiply_ct(coefficient_b, result_z, field);
+  result_z = field_subtract_ct(result_z, term2, field);
+  result_z = field_subtract_ct(result_z, term0, field);
+  term3 = field_add_ct(result_z, result_z, field);
+  result_z = field_add_ct(result_z, term3, field);
+  term3 = field_add_ct(term0, term0, field);
+  term0 = field_add_ct(term3, term0, field);
+  term0 = field_subtract_ct(term0, term2, field);
+  term0 = field_mod_multiply_ct(term0, result_z, field);
+  result_y = field_add_ct(result_y, term0, field);
+  term0 = field_mod_multiply_ct(point.y, point.z, field);
+  term0 = field_add_ct(term0, term0, field);
+  result_z = field_mod_multiply_ct(term0, result_z, field);
+  result_x = field_subtract_ct(result_x, result_z, field);
+  result_z = field_mod_multiply_ct(term0, term1, field);
+  result_z = field_add_ct(result_z, result_z, field);
+  result_z = field_add_ct(result_z, result_z, field);
+  return {.x = result_x, .y = result_y, .z = result_z};
 }
 
 // NIST P-521 field reduction in constant time, for the signing ladder. The
@@ -798,21 +844,27 @@ inline auto point_affine_x_constant_time(const JacobianPoint &point,
 // and the two satisfying y^2 = x^3 + a*x + b (mod p). The range test is what
 // holds each coordinate to the one encoding a field element has, which the
 // equation on its own would not
-inline auto point_on_curve(const CurveBignum &x, const CurveBignum &y,
+inline auto point_on_curve(const CurveBignum &coordinate_x,
+                           const CurveBignum &coordinate_y,
                            const EllipticCurveParameters &curve) -> bool {
   const auto &prime{curve.prime};
-  if (bignum_compare(x, prime) >= 0 || bignum_compare(y, prime) >= 0) {
+  if (bignum_compare(coordinate_x, prime) >= 0 ||
+      bignum_compare(coordinate_y, prime) >= 0) {
     return false;
   }
 
-  const auto left{field_square(y, curve)};
-  const auto x_cubed{field_mod_multiply(field_square(x, curve), x, curve)};
+  const auto left{field_square(coordinate_y, curve)};
+  const auto x_cubed{field_mod_multiply(field_square(coordinate_x, curve),
+                                        coordinate_x, curve)};
   const auto right{bignum_mod_add(
-      bignum_mod_add(x_cubed, field_mod_multiply(curve.coefficient_a, x, curve),
-                     prime),
+      bignum_mod_add(
+          x_cubed, field_mod_multiply(curve.coefficient_a, coordinate_x, curve),
+          prime),
       curve.coefficient_b, prime)};
   return bignum_compare(left, right) == 0;
 }
+
+#undef SOURCEMETA_CORE_CRYPTO_LEAVING_CASE
 
 } // namespace sourcemeta::core
 

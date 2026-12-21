@@ -4,7 +4,7 @@
 #include <sourcemeta/core/text.h>
 #include <sourcemeta/core/time.h>
 
-#include <algorithm>   // std::ranges::find
+#include <algorithm>   // std::ranges::find, std::min
 #include <array>       // std::array
 #include <cassert>     // assert
 #include <chrono>      // std::chrono
@@ -99,17 +99,17 @@ inline auto append_two_digits(std::string &output, const std::uint8_t value)
 // RFC 9110 §5.6.7 defines the calendar year as "year = 4DIGIT", a fixed width
 // that the ISO 8601 basic format shares, so a year below 1000 is written
 // against leading zeros rather than in the shortest spelling, which the readers
-// here would turn down. A year wider than the field is left as it reads, since
-// neither format can express one and neither writer can report that it could
-// not
+// here would turn down. The field admits neither a sign nor a fifth digit, so a
+// year needing either is one no writer here can render and none of them can
+// report that it could not be rendered, which leaves such a year written as
+// neither a date nor a refusal. The padding is counted rather than tested,
+// because the clock reaches a year short enough to need it only where it counts
+// in something coarser than nanoseconds
 inline auto append_four_digit_year(std::string &output, const std::int32_t year)
     -> void {
   std::array<char, DIGITS_CAPACITY<std::int32_t>> buffer;
   const auto digits{digits_view(year, buffer)};
-  if (digits.size() < 4) {
-    output.append(4 - digits.size(), '0');
-  }
-
+  output.append(4 - std::min<std::size_t>(digits.size(), 4), '0');
   output.append(digits);
 }
 

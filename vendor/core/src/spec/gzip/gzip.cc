@@ -19,6 +19,26 @@ namespace {
 // the size recorded in a trailer can be trusted as a first capacity guess
 constexpr std::size_t MAXIMUM_EXPANSION{1032};
 
+// One pass of the decoder over the output buffer at the given capacity,
+// reporting where it stopped and advancing how much has been written. Growing
+// keeps the bytes decoded so far, and leaving the rest uninitialised avoids
+// zero-filling memory that is about to be written
+auto inflate_pass(sourcemeta::core::InflateDecoder &decoder,
+                  sourcemeta::core::InflateBuffers &buffers,
+                  std::string &output, const std::size_t capacity,
+                  std::size_t &position) -> sourcemeta::core::InflateStatus {
+  output.resize_and_overwrite(
+      capacity,
+      [](char *, const std::size_t count) -> std::size_t { return count; });
+  auto *const begin{reinterpret_cast<std::uint8_t *>(output.data())};
+  buffers.output_begin = begin;
+  buffers.output_next = begin + position;
+  buffers.output_end = begin + capacity;
+  const auto status{decoder.decode(buffers)};
+  position = static_cast<std::size_t>(buffers.output_next - begin);
+  return status;
+}
+
 constexpr std::size_t GZIP_HEADER_SIZE{10};
 constexpr std::size_t GZIP_TRAILER_SIZE{8};
 
@@ -102,22 +122,9 @@ auto gunzip(const std::uint8_t *input, const std::size_t size,
   std::size_t capacity{
       initial_capacity(input, size, output_hint, maximum_size)};
   std::size_t position{0};
-  while (true) {
-    // Growing keeps the bytes decoded so far, and leaving the rest
-    // uninitialised avoids zero-filling memory that is about to be written
-    output.resize_and_overwrite(
-        capacity,
-        [](char *, const std::size_t count) -> std::size_t { return count; });
-    auto *const begin{reinterpret_cast<std::uint8_t *>(output.data())};
-    buffers.output_begin = begin;
-    buffers.output_next = begin + position;
-    buffers.output_end = begin + capacity;
-    const auto status{decoder->decode(buffers)};
-    position = static_cast<std::size_t>(buffers.output_next - begin);
-    if (status == InflateStatus::Done) {
-      break;
-    }
-
+  for (auto status{inflate_pass(*decoder, buffers, output, capacity, position)};
+       status != InflateStatus::Done;
+       status = inflate_pass(*decoder, buffers, output, capacity, position)) {
     // The whole input is available upfront, so the decoder only ever stops
     // early because the output is full
     if (capacity >= maximum_size) {

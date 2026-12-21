@@ -177,7 +177,9 @@ mcp_parse_client_capabilities(const MCPProtocolVersion version,
 /// Serialize client capabilities into a JSON object for the specified protocol
 /// version. A capability the target revision does not define is dropped, so
 /// serializing for an older revision than the one parsed is how a caller
-/// downgrades an advertisement. For example:
+/// downgrades an advertisement. A parent is withheld entirely where the target
+/// revision would read its bare declaration as a mode the client does not
+/// support. For example:
 ///
 /// ```cpp
 /// #include <sourcemeta/core/mcp.h>

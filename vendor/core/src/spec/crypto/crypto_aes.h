@@ -16,14 +16,16 @@ namespace sourcemeta::core {
 // or 32-byte key, a 12-byte initialization vector, and a 16-byte tag
 
 // Encrypt the plaintext, returning the ciphertext and its 16-byte tag
-auto aes_gcm_seal(const std::string_view key, const std::string_view iv,
+auto aes_gcm_seal(const std::string_view key,
+                  const std::string_view initialization_vector,
                   const std::string_view associated_data,
                   const std::string_view plaintext)
     -> std::optional<AESGCMCiphertext>;
 
 // Decrypt the ciphertext, verifying the tag before returning the plaintext and
 // rejecting a mismatch
-auto aes_gcm_open(const std::string_view key, const std::string_view iv,
+auto aes_gcm_open(const std::string_view key,
+                  const std::string_view initialization_vector,
                   const std::string_view associated_data,
                   const std::string_view ciphertext, const std::string_view tag)
     -> std::optional<std::string>;
@@ -34,11 +36,13 @@ auto aes_gcm_open(const std::string_view key, const std::string_view iv,
 // functions, so these assume a 16, 24, or 32-byte key, a 16-byte initialization
 // vector, and input that is a whole number of 16-byte blocks
 
-auto aes_cbc_encrypt(const std::string_view key, const std::string_view iv,
+auto aes_cbc_encrypt(const std::string_view key,
+                     const std::string_view initialization_vector,
                      const std::string_view plaintext)
     -> std::optional<std::string>;
 
-auto aes_cbc_decrypt(const std::string_view key, const std::string_view iv,
+auto aes_cbc_decrypt(const std::string_view key,
+                     const std::string_view initialization_vector,
                      const std::string_view ciphertext)
     -> std::optional<std::string>;
 

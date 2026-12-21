@@ -15,9 +15,10 @@ namespace sourcemeta::core {
 // few attempts reports a provider that only ever returns nothing rather than
 // trusting it or spinning on it
 // https://www.w3.org/TR/trace-context/#trace-id
-inline auto http_draw_identifier(const std::span<std::uint8_t> bytes) -> void {
+inline auto http_draw_identifier(const std::span<std::uint8_t> bytes,
+                                 const RandomSource &source) -> void {
   for (auto attempt{0}; attempt < 8; ++attempt) {
-    random_bytes(bytes, system_random_source());
+    random_bytes(bytes, source);
     if (!std::ranges::all_of(
             bytes, [](const std::uint8_t byte) { return byte == 0; })) {
       return;

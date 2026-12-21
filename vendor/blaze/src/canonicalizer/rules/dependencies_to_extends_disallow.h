@@ -34,6 +34,7 @@ public:
   auto transform(sourcemeta::core::JSON &schema) const -> void override {
     auto result_branches{sourcemeta::core::JSON::make_array()};
     std::vector<sourcemeta::core::JSON::String> processed;
+    this->moved_dependencies_.clear();
 
     for (const auto &entry : schema.at("dependencies").as_object()) {
       auto required_property{sourcemeta::core::JSON::make_object()};
@@ -79,6 +80,8 @@ public:
         auto wrapper{sourcemeta::core::JSON::make_object()};
         wrapper.assign("type", std::move(type_array));
         result_branches.push_back(std::move(wrapper));
+        this->moved_dependencies_.emplace_back(entry.first,
+                                               result_branches.size() - 1);
       } else if (entry.second.is_string() || entry.second.is_array()) {
         std::vector<std::string> dependent_props;
         if (entry.second.is_string()) {
@@ -131,6 +134,11 @@ public:
     }
 
     if (schema.defines("extends") && schema.at("extends").is_array()) {
+      const auto offset{schema.at("extends").size()};
+      for (auto &moved : this->moved_dependencies_) {
+        moved.second += offset;
+      }
+
       for (auto &item : result_branches.as_array()) {
         schema.at("extends").push_back(std::move(item));
       }
@@ -138,4 +146,39 @@ public:
       schema.assign("extends", std::move(result_branches));
     }
   }
+
+  [[nodiscard]] auto rereference(const std::string_view,
+                                 const sourcemeta::core::Pointer &,
+                                 const sourcemeta::core::Pointer &target,
+                                 const sourcemeta::core::Pointer &current) const
+      -> std::optional<sourcemeta::core::Pointer> override {
+    static const sourcemeta::core::JSON::String KEYWORD{"dependencies"};
+    const auto prefix{current.concat(KEYWORD)};
+    if (!target.starts_with(prefix)) {
+      return target;
+    }
+
+    const auto relative{target.resolve_from(prefix)};
+    if (relative.empty() || !relative.at(0).is_property()) {
+      return target;
+    }
+
+    // What a dependency said about the instance is now the second member of
+    // the conjunction that stands for having the property, which is in turn
+    // the second member of the choice between having the property and not
+    const auto &name{relative.at(0).to_property()};
+    for (const auto &moved : this->moved_dependencies_) {
+      if (moved.first == name) {
+        return target.rebase(
+            prefix.concat(name),
+            current.concat({"extends", moved.second, "type", 1, "extends", 1}));
+      }
+    }
+
+    return target;
+  }
+
+private:
+  mutable std::vector<std::pair<sourcemeta::core::JSON::String, std::size_t>>
+      moved_dependencies_;
 };

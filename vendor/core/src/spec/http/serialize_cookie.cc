@@ -7,7 +7,6 @@
 #include <optional>    // std::optional, std::nullopt
 #include <string>      // std::string
 #include <string_view> // std::string_view
-#include <utility>     // std::unreachable
 
 namespace {
 
@@ -70,23 +69,33 @@ constexpr std::string_view COOKIE_SAME_SITE_STRICT{"Strict"};
 constexpr std::string_view COOKIE_SAME_SITE_LAX{"Lax"};
 constexpr std::string_view COOKIE_SAME_SITE_NONE{"None"};
 
+// Clang reads an exhaustive switch as carrying an arm for the value that never
+// arrives, which this fold closes by labelling as the default the one arm that
+// leaves the switch for the answer below it, so every compiler answers a value
+// no enumerator names the same way. The directives sit at file scope, since one
+// inside a function takes a region nothing reaches
+#if defined(__clang__)
+#define SOURCEMETA_CORE_HTTP_LEAVING_CASE(value) default:
+#else
+#define SOURCEMETA_CORE_HTTP_LEAVING_CASE(value) case value:
+#endif
+
 auto same_site_token(const sourcemeta::core::HTTPCookieSameSite value) noexcept
     -> std::string_view {
   switch (value) {
+    SOURCEMETA_CORE_HTTP_LEAVING_CASE(
+        sourcemeta::core::HTTPCookieSameSite::None)
+    break;
     case sourcemeta::core::HTTPCookieSameSite::Strict:
       return COOKIE_SAME_SITE_STRICT;
     case sourcemeta::core::HTTPCookieSameSite::Lax:
       return COOKIE_SAME_SITE_LAX;
-    case sourcemeta::core::HTTPCookieSameSite::None:
-      return COOKIE_SAME_SITE_NONE;
   }
 
-    // Clang settles that no other value arrives, so only GCC and MSVC
-    // need to be told that the end of this function is never reached
-#if !defined(__clang__)
-  std::unreachable();
-#endif
+  return COOKIE_SAME_SITE_NONE;
 }
+
+#undef SOURCEMETA_CORE_HTTP_LEAVING_CASE
 
 auto required_size(const sourcemeta::core::HTTPCookie &cookie,
                    const std::string_view max_age) noexcept -> std::size_t {
@@ -170,8 +179,12 @@ auto http_cookie_valid(const HTTPCookie &cookie) -> bool {
   }
 
   // RFC 6265bis §5.7 ignores a cookie whose same-site mode is none unless it is
-  // also marked secure
-  if (cookie.same_site == HTTPCookieSameSite::None && !cookie.secure) {
+  // also marked secure. The mode is read through the same mapping that writes
+  // it out, so a value standing for none there cannot pass as something else
+  // here
+  if (cookie.same_site.has_value() &&
+      same_site_token(*cookie.same_site) == COOKIE_SAME_SITE_NONE &&
+      !cookie.secure) {
     return false;
   }
 

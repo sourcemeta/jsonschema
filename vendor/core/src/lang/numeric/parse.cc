@@ -27,6 +27,11 @@ constexpr std::uint64_t EXACT_SIGNIFICAND_LIMIT{std::uint64_t{1} << 53};
 // Nineteen digits is the most that cannot carry past the accumulator
 constexpr std::int32_t MAXIMUM_ACCUMULATED_DIGITS{19};
 
+// The bounds the general reading takes a base between, which it is the
+// caller's to hold to, since reading through to it outside them is undefined
+constexpr int MINIMUM_BASE{2};
+constexpr int MAXIMUM_BASE{36};
+
 // The longest input this can possibly recover: a sign, the digits a significand
 // held exactly can carry, a decimal point among them, and an exponent inside
 // the exact range together with its own sign. Anything longer is handed on
@@ -203,8 +208,11 @@ auto to_double_fast(const std::string_view input) noexcept
   // environment asks for. Scaling it is a single rounded operation, and that
   // one obeys the environment, while the general conversion is specified to
   // round to nearest regardless of it. So the shortcut only stands in for the
-  // general conversion while the environment agrees with it
-  auto value{static_cast<double>(significand)};
+  // general conversion while the environment agrees with it. The conversion is
+  // made from a signed integer, which the bound the significand stands under
+  // keeps exact, since the conversion from an unsigned one hands back a zero
+  // carrying a sign where the environment rounds towards negative infinity
+  auto value{static_cast<double>(static_cast<std::int64_t>(significand))};
   if (power != 0) {
     if (std::fegetround() != FE_TONEAREST) {
       return std::nullopt;
@@ -417,6 +425,10 @@ auto to_int64_t(const std::string_view input) noexcept
 
 auto to_int64_t(const std::string_view input, const int base) noexcept
     -> std::optional<std::int64_t> {
+  if (base < MINIMUM_BASE || base > MAXIMUM_BASE) {
+    return std::nullopt;
+  }
+
   std::int64_t value{};
   const auto result =
       std::from_chars(input.data(), input.data() + input.size(), value, base);
@@ -453,6 +465,10 @@ auto to_uint32_t(const std::string_view input) noexcept
 
 auto to_uint32_t(const std::string_view input, const int base) noexcept
     -> std::optional<std::uint32_t> {
+  if (base < MINIMUM_BASE || base > MAXIMUM_BASE) {
+    return std::nullopt;
+  }
+
   std::uint32_t value{};
   const auto result =
       std::from_chars(input.data(), input.data() + input.size(), value, base);

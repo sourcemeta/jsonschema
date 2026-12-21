@@ -1,9 +1,10 @@
 #include <sourcemeta/core/semver.h>
 #include <sourcemeta/core/text.h>
 
-#include <limits>   // std::numeric_limits
-#include <optional> // std::optional, std::nullopt
-#include <string>   // std::string
+#include <algorithm> // std::min
+#include <limits>    // std::numeric_limits
+#include <optional>  // std::optional, std::nullopt
+#include <string>    // std::string
 
 namespace {
 
@@ -92,23 +93,18 @@ auto validate_dot_separated(const std::string_view input) -> bool {
   }
 
   std::size_t start = 0;
-  while (true) {
-    auto dot_position = input.find('.', start);
-    if (dot_position == std::string_view::npos) {
-      dot_position = input.size();
-    }
-
-    if (!Validator(
-            std::string_view{input.data() + start, dot_position - start})) {
+  // The end of the input stands in for the dot the last identifier lacks, so
+  // the cursor passes it once every identifier has been read
+  while (start <= input.size()) {
+    const auto dot_position = input.find('.', start);
+    if (!Validator(input.substr(start, dot_position - start))) {
       return false;
     }
 
-    if (dot_position == input.size()) {
-      return true;
-    }
-
-    start = dot_position + 1;
+    start = std::min(dot_position, input.size()) + 1;
   }
+
+  return true;
 }
 
 struct IdentifierInfo {
@@ -154,21 +150,16 @@ auto compare_pre_release(const std::string_view left,
   std::size_t left_position = 0;
   std::size_t right_position = 0;
 
-  while (true) {
-    auto left_dot = left.find('.', left_position);
-    if (left_dot == std::string_view::npos) {
-      left_dot = left.size();
-    }
+  // The end of each input stands in for the dot its last identifier lacks, so a
+  // cursor passes it once that side has been read out
+  while (left_position <= left.size() && right_position <= right.size()) {
+    const auto left_dot = left.find('.', left_position);
+    const auto right_dot = right.find('.', right_position);
 
-    auto right_dot = right.find('.', right_position);
-    if (right_dot == std::string_view::npos) {
-      right_dot = right.size();
-    }
-
-    const std::string_view left_identifier{left.data() + left_position,
-                                           left_dot - left_position};
-    const std::string_view right_identifier{right.data() + right_position,
-                                            right_dot - right_position};
+    const auto left_identifier =
+        left.substr(left_position, left_dot - left_position);
+    const auto right_identifier =
+        right.substr(right_position, right_dot - right_position);
 
     const auto left_info = classify_identifier(left_identifier);
     const auto right_info = classify_identifier(right_identifier);
@@ -209,21 +200,18 @@ auto compare_pre_release(const std::string_view left,
       }
     }
 
-    if (left_dot == left.size() && right_dot == right.size()) {
-      return 0;
-    }
-
-    if (left_dot == left.size()) {
-      return -1;
-    }
-
-    if (right_dot == right.size()) {
-      return 1;
-    }
-
-    left_position = left_dot + 1;
-    right_position = right_dot + 1;
+    left_position = std::min(left_dot, left.size()) + 1;
+    right_position = std::min(right_dot, right.size()) + 1;
   }
+
+  // SemVer §11.4.4: "A larger set of pre-release fields has a higher precedence
+  // than a smaller set, if all of the preceding identifiers are equal", so the
+  // side that runs out of identifiers first is the lower of the two
+  if (left_position > left.size() && right_position > right.size()) {
+    return 0;
+  }
+
+  return left_position > left.size() ? -1 : 1;
 }
 
 // A core number runs up to the dot that separates it from the next. The loose

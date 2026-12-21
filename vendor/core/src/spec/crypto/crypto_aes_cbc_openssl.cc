@@ -25,7 +25,8 @@ auto cipher_for_key(const std::size_t key_size) -> const EVP_CIPHER * {
 
 namespace sourcemeta::core {
 
-auto aes_cbc_encrypt(const std::string_view key, const std::string_view iv,
+auto aes_cbc_encrypt(const std::string_view key,
+                     const std::string_view initialization_vector,
                      const std::string_view plaintext)
     -> std::optional<std::string> {
   const auto *const cipher{cipher_for_key(key.size())};
@@ -42,8 +43,8 @@ auto aes_cbc_encrypt(const std::string_view key, const std::string_view iv,
   int final_length{0};
   if (EVP_EncryptInit_ex(context, cipher, nullptr,
                          reinterpret_cast<const unsigned char *>(key.data()),
-                         reinterpret_cast<const unsigned char *>(iv.data())) ==
-          1 &&
+                         reinterpret_cast<const unsigned char *>(
+                             initialization_vector.data())) == 1 &&
       // The shared caller applies the padding, so the cipher runs over whole
       // blocks with its own padding disabled
       EVP_CIPHER_CTX_set_padding(context, 0) == 1 &&
@@ -59,7 +60,8 @@ auto aes_cbc_encrypt(const std::string_view key, const std::string_view iv,
   return result;
 }
 
-auto aes_cbc_decrypt(const std::string_view key, const std::string_view iv,
+auto aes_cbc_decrypt(const std::string_view key,
+                     const std::string_view initialization_vector,
                      const std::string_view ciphertext)
     -> std::optional<std::string> {
   const auto *const cipher{cipher_for_key(key.size())};
@@ -76,8 +78,8 @@ auto aes_cbc_decrypt(const std::string_view key, const std::string_view iv,
   int final_length{0};
   if (EVP_DecryptInit_ex(context, cipher, nullptr,
                          reinterpret_cast<const unsigned char *>(key.data()),
-                         reinterpret_cast<const unsigned char *>(iv.data())) ==
-          1 &&
+                         reinterpret_cast<const unsigned char *>(
+                             initialization_vector.data())) == 1 &&
       EVP_CIPHER_CTX_set_padding(context, 0) == 1 &&
       EVP_DecryptUpdate(
           context, output, &length,

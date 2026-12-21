@@ -536,9 +536,9 @@ auto define_string_term(ExpansionState &state, ActiveContext &active_context,
     // 1.1 API Section 4.2.2), while 1.0 knew no such step (JSON-LD 1.0 API
     // Section 6.2). Standing in for a 1.0 processor therefore means
     // withholding it, which is what the earlier mode does here and what two
-    // suite cases declaring that version rest on. The mapping always holds
-    // something by now, for the reason given where it is checked
-    if (!state.processing_1_0 && definition.iri.has_value()) {
+    // suite cases declaring that version rest on
+    assert(definition.iri.has_value());
+    if (!state.processing_1_0) {
       // "Anywhere but as the first or last character" admits a colon standing
       // past an opening one, so the search starts behind the first character
       // and only a lone closing colon stays out. The step then settles the
@@ -897,11 +897,14 @@ auto create_term_definition(ExpansionState &state,
   // The inference sits inside the step a term reaches only when its own
   // value differs from it, so a term standing on its own spelling infers no
   // such flag (JSON-LD 1.1 API Section 4.2.2 steps 14 and 14.2.5)
-  if (distinct_simple_term && !term.contains(':') && !term.contains('/') &&
-      definition.iri.has_value() &&
-      (ends_with_gen_delim(definition.iri.value()) ||
-       definition.iri.value().starts_with("_:"))) {
-    definition.prefix = true;
+  if (distinct_simple_term && !term.contains(':') && !term.contains('/')) {
+    // A term reaching the step on a value of its own carries a mapping by
+    // then, as the value it stands on is held to naming something
+    assert(definition.iri.has_value());
+    if (ends_with_gen_delim(definition.iri.value()) ||
+        definition.iri.value().starts_with("_:")) {
+      definition.prefix = true;
+    }
   }
 
   // A term that derives no mapping aborted inside its derivation chain above,

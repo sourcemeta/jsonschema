@@ -367,8 +367,11 @@ public:
   auto for_each_anchor(const SchemaReferenceType type, const F &callback) const
       -> void {
     for (const auto &entry : this->locations_) {
-      if (entry.first.first == type &&
-          entry.second.type == LocationType::Anchor) {
+      if (entry.second.type != LocationType::Anchor) {
+        continue;
+      }
+
+      if (entry.first.first == type) {
         callback(entry.first.second, entry.second);
       }
     }
@@ -551,8 +554,10 @@ public:
   [[nodiscard]] auto
   has_references_through(const sourcemeta::core::WeakPointer &pointer) const
       -> bool;
-  /// Check if there are any references that go through a given location pointer
-  /// with a tail token
+  /// Check if there are any references that go through a given location
+  /// pointer extended with a tail property token, without having to allocate
+  /// the extended pointer. A reference that lands on the location itself does
+  /// not count as going through the tail
   [[nodiscard]] auto
   has_references_through(const sourcemeta::core::WeakPointer &pointer,
                          const sourcemeta::core::WeakPointer::Token &tail) const

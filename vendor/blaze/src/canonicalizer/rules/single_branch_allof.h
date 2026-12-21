@@ -31,15 +31,28 @@ public:
                SchemaVocabularies::Known::JSON_SCHEMA_2019_09_APPLICATOR}) &&
           (schema.defines("unevaluatedProperties") ||
            schema.defines("unevaluatedItems"))));
-    ONLY_CONTINUE_IF(!frame.has_references_through(
-        location.pointer,
-        sourcemeta::core::WeakPointer::Token{std::cref(KEYWORD)}));
     const auto &branch{all_of->at(0)};
     ONLY_CONTINUE_IF(branch.is_object() || branch.is_boolean());
+    // A reference that lands on the only branch is answered by the graph form,
+    // which gives every subschema an entry of its own, so merging the branch
+    // away costs that reference nothing. Where there is no graph form the
+    // branch has to stay where it is for a reference to go on naming it
+    if (vocabularies.contains_any(
+            {SchemaVocabularies::Known::JSON_SCHEMA_2020_12_APPLICATOR,
+             SchemaVocabularies::Known::JSON_SCHEMA_2019_09_APPLICATOR})) {
+      ONLY_CONTINUE_IF(!frame.has_references_through(
+          location.pointer,
+          sourcemeta::core::WeakPointer::Token{std::cref(KEYWORD)}));
+    }
     if (branch.is_object()) {
       ONLY_CONTINUE_IF(!branch.defines("$ref") &&
                        !branch.defines("$dynamicRef") &&
                        !branch.defines("$recursiveRef"));
+      // Merging the branch in writes over the keyword that holds it, taking
+      // away what the branch says with that keyword along with the branch
+      // itself. The rule reaches the inner one where it sits, and answers for
+      // this one once there is nothing left to collide
+      ONLY_CONTINUE_IF(!branch.defines(KEYWORD));
     }
     return true;
   }
@@ -71,7 +84,7 @@ public:
     }
     const auto relative{target.resolve_from(prefix)};
     if (relative.empty()) {
-      return target;
+      return current;
     }
     const sourcemeta::core::Pointer new_prefix{
         current.concat({relative.at(0)})};

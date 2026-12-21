@@ -4,6 +4,7 @@
 #include <sourcemeta/core/ip.h>
 #include <sourcemeta/core/text.h>
 
+#include <algorithm>   // std::min
 #include <cassert>     // assert
 #include <cstdint>     // std::uint8_t, std::uint16_t
 #include <string>      // std::string
@@ -72,12 +73,11 @@ constexpr auto is_snum(const std::string_view value) -> bool {
 constexpr auto is_ipv4_address_literal(const std::string_view value) -> bool {
   std::string_view::size_type start{0};
   std::uint8_t octets{0};
-  while (true) {
+  // The end of the value stands in for the dot the last octet lacks, so the
+  // cursor passes it once every octet has been read
+  while (start <= value.size()) {
     const auto dot{value.find('.', start)};
-    const auto octet{dot == std::string_view::npos
-                         ? value.substr(start)
-                         : value.substr(start, dot - start)};
-    if (!is_snum(octet)) {
+    if (!is_snum(value.substr(start, dot - start))) {
       return false;
     }
     octets = static_cast<std::uint8_t>(octets + 1);
@@ -86,10 +86,7 @@ constexpr auto is_ipv4_address_literal(const std::string_view value) -> bool {
     if (octets > 4) {
       return false;
     }
-    if (dot == std::string_view::npos) {
-      break;
-    }
-    start = dot + 1;
+    start = std::min(dot, value.size()) + 1;
   }
   return octets == 4;
 }

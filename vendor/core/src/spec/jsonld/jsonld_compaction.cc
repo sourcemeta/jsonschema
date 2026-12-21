@@ -115,10 +115,12 @@ using MapSlots = std::map<std::pair<JSON::String, JSON::String>,
 auto resolve_map_object(MapSlots &map_slots, JSON &target,
                         const TermDefinition *const item_definition,
                         const JSON::String &item_property) -> JSON & {
+  // Every route into the map cases turns on the term gathering its values
+  // into one, which a property standing without a term never asks for
+  assert(item_definition != nullptr);
   const std::pair<JSON::String, JSON::String> slot_key{
-      item_definition != nullptr && item_definition->nest.has_value()
-          ? item_definition->nest.value()
-          : JSON::String{},
+      item_definition->nest.has_value() ? item_definition->nest.value()
+                                        : JSON::String{},
       item_property};
   if (!target.defines(item_property)) {
     target.assign_assume_new(item_property, JSON::make_object());
@@ -294,8 +296,11 @@ auto compact_list_container(ExpansionState &state,
                             const TermDefinition *const item_definition,
                             JSON &target) -> std::optional<JSON> {
   const auto &list_value{item.at(KEYWORD_LIST, KEYWORD_LIST_HASH)};
+  // A list holds its members in an array in expanded form, which the entry
+  // point holds the input to
+  assert(list_value.is_array());
   // JSON-LD 1.0 forbids a list of lists.
-  if (state.processing_1_0 && list_value.is_array()) {
+  if (state.processing_1_0) {
     for (const auto &member : list_value.as_array()) {
       // As above, a list holds maps
       assert(member.is_object());
@@ -602,10 +607,12 @@ auto compact_property_items(ExpansionState &state,
     // active property is @graph or @list, otherwise the negation of
     // compactArrays" (JSON-LD 1.1 API Section 6.1.2 step 12.8.5). The
     // keywords are weighed on the expanded property, so an alias of either
-    // keeps its array too, which is how jsonld.js reads the same step
+    // keeps its array too, which is how jsonld.js reads the same step. A named
+    // graph is taken by the step that reads that keyword off the node, so the
+    // list keyword is the only one of the two to reach here
+    assert(expanded_property != KEYWORD_GRAPH);
     const bool as_array{container_includes(item_definition, KEYWORD_SET) ||
-                        expanded_property == KEYWORD_LIST ||
-                        expanded_property == KEYWORD_GRAPH || !compact_arrays};
+                        expanded_property == KEYWORD_LIST || !compact_arrays};
 
     const auto none_key{compact_iri(node_context, node_inverse,
                                     JSON::String{KEYWORD_NONE}, nullptr, true,

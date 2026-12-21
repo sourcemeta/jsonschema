@@ -1550,6 +1550,161 @@ private:
                  .indent_before_chomping = indent_first};
   }
 
+  // Reads the content of the line the reader stands on into a plain scalar
+  // already under way, and answers where that content ends
+  auto absorb_plain_line(const bool in_flow, const bool used_multiline,
+                         std::string *const buffer,
+                         std::string &pending_whitespace) -> std::size_t {
+    assert(this->position_ < this->input_.size());
+    const auto line_start{this->position_};
+
+    while (this->position_ < this->input_.size()) {
+      const char current{this->peek()};
+
+      if (current == ':') {
+        const char after{this->peek(1)};
+        if (after == '\0' || is_whitespace(after)) {
+          break;
+        }
+        if (in_flow && is_flow_indicator(after)) {
+          break;
+        }
+      }
+
+      if (current == '#') {
+        assert(this->position_ > line_start);
+        const char before{this->input_[this->position_ - 1]};
+        if (before == ' ' || before == '\t') {
+          break;
+        }
+      }
+
+      if (in_flow && is_flow_indicator(current)) {
+        break;
+      }
+
+      if (current == '\n' || current == '\r') {
+        break;
+      }
+
+      this->advance(1);
+    }
+
+    auto segment_end{this->position_};
+    while (segment_end > line_start &&
+           (this->input_[segment_end - 1] == ' ' ||
+            this->input_[segment_end - 1] == '\t')) {
+      segment_end--;
+    }
+
+    const auto segment{
+        this->input_.substr(line_start, segment_end - line_start)};
+
+    if (!segment.empty()) {
+      if (used_multiline) {
+        *buffer += pending_whitespace;
+        *buffer += segment;
+      }
+      pending_whitespace.clear();
+    }
+
+    return segment_end;
+  }
+
+  // Whether another line carries a plain scalar on, leaving the reader on the
+  // first character of that line when it does and where it stood when it does
+  // not
+  auto takes_another_plain_line(const bool in_flow,
+                                const std::size_t min_indent,
+                                std::size_t &newline_count) -> bool {
+    if (this->position_ >= this->input_.size()) {
+      return false;
+    }
+
+    const char current{this->peek()};
+    if (current != '\n' && current != '\r') {
+      return false;
+    }
+
+    const auto saved_position{this->position_};
+    const auto saved_line{this->line_};
+    const auto saved_column{this->column_};
+
+    newline_count = 0;
+    std::size_t next_line_indent{0};
+
+    while (this->position_ < this->input_.size()) {
+      const char character{this->peek()};
+      if (character == '\n') {
+        newline_count++;
+        this->advance(1);
+        next_line_indent = 0;
+      } else if (character == '\r') {
+        newline_count++;
+        this->advance(1);
+        if (this->peek() == '\n') {
+          this->advance(1);
+        }
+        next_line_indent = 0;
+      } else if (character == ' ' || character == '\t') {
+        next_line_indent++;
+        this->advance(1);
+      } else {
+        break;
+      }
+    }
+
+    if (this->position_ >= this->input_.size()) {
+      this->position_ = saved_position;
+      this->line_ = saved_line;
+      this->column_ = saved_column;
+      return false;
+    }
+
+    if (next_line_indent < min_indent) {
+      this->position_ = saved_position;
+      this->line_ = saved_line;
+      this->column_ = saved_column;
+      return false;
+    }
+
+    const char next_char{this->peek()};
+
+    if (in_flow && is_flow_indicator(next_char)) {
+      this->position_ = saved_position;
+      this->line_ = saved_line;
+      this->column_ = saved_column;
+      return false;
+    }
+
+    if (!in_flow && this->line_contains_mapping_key()) {
+      this->position_ = saved_position;
+      this->line_ = saved_line;
+      this->column_ = saved_column;
+      return false;
+    }
+
+    // Production 206 only forbids a document marker that white space or the
+    // end of input follows, so a line that merely begins with those three
+    // characters carries on the scalar
+    if (next_line_indent == 0 && (this->check_document_marker('-') ||
+                                  this->check_document_marker('.'))) {
+      this->position_ = saved_position;
+      this->line_ = saved_line;
+      this->column_ = saved_column;
+      return false;
+    }
+
+    if (next_char == '#') {
+      this->position_ = saved_position;
+      this->line_ = saved_line;
+      this->column_ = saved_column;
+      return false;
+    }
+
+    return true;
+  }
+
   auto scan_plain_scalar() -> Token {
     const auto start_line{this->line_};
     const auto start_column{this->column_};
@@ -1583,145 +1738,10 @@ private:
     std::string pending_whitespace;
     std::string *buffer{nullptr};
 
-    while (true) {
-      assert(this->position_ < this->input_.size());
-      const auto line_start{this->position_};
-
-      while (this->position_ < this->input_.size()) {
-        const char current{this->peek()};
-
-        if (current == ':') {
-          const char after{this->peek(1)};
-          if (after == '\0' || is_whitespace(after)) {
-            break;
-          }
-          if (in_flow && is_flow_indicator(after)) {
-            break;
-          }
-        }
-
-        if (current == '#') {
-          assert(this->position_ > line_start);
-          const char before{this->input_[this->position_ - 1]};
-          if (before == ' ' || before == '\t') {
-            break;
-          }
-        }
-
-        if (in_flow && is_flow_indicator(current)) {
-          break;
-        }
-
-        if (current == '\n' || current == '\r') {
-          break;
-        }
-
-        this->advance(1);
-      }
-
-      auto segment_end{this->position_};
-      while (segment_end > line_start &&
-             (this->input_[segment_end - 1] == ' ' ||
-              this->input_[segment_end - 1] == '\t')) {
-        segment_end--;
-      }
-
-      const auto segment{
-          this->input_.substr(line_start, segment_end - line_start)};
-
-      if (!segment.empty()) {
-        if (used_multiline) {
-          *buffer += pending_whitespace;
-          *buffer += segment;
-        }
-        pending_whitespace.clear();
-      }
-
-      if (this->position_ >= this->input_.size()) {
-        break;
-      }
-
-      const char current{this->peek()};
-      if (current != '\n' && current != '\r') {
-        break;
-      }
-
-      const auto saved_position{this->position_};
-      const auto saved_line{this->line_};
-      const auto saved_column{this->column_};
-
-      std::size_t newline_count{0};
-      std::size_t next_line_indent{0};
-
-      while (this->position_ < this->input_.size()) {
-        const char character{this->peek()};
-        if (character == '\n') {
-          newline_count++;
-          this->advance(1);
-          next_line_indent = 0;
-        } else if (character == '\r') {
-          newline_count++;
-          this->advance(1);
-          if (this->peek() == '\n') {
-            this->advance(1);
-          }
-          next_line_indent = 0;
-        } else if (character == ' ' || character == '\t') {
-          next_line_indent++;
-          this->advance(1);
-        } else {
-          break;
-        }
-      }
-
-      if (this->position_ >= this->input_.size()) {
-        this->position_ = saved_position;
-        this->line_ = saved_line;
-        this->column_ = saved_column;
-        break;
-      }
-
-      if (next_line_indent < min_indent) {
-        this->position_ = saved_position;
-        this->line_ = saved_line;
-        this->column_ = saved_column;
-        break;
-      }
-
-      const char next_char{this->peek()};
-
-      if (in_flow && is_flow_indicator(next_char)) {
-        this->position_ = saved_position;
-        this->line_ = saved_line;
-        this->column_ = saved_column;
-        break;
-      }
-
-      if (!in_flow && this->line_contains_mapping_key()) {
-        this->position_ = saved_position;
-        this->line_ = saved_line;
-        this->column_ = saved_column;
-        break;
-      }
-
-      // Production 206 only forbids a document marker that white space or the
-      // end of input follows, so a line that merely begins with those three
-      // characters carries on the scalar
-      if (next_line_indent == 0 && (this->check_document_marker('-') ||
-                                    this->check_document_marker('.'))) {
-        this->position_ = saved_position;
-        this->line_ = saved_line;
-        this->column_ = saved_column;
-        break;
-      }
-
-      if (next_char == '#') {
-        this->position_ = saved_position;
-        this->line_ = saved_line;
-        this->column_ = saved_column;
-        break;
-      }
-
+    std::size_t newline_count{0};
+    auto segment_end{this->absorb_plain_line(in_flow, used_multiline, buffer,
+                                             pending_whitespace)};
+    while (this->takes_another_plain_line(in_flow, min_indent, newline_count)) {
       if (!used_multiline) {
         buffer = &this->get_buffer();
         *buffer =
@@ -1733,6 +1753,8 @@ private:
       } else {
         pending_whitespace = std::string(newline_count - 1, '\n');
       }
+      segment_end = this->absorb_plain_line(in_flow, used_multiline, buffer,
+                                            pending_whitespace);
     }
 
     if (used_multiline) {

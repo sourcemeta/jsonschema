@@ -55,6 +55,28 @@ inline auto integral_reals_are_integers(const SchemaVocabularies &vocabularies)
        SchemaVocabularies::Known::JSON_SCHEMA_DRAFT_4_HYPER});
 }
 
+// The types an instance can have and still equal this value. Equality reads a
+// number by its value and not by its spelling, so every numeric spelling can
+// equal an integral option, which is what keeps two branches that name the
+// same number from reading as branches no instance can match at once
+inline auto types_that_can_equal(const sourcemeta::core::JSON &value)
+    -> sourcemeta::core::JSON::TypeSet {
+  using Type = sourcemeta::core::JSON::Type;
+  sourcemeta::core::JSON::TypeSet result;
+  if (!value.is_number()) {
+    result.set(std::to_underlying(value.type()));
+    return result;
+  }
+
+  result.set(std::to_underlying(Type::Real));
+  result.set(std::to_underlying(Type::Decimal));
+  if (value.is_integral()) {
+    result.set(std::to_underlying(Type::Integer));
+  }
+
+  return result;
+}
+
 // Whether an instance of a type the schema admits can equal this value.
 // Equality reads a number by its value, so an integral number matches however
 // it was written, which makes this a different question from whether the value
@@ -62,15 +84,7 @@ inline auto integral_reals_are_integers(const SchemaVocabularies &vocabularies)
 // equals, and that instance is an integer in every dialect
 inline auto type_can_equal(const sourcemeta::core::JSON::TypeSet &types,
                            const sourcemeta::core::JSON &value) -> bool {
-  using Type = sourcemeta::core::JSON::Type;
-  if (!value.is_number()) {
-    return types.test(std::to_underlying(value.type()));
-  }
-
-  return (value.is_integral() &&
-          types.test(std::to_underlying(Type::Integer))) ||
-         types.test(std::to_underlying(Type::Real)) ||
-         types.test(std::to_underlying(Type::Decimal));
+  return (types & types_that_can_equal(value)).any();
 }
 
 // Whether every instance that can equal this value is of a type the schema
@@ -177,6 +191,56 @@ inline auto is_known_type_form(const sourcemeta::core::JSON &type,
   });
 }
 
+// Whether a keyword gives the schema a name of its own. Draft 3 and Draft 4
+// spell it `id`, Draft 6 onwards `$id`
+inline auto names_itself(const sourcemeta::core::JSON::String &keyword,
+                         const sourcemeta::core::JSON &value) -> bool {
+  return (keyword == "$id" || keyword == "id") && value.is_string();
+}
+
+// Draft 3 states requiredness inside the property subschema, where it is a
+// flag the parent object reads rather than an assertion about the instance
+// that sits here. Collapsing a schema to the unsatisfiable one has to leave
+// the flag where it is, or the parent stops asking for the property at all.
+// From Draft 4 on the keyword is an array at the parent, so an array here is
+// an assertion like any other
+inline auto is_presence_flag(const sourcemeta::core::JSON::String &keyword,
+                             const sourcemeta::core::JSON &value) -> bool {
+  return keyword == "required" && value.is_boolean();
+}
+
+// What a collapse to the unsatisfiable schema leaves where it is. Naming a
+// dialect says nothing of which instances a schema accepts, and a presence
+// flag is read by the parent object rather than asked of the instance here
+inline auto survives_collapse(const sourcemeta::core::JSON::String &keyword,
+                              const sourcemeta::core::JSON &value) -> bool {
+  return keyword == "$schema" || is_presence_flag(keyword, value);
+}
+
+// Whether a schema gives itself a name that something reaches by. Collapsing
+// it throws the name away, and a reference that arrived by that name would
+// then arrive nowhere. Names are taken away in a pass of their own, which
+// rewrites what reached them into a pointer, so holding off here costs the
+// canonical form nothing: the schema collapses on a later round, once the
+// name it answered to is gone
+inline auto
+is_reached_by_name(const sourcemeta::core::JSON &schema,
+                   const sourcemeta::core::SchemaFrame &frame,
+                   const sourcemeta::core::SchemaFrame::Location &location)
+    -> bool {
+  if (!schema.is_object()) {
+    return false;
+  }
+
+  for (const auto &entry : schema.as_object()) {
+    if (names_itself(entry.first, entry.second)) {
+      return frame.has_references_to(location.pointer);
+    }
+  }
+
+  return false;
+}
+
 // Whether a subschema says that no instance can satisfy it, however the
 // dialect in force spells that. A dialect whose booleans are schemas can say
 // it with one, and every dialect says it the way the canonical form does once
@@ -238,8 +302,14 @@ inline auto says_nothing_satisfies(const sourcemeta::core::JSON &schema,
   // A schema a rule has already collapsed keeps the dialect it declared, and
   // naming a dialect says nothing of which instances a schema accepts. Any
   // other keyword beside the negation does, so it is not this schema
-  const std::size_t dialect{schema.defines("$schema") ? 1U : 0U};
-  if (schema.size() - dialect != unsatisfiable.size()) {
+  std::size_t carried{0};
+  for (const auto &entry : schema.as_object()) {
+    if (survives_collapse(entry.first, entry.second)) {
+      carried += 1;
+    }
+  }
+
+  if (schema.size() - carried != unsatisfiable.size()) {
     return false;
   }
 
@@ -265,7 +335,7 @@ inline auto into_unsatisfiable(sourcemeta::core::JSON &schema,
 
   std::vector<sourcemeta::core::JSON::String> superseded;
   for (const auto &entry : schema.as_object()) {
-    if (entry.first != "$schema") {
+    if (!survives_collapse(entry.first, entry.second)) {
       superseded.push_back(entry.first);
     }
   }
@@ -432,6 +502,103 @@ auto walk_up_in_place_applicators_across_references(
   }
 
   return false;
+}
+
+// From 2019-09 on a dialect states what counts as evaluated through
+// annotations, and a keyword that a rule writes in can widen that: an explicit
+// `additionalProperties` marks every member as evaluated, and an explicit
+// `items` or `additionalItems` every element it reaches, which leaves an
+// `unevaluatedProperties` or `unevaluatedItems` beside it or above it with
+// nothing left to speak about. Such a keyword stays implicit wherever one of
+// those is in scope, which is the schema itself and every in-place applicator
+// that reaches it
+// Whether a subschema states the keyword in a dialect that reads it as one.
+// Only the vocabulary that defines it makes it mean anything: a dialect that
+// never heard of it reads a member of that name as instance data, and the
+// rules that answer for unknown keywords rename it out of the way
+inline auto states_unevaluated(const sourcemeta::core::JSON &schema,
+                               const SchemaVocabularies &vocabularies,
+                               const sourcemeta::core::JSON::String &keyword)
+    -> bool {
+  return schema.defines(keyword) &&
+         vocabularies.contains_any(
+             {SchemaVocabularies::Known::JSON_SCHEMA_2019_09_APPLICATOR,
+              SchemaVocabularies::Known::JSON_SCHEMA_2020_12_UNEVALUATED});
+}
+
+inline auto unevaluated_in_scope(
+    const sourcemeta::core::JSON &schema,
+    const SchemaVocabularies &vocabularies, const sourcemeta::core::JSON &root,
+    const SchemaFrame &frame, const SchemaFrame::Location &location,
+    const SchemaWalker &walker, const SchemaResolver &resolver,
+    const sourcemeta::core::JSON::String &keyword) -> bool {
+  if (states_unevaluated(schema, vocabularies, keyword)) {
+    return true;
+  }
+
+  return walk_up_in_place_applicators_across_references(
+      root, frame, location, walker, resolver,
+      [&keyword](const sourcemeta::core::JSON &ancestor,
+                 const SchemaVocabularies &ancestor_vocabularies) -> bool {
+        return states_unevaluated(ancestor, ancestor_vocabularies, keyword);
+      });
+}
+
+// `dependentRequired` becomes a choice between a branch that turns the member
+// away and one that asks for what it depends on, so a dialect that reads the
+// keyword but spells no choice has no canonical form to offer for it. The same
+// goes the other way for `dependentSchemas`, whose branches assert what the
+// members of an instance are. Each is asked of the document as it came in,
+// before a rule can rewrite anything, so that the answer is the same whether it
+// is asked there or by the rule that would carry it out
+inline auto
+dependent_required_without_applicator(const sourcemeta::core::JSON &schema,
+                                      const SchemaVocabularies &vocabularies)
+    -> bool {
+  if (!schema.is_object() ||
+      !vocabularies.contains_any(
+          {SchemaVocabularies::Known::JSON_SCHEMA_2019_09_VALIDATION,
+           SchemaVocabularies::Known::JSON_SCHEMA_2020_12_VALIDATION})) {
+    return false;
+  }
+
+  const auto *dependent_required{schema.try_at("dependentRequired")};
+  if (dependent_required == nullptr || !dependent_required->is_object() ||
+      dependent_required->empty()) {
+    return false;
+  }
+
+  if (!std::ranges::any_of(
+          dependent_required->as_object(),
+          [](const auto &entry) -> auto { return entry.second.is_array(); })) {
+    return false;
+  }
+
+  return !vocabularies.contains_any(
+      {SchemaVocabularies::Known::JSON_SCHEMA_2019_09_APPLICATOR,
+       SchemaVocabularies::Known::JSON_SCHEMA_2020_12_APPLICATOR});
+}
+
+inline auto
+dependent_schemas_without_validation(const sourcemeta::core::JSON &schema,
+                                     const SchemaVocabularies &vocabularies)
+    -> bool {
+  if (!schema.is_object() ||
+      !vocabularies.contains_any(
+          {SchemaVocabularies::Known::JSON_SCHEMA_2019_09_APPLICATOR,
+           SchemaVocabularies::Known::JSON_SCHEMA_2020_12_APPLICATOR})) {
+    return false;
+  }
+
+  const auto *dependent_schemas{schema.try_at("dependentSchemas")};
+  if (dependent_schemas == nullptr || !dependent_schemas->is_object() ||
+      dependent_schemas->empty()) {
+    return false;
+  }
+
+  return !vocabularies.contains_any(
+      {SchemaVocabularies::Known::JSON_SCHEMA_2019_09_VALIDATION,
+       SchemaVocabularies::Known::JSON_SCHEMA_2020_12_VALIDATION});
 }
 
 // `x-format-assertion` only ever speaks about a `format` written in the same

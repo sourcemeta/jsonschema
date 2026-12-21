@@ -84,11 +84,11 @@ function(sourcemeta_clang_tidy_attempt_enable)
     return()
   endif()
 
-  # TODO: Support other platforms too, like Linux
+  # TODO: Support Windows too
   #
   # A shared build compiles the same sources as a static one, differing only in
   # linkage, so analysing both finds the same things twice at full price
-  if(APPLE AND SOURCEMETA_COMPILER_LLVM AND NOT BUILD_SHARED_LIBS)
+  if(SOURCEMETA_COMPILER_LLVM AND NOT BUILD_SHARED_LIBS)
     message(STATUS "Enabling ClangTidy alongside compilation for target ${SOURCEMETA_TARGET_CLANG_TIDY_ATTEMPT_ENABLE_TARGET}")
   else()
     return()
@@ -118,13 +118,20 @@ function(sourcemeta_clang_tidy_attempt_enable)
         PATHS "${PROJECT_BINARY_DIR}/bin"
         REQUIRED)
 
-    execute_process(COMMAND xcrun --show-sdk-path
-        OUTPUT_VARIABLE MACOSX_SDK_PATH OUTPUT_STRIP_TRAILING_WHITESPACE)
+    set(CLANG_TIDY_INVOCATION
+        "${CLANG_TIDY_BIN};--config-file=${CLANG_TIDY_CONFIG};-header-filter=${PROJECT_SOURCE_DIR}/src/*")
 
-    set(SOURCEMETA_CXX_CLANG_TIDY
-        "${CLANG_TIDY_BIN};--config-file=${CLANG_TIDY_CONFIG};-header-filter=${PROJECT_SOURCE_DIR}/src/*"
-        "--extra-arg=-isysroot"
-        "--extra-arg=${MACOSX_SDK_PATH}"
+    # Everywhere else the tool finds the platform headers the same way the
+    # compiler does, while here they sit behind a path only the developer
+    # tools know, and without it every standard header goes missing
+    if(APPLE)
+      execute_process(COMMAND xcrun --show-sdk-path
+          OUTPUT_VARIABLE MACOSX_SDK_PATH OUTPUT_STRIP_TRAILING_WHITESPACE)
+      list(APPEND CLANG_TIDY_INVOCATION
+          "--extra-arg=-isysroot" "--extra-arg=${MACOSX_SDK_PATH}")
+    endif()
+
+    set(SOURCEMETA_CXX_CLANG_TIDY "${CLANG_TIDY_INVOCATION}"
         CACHE STRING "CXX_CLANG_TIDY")
   endif()
 
@@ -136,6 +143,12 @@ function(sourcemeta_clang_tidy_attempt_enable)
   # and reports a counter macro that third-party headers have long relied on as
   # a feature of a language revision that is yet to be released
   list(APPEND TARGET_CLANG_TIDY "--extra-arg=-Wno-c2y-extensions")
+
+  # The rules this project states in its configuration file are matched out of
+  # that file rather than compiled into the tool, which is still an opt-in.
+  # This sits alongside the arguments above rather than in the cache, so that
+  # an already configured build directory picks it up without being reset
+  list(APPEND TARGET_CLANG_TIDY "--experimental-custom-checks")
 
   set_target_properties("${SOURCEMETA_TARGET_CLANG_TIDY_ATTEMPT_ENABLE_TARGET}"
     PROPERTIES CXX_CLANG_TIDY "${TARGET_CLANG_TIDY}")

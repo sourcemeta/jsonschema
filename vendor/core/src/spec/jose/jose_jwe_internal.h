@@ -111,7 +111,7 @@ inline auto jwe_key_wrap_bytes(const JWEAlgorithm algorithm) noexcept
 // scheme the "enc" algorithm names (RFC 7518 Sections 5.2 and 5.3)
 inline auto jwe_content_encrypt(const JWEEncryption encryption,
                                 const std::string_view key,
-                                const std::string_view iv,
+                                const std::string_view initialization_vector,
                                 const std::string_view associated_data,
                                 const std::string_view plaintext)
     -> JWEContent {
@@ -121,7 +121,9 @@ inline auto jwe_content_encrypt(const JWEEncryption encryption,
     case JWEEncryption::A256GCM: {
       // The key is the width the scheme names and the initialization vector
       // the twelve octets it asks for, which is all the sealing turns away
-      auto result{aes_gcm_encrypt(key, iv, associated_data, plaintext).value()};
+      auto result{aes_gcm_encrypt(key, initialization_vector, associated_data,
+                                  plaintext)
+                      .value()};
       // The GCM tag is always 16 octets (RFC 7518 Section 5.3)
       return JWEContent{.data = std::move(result).data, .tag_bytes = 16};
     }
@@ -133,8 +135,9 @@ inline auto jwe_content_encrypt(const JWEEncryption encryption,
 
   // As above, with the sixteen octet initialization vector this scheme asks
   // for instead (RFC 7518 Section 5.2.2.1)
-  auto result{
-      aes_cbc_hmac_encrypt(key, iv, associated_data, plaintext).value()};
+  auto result{aes_cbc_hmac_encrypt(key, initialization_vector, associated_data,
+                                   plaintext)
+                  .value()};
   const auto tag_bytes{result.tag_length};
   return JWEContent{.data = std::move(result).data, .tag_bytes = tag_bytes};
 }
@@ -143,7 +146,7 @@ inline auto jwe_content_encrypt(const JWEEncryption encryption,
 // returning the plaintext (RFC 7518 Sections 5.2 and 5.3)
 inline auto jwe_content_decrypt(const JWEEncryption encryption,
                                 const std::string_view key,
-                                const std::string_view iv,
+                                const std::string_view initialization_vector,
                                 const std::string_view associated_data,
                                 const std::string_view ciphertext,
                                 const std::string_view tag)
@@ -152,14 +155,16 @@ inline auto jwe_content_decrypt(const JWEEncryption encryption,
     SOURCEMETA_CORE_JOSE_FIRST_CASE(JWEEncryption::A128GCM)
     case JWEEncryption::A192GCM:
     case JWEEncryption::A256GCM:
-      return aes_gcm_decrypt(key, iv, associated_data, ciphertext, tag);
+      return aes_gcm_decrypt(key, initialization_vector, associated_data,
+                             ciphertext, tag);
     case JWEEncryption::A128CBC_HS256:
     case JWEEncryption::A192CBC_HS384:
     case JWEEncryption::A256CBC_HS512:
       break;
   }
 
-  return aes_cbc_hmac_decrypt(key, iv, associated_data, ciphertext, tag);
+  return aes_cbc_hmac_decrypt(key, initialization_vector, associated_data,
+                              ciphertext, tag);
 }
 
 } // namespace sourcemeta::core

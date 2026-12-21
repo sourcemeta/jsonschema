@@ -11,7 +11,7 @@
 #include <sourcemeta/core/jsonschema_types.h>
 
 #include <cstdint>     // std::uint64_t
-#include <functional>  // std::equal_to, std::function, std::hash
+#include <functional>  // std::function
 #include <limits>      // std::numeric_limits
 #include <optional>    // std::optional
 #include <string_view> // std::string_view

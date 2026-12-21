@@ -110,66 +110,6 @@ public:
         continue;
       }
 
-      const auto try_elevate_keyword = [&](const auto &keyword_entry) -> bool {
-        const auto &keyword{keyword_entry.first};
-        const auto &metadata{walker(keyword, vocabularies)};
-
-        // In OpenAPI 3.0, `nullable` widens the `type` that sits next to it, so
-        // moving either one out from under the other changes what the branch
-        // and the parent each admit
-        if ((keyword == "nullable" && is_nullable(entry, vocabularies)) ||
-            (keyword == "type" && (is_nullable(schema, vocabularies) ||
-                                   is_nullable(entry, vocabularies)))) {
-          return false;
-        }
-
-        if (elevated.contains(keyword) ||
-            (schema.defines(keyword) &&
-             schema.at(keyword) != keyword_entry.second)) {
-          return false;
-        }
-
-        if (dependency_blocked.contains(keyword)) {
-          return false;
-        }
-
-        if (keyword_frequency[keyword] > 1) {
-          return false;
-        }
-
-        if (metadata.instances.any() && parent_types.any() &&
-            (metadata.instances & parent_types).none()) {
-          return false;
-        }
-
-        if (std::ranges::any_of(metadata.dependencies,
-                                [&](const auto &dependency) -> auto {
-                                  return !entry.defines(dependency) &&
-                                         (schema.defines(dependency) ||
-                                          elevated.contains(dependency));
-                                })) {
-          return false;
-        }
-
-        locations.push_back(Pointer{KEYWORD, index - 1, keyword});
-        elevated.emplace(keyword);
-
-        if (!(vocabularies.contains_any(
-                  {SchemaVocabularies::Known::JSON_SCHEMA_2020_12_UNEVALUATED,
-                   SchemaVocabularies::Known::
-                       JSON_SCHEMA_2019_09_APPLICATOR}) &&
-              (keyword == "unevaluatedProperties" ||
-               keyword == "unevaluatedItems"))) {
-          for (const auto &dependency : metadata.dependencies) {
-            if (!entry.defines(dependency)) {
-              dependency_blocked.emplace(dependency);
-            }
-          }
-        }
-
-        return true;
-      };
-
       bool entry_has_non_annotation = false;
       bool non_annotation_elevated = false;
       for (const auto &keyword_entry : entry.as_object()) {
@@ -179,7 +119,10 @@ public:
           continue;
         }
         entry_has_non_annotation = true;
-        if (try_elevate_keyword(keyword_entry)) {
+        if (this->try_elevate_keyword(
+                keyword_entry, entry, schema, vocabularies, walker,
+                keyword_frequency, parent_types, index - 1, dependency_blocked,
+                elevated, locations)) {
           non_annotation_elevated = true;
         }
       }
@@ -191,13 +134,87 @@ public:
               metadata.type != SchemaKeywordType::Comment) {
             continue;
           }
-          try_elevate_keyword(keyword_entry);
+          [[maybe_unused]] const auto elevated_annotation{
+              this->try_elevate_keyword(
+                  keyword_entry, entry, schema, vocabularies, walker,
+                  keyword_frequency, parent_types, index - 1,
+                  dependency_blocked, elevated, locations)};
         }
       }
     }
 
     ONLY_CONTINUE_IF(!locations.empty());
     return applies_to_pointers(std::move(locations));
+  }
+
+  // Whether the given keyword of an `allOf` branch can be elevated to the
+  // parent, recording it against the branch it came from when it can
+  [[nodiscard]] auto try_elevate_keyword(
+      const JSON::Object::Entry &keyword_entry, const JSON &entry,
+      const JSON &schema, const SchemaVocabularies &vocabularies,
+      const SchemaWalker &walker,
+      std::unordered_map<std::string_view, std::size_t> &keyword_frequency,
+      const JSON::TypeSet &parent_types, const std::size_t index,
+      std::unordered_set<std::string_view> &dependency_blocked,
+      std::unordered_set<std::string_view> &elevated,
+      std::vector<Pointer> &locations) const -> bool {
+    const auto &keyword{keyword_entry.first};
+    const auto &metadata{walker(keyword, vocabularies)};
+
+    // In OpenAPI 3.0, `nullable` widens the `type` that sits next to it, so
+    // moving either one out from under the other changes what the branch
+    // and the parent each admit
+    if ((keyword == "nullable" && is_nullable(entry, vocabularies)) ||
+        (keyword == "type" && (is_nullable(schema, vocabularies) ||
+                               is_nullable(entry, vocabularies)))) {
+      return false;
+    }
+
+    if (elevated.contains(keyword) ||
+        (schema.defines(keyword) &&
+         schema.at(keyword) != keyword_entry.second)) {
+      return false;
+    }
+
+    if (dependency_blocked.contains(keyword)) {
+      return false;
+    }
+
+    if (keyword_frequency[keyword] > 1) {
+      return false;
+    }
+
+    if (metadata.instances.any() && parent_types.any() &&
+        (metadata.instances & parent_types).none()) {
+      return false;
+    }
+
+    if (std::ranges::any_of(
+            metadata.dependencies,
+            [&entry, &schema, &elevated](const auto &dependency) -> auto {
+              return !entry.defines(dependency) &&
+                     (schema.defines(dependency) ||
+                      elevated.contains(dependency));
+            })) {
+      return false;
+    }
+
+    locations.push_back(Pointer{KEYWORD, index, keyword});
+    elevated.emplace(keyword);
+
+    if (!(vocabularies.contains_any(
+              {SchemaVocabularies::Known::JSON_SCHEMA_2020_12_UNEVALUATED,
+               SchemaVocabularies::Known::JSON_SCHEMA_2019_09_APPLICATOR}) &&
+          (keyword == "unevaluatedProperties" ||
+           keyword == "unevaluatedItems"))) {
+      for (const auto &dependency : metadata.dependencies) {
+        if (!entry.defines(dependency)) {
+          dependency_blocked.emplace(dependency);
+        }
+      }
+    }
+
+    return true;
   }
 
   auto transform(JSON &schema, const Result &result) const -> void override {

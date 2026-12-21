@@ -247,6 +247,10 @@ template <> struct std::formatter<sourcemeta::core::SchemaVocabularies::Known> {
   }
 };
 
+// C++23 [namespace.std]/2 allows a specialization whose declaration depends on
+// a program-defined type, which the arguments below are, while the check reads
+// only the template the specialization names
+// NOLINTNEXTLINE(bugprone-std-namespace-modification,cert-dcl58-cpp)
 template <> struct std::formatter<sourcemeta::core::SchemaVocabularies::URI> {
   constexpr auto parse(std::format_parse_context &context)
       -> decltype(context.begin()) {

@@ -21,10 +21,10 @@ public:
         schema.is_object());
 
     const auto *max_contains{schema.try_at("maxContains")};
-    ONLY_CONTINUE_IF(max_contains && max_contains->is_integer());
+    ONLY_CONTINUE_IF(max_contains && max_contains->is_integral());
     const auto *max_items{schema.try_at("maxItems")};
-    ONLY_CONTINUE_IF(max_items && max_items->is_integer() &&
-                     max_contains->to_integer() > max_items->to_integer());
+    ONLY_CONTINUE_IF(max_items && max_items->is_integral() &&
+                     *max_contains > *max_items);
     return true;
   }
 

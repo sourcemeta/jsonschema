@@ -32,7 +32,8 @@ auto as_buffer(const wchar_t *const value) -> PUCHAR {
 
 namespace sourcemeta::core {
 
-auto aes_gcm_seal(const std::string_view key, const std::string_view iv,
+auto aes_gcm_seal(const std::string_view key,
+                  const std::string_view initialization_vector,
                   const std::string_view associated_data,
                   const std::string_view plaintext)
     -> std::optional<AESGCMCiphertext> {
@@ -55,8 +56,8 @@ auto aes_gcm_seal(const std::string_view key, const std::string_view iv,
     std::string data(plaintext.size() + TAG_BYTES, '\x00');
     BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO info;
     BCRYPT_INIT_AUTH_MODE_INFO(info);
-    info.pbNonce = as_buffer(iv);
-    info.cbNonce = static_cast<ULONG>(iv.size());
+    info.pbNonce = as_buffer(initialization_vector);
+    info.cbNonce = static_cast<ULONG>(initialization_vector.size());
     info.pbAuthData = as_buffer(associated_data);
     info.cbAuthData = static_cast<ULONG>(associated_data.size());
     info.pbTag = as_buffer(data) + plaintext.size();
@@ -78,7 +79,8 @@ auto aes_gcm_seal(const std::string_view key, const std::string_view iv,
   return result;
 }
 
-auto aes_gcm_open(const std::string_view key, const std::string_view iv,
+auto aes_gcm_open(const std::string_view key,
+                  const std::string_view initialization_vector,
                   const std::string_view associated_data,
                   const std::string_view ciphertext, const std::string_view tag)
     -> std::optional<std::string> {
@@ -98,8 +100,8 @@ auto aes_gcm_open(const std::string_view key, const std::string_view iv,
           static_cast<ULONG>(key.size()), 0))) {
     BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO info;
     BCRYPT_INIT_AUTH_MODE_INFO(info);
-    info.pbNonce = as_buffer(iv);
-    info.cbNonce = static_cast<ULONG>(iv.size());
+    info.pbNonce = as_buffer(initialization_vector);
+    info.cbNonce = static_cast<ULONG>(initialization_vector.size());
     info.pbAuthData = as_buffer(associated_data);
     info.cbAuthData = static_cast<ULONG>(associated_data.size());
     info.pbTag = as_buffer(tag);

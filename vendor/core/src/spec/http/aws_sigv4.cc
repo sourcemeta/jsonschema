@@ -8,7 +8,7 @@
 
 #include "helpers.h"
 
-#include <algorithm>   // std::ranges::sort, std::ranges::stable_sort
+#include <algorithm>   // std::ranges::sort, std::ranges::stable_sort, std::min
 #include <array>       // std::array
 #include <chrono>      // std::chrono::system_clock
 #include <cstddef>     // std::size_t
@@ -128,17 +128,17 @@ auto append_canonical_uri(Output &output, std::string_view path,
   // Each segment is normalised in place, so a segment that arrives already
   // percent-encoded is not encoded a second time
   std::size_t start{0};
-  while (true) {
+  // The end of the path stands in for the separator the last segment lacks, so
+  // the cursor passes it once every segment has been written
+  while (start <= path.size()) {
     const auto slash{path.find('/', start)};
-    if (slash == std::string_view::npos) {
-      sourcemeta::core::URI::escape(path.substr(start), output, true);
-      break;
-    }
-
     sourcemeta::core::URI::escape(path.substr(start, slash - start), output,
                                   true);
-    output.push_back('/');
-    start = slash + 1;
+    if (slash != std::string_view::npos) {
+      output.push_back('/');
+    }
+
+    start = std::min(slash, path.size()) + 1;
   }
 }
 

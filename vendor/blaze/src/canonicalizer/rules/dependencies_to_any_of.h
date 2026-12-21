@@ -31,6 +31,7 @@ public:
   }
 
   auto transform(sourcemeta::core::JSON &schema) const -> void override {
+    this->moved_dependencies_.clear();
     auto result_branches{sourcemeta::core::JSON::make_array()};
 
     std::vector<sourcemeta::core::JSON::String> processed;
@@ -63,6 +64,8 @@ public:
 
         auto wrapper{sourcemeta::core::JSON::make_object()};
         wrapper.assign("anyOf", std::move(pair));
+        this->moved_dependencies_.emplace_back(entry.first,
+                                               result_branches.size());
         result_branches.push_back(std::move(wrapper));
       } else if (entry.second.is_array()) {
         auto required_all{sourcemeta::core::JSON::make_array()};
@@ -106,6 +109,11 @@ public:
     }
 
     if (schema.defines("allOf") && schema.at("allOf").is_array()) {
+      const auto offset{schema.at("allOf").size()};
+      for (auto &moved : this->moved_dependencies_) {
+        moved.second += offset;
+      }
+
       for (auto &item : result_branches.as_array()) {
         schema.at("allOf").push_back(std::move(item));
       }
@@ -113,4 +121,39 @@ public:
       schema.assign("allOf", std::move(result_branches));
     }
   }
+
+  [[nodiscard]] auto rereference(const std::string_view,
+                                 const sourcemeta::core::Pointer &,
+                                 const sourcemeta::core::Pointer &target,
+                                 const sourcemeta::core::Pointer &current) const
+      -> std::optional<sourcemeta::core::Pointer> override {
+    static const sourcemeta::core::JSON::String KEYWORD{"dependencies"};
+    const auto prefix{current.concat(KEYWORD)};
+    if (!target.starts_with(prefix)) {
+      return target;
+    }
+
+    const auto relative{target.resolve_from(prefix)};
+    if (relative.empty() || !relative.at(0).is_property()) {
+      return target;
+    }
+
+    // What a dependency said about the instance is now the second branch of
+    // the conjunction that stands for the dependency, inside the second
+    // branch of the choice between having the property and not
+    const auto &name{relative.at(0).to_property()};
+    for (const auto &moved : this->moved_dependencies_) {
+      if (moved.first == name) {
+        return target.rebase(
+            prefix.concat(name),
+            current.concat({"allOf", moved.second, "anyOf", 1, "allOf", 1}));
+      }
+    }
+
+    return target;
+  }
+
+private:
+  mutable std::vector<std::pair<sourcemeta::core::JSON::String, std::size_t>>
+      moved_dependencies_;
 };

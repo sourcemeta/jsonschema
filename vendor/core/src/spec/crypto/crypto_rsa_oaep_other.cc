@@ -27,11 +27,8 @@ namespace sourcemeta::core {
 
 namespace {
 auto hash_length(const RSAOAEPHash hash) -> std::size_t {
-  switch (hash) {
-    case RSAOAEPHash::SHA1:
-      return 20;
-    case RSAOAEPHash::SHA256:
-      break;
+  if (hash == RSAOAEPHash::SHA1) {
+    return 20;
   }
 
   return 32;
@@ -39,11 +36,8 @@ auto hash_length(const RSAOAEPHash hash) -> std::size_t {
 
 auto oaep_hash(const RSAOAEPHash hash, const std::string_view input)
     -> std::string {
-  switch (hash) {
-    case RSAOAEPHash::SHA1:
-      return digest_bytes(sha1_digest(input));
-    case RSAOAEPHash::SHA256:
-      break;
+  if (hash == RSAOAEPHash::SHA1) {
+    return digest_bytes(sha1_digest(input));
   }
 
   return digest_bytes(sha256_digest(input));

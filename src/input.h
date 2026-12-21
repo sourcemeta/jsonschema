@@ -179,6 +179,24 @@ make_position_callback(sourcemeta::core::PointerPositionTracker &tracker,
       };
 }
 
+inline auto
+make_position_callback(sourcemeta::core::PointerPositionTracker &tracker,
+                       std::shared_ptr<std::deque<std::string>> &storage,
+                       const std::uint64_t line_offset)
+    -> sourcemeta::core::JSON::ParseCallback {
+  return [&tracker, &storage,
+          line_offset](const sourcemeta::core::JSON::ParsePhase phase,
+                       const sourcemeta::core::JSON::Type type,
+                       const std::uint64_t line, const std::uint64_t column,
+                       const sourcemeta::core::JSON::ParseContext context,
+                       const std::size_t index,
+                       const sourcemeta::core::JSON::String &property) {
+    storage->emplace_back(property);
+    tracker(phase, type, line + line_offset, column, context, index,
+            storage->back());
+  };
+}
+
 // RFC 8259 Section 2: "ws = *( %x20 / %x09 / %x0A / %x0D )", which is narrower
 // than the ASCII whitespace that sourcemeta::core::trim strips by default
 inline auto is_json_whitespace(const char character) noexcept -> bool {
@@ -233,18 +251,8 @@ inline auto read_yaml_documents(const std::string &input,
   while (stream.peek() != std::char_traits<char>::eof()) {
     sourcemeta::core::PointerPositionTracker positions;
     auto property_storage = std::make_shared<std::deque<std::string>>();
-    const std::uint64_t current_offset{line_offset};
-    auto callback = [&positions, &property_storage, current_offset](
-                        const sourcemeta::core::JSON::ParsePhase phase,
-                        const sourcemeta::core::JSON::Type type,
-                        const std::uint64_t line, const std::uint64_t column,
-                        const sourcemeta::core::JSON::ParseContext context,
-                        const std::size_t index,
-                        const sourcemeta::core::JSON::String &property) {
-      property_storage->emplace_back(property);
-      positions(phase, type, line + current_offset, column, context, index,
-                property_storage->back());
-    };
+    const auto callback{
+        make_position_callback(positions, property_storage, line_offset)};
     sourcemeta::core::JSON document{sourcemeta::core::JSON{nullptr}};
     std::optional<sourcemeta::core::YAMLRoundTrip> roundtrip{std::nullopt};
 
