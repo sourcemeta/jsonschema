@@ -103,8 +103,10 @@ jobs:
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
         if: matrix.platform.type == 'container'
 
+      # Homebrew no longer ships Intel macOS bottles, so it would build every
+      # dependency from source. The runner image already comes with CMake
       - name: Install dependencies (macOS)
-        if: runner.os == 'macos'
+        if: runner.os == 'macos' && runner.arch != 'X64'
         run: brew bundle
         env:
           HOMEBREW_NO_ANALYTICS: 1
@@ -130,8 +132,9 @@ jobs:
         # TODO: As the downloaded `clang-format` binary won't run on Alpine
         if: matrix.platform.type != 'container'
       - run: cmake --build ./build --config Release --target shellcheck
-        # Windows complains about the path lengths with `shellcheck`
-        if: runner.os != 'windows'
+        # Windows complains about the path lengths with `shellcheck`, and Intel
+        # macOS does not install it, as explained above
+        if: runner.os != 'windows' && !(runner.os == 'macos' && runner.arch == 'X64')
       - run: cmake --build ./build --config Release --parallel 4
       - run: >
           cmake --install ./build --prefix ./build/dist --config Release --verbose
