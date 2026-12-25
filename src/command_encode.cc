@@ -70,8 +70,10 @@ auto sourcemeta::jsonschema::encode(const sourcemeta::core::Options &options)
     const auto total_size{static_cast<std::uint64_t>(output_stream.tellp())};
     output_stream.close();
     std::println(stderr, "encoded file size: {} bytes", total_size);
-    std::println(stderr, "compression ratio: {}%",
-                 total_size * 100 / original_size);
+    if (original_size != 0) {
+      std::println(stderr, "compression ratio: {}%",
+                   total_size * 100 / original_size);
+    }
   } else {
     auto parsed{read_file(options.positional().front())};
     if (parsed.multidocument) {
@@ -91,7 +93,9 @@ auto sourcemeta::jsonschema::encode(const sourcemeta::core::Options &options)
     const auto total_size{static_cast<std::uint64_t>(output_stream.tellp())};
     output_stream.close();
     std::println(stderr, "encoded file size: {} bytes", total_size);
-    std::println(stderr, "compression ratio: {}%",
-                 total_size * 100 / original_size);
+    if (original_size != 0) {
+      std::println(stderr, "compression ratio: {}%",
+                   total_size * 100 / original_size);
+    }
   }
 }
