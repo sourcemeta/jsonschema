@@ -85,6 +85,12 @@ parser additionally performs checks that require filesystem or URI resolution.
 
 The schema does not make the `fmt` command treat configuration files as JSON
 Schemas.
+
+The schema rejects unrecognized configuration keys to catch typos, while
+permitting custom top-level keys beginning with `x-`. The CLI's parser may
+silently ignore other unknown keys, so schema validation is intentionally
+stricter than parsing for those properties.
+
 Lookup Algorithm
 ----------------
 

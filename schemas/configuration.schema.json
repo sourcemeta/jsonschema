@@ -3,6 +3,10 @@
   "title": "Sourcemeta JSON Schema CLI Configuration",
   "description": "Configuration format for jsonschema.json files.",
   "type": "object",
+  "patternProperties": {
+    "^x-": {}
+  },
+  "additionalProperties": false,
   "properties": {
     "title": { "type": "string" },
     "description": { "type": "string" },
@@ -47,7 +51,8 @@
                   "path": { "type": "string" },
                   "topLevel": { "type": "boolean" }
                 },
-                "required": ["path"]
+                "required": ["path"],
+                "additionalProperties": false
               }
             ]
           }
@@ -56,7 +61,8 @@
           "type": "array",
           "items": { "type": "string" }
         }
-      }
+      },
+      "additionalProperties": false
     }
   }
 }
