@@ -1,0 +1,12 @@
+// An empty JSONL file should encode without division by zero.
+WRITE empty.jsonl UNTIL EOF
+EOF
+
+RUN encode empty.jsonl output.binpack STDIN /dev/null IN . INTO result.txt EXPECTING 0
+
+WRITE expected.txt UNTIL EOF
+2> original file size: 0 bytes
+2> encoded file size: 0 bytes
+EOF
+
+COMPARE result.txt AGAINST expected.txt
