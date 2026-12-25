@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Sourcemeta JSON Schema CLI Configuration",
+  "description": "Configuration format for jsonschema.json files.",
+  "type": "object",
+  "properties": {
+    "title": { "type": "string" },
+    "description": { "type": "string" },
+    "email": { "type": "string" },
+    "github": { "type": "string" },
+    "website": { "type": "string" },
+    "path": { "type": "string" },
+    "baseUri": { "type": "string" },
+    "defaultDialect": { "type": "string" },
+    "extension": {
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      ]
+    },
+    "ignore": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "resolve": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "lint": {
+      "type": "object",
+      "properties": {
+        "rules": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "string" },
+              {
+                "type": "object",
+                "properties": {
+                  "path": { "type": "string" },
+                  "topLevel": { "type": "boolean" }
+                },
+                "required": ["path"]
+              }
+            ]
+          }
+        },
+        "exclude": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  }
+}

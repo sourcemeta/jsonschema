@@ -36,6 +36,11 @@ endmacro()
 
 add_jsonschema_test_unix(version_consistency)
 add_jsonschema_test(version_command)
+add_test(NAME JSONSchema.validate/configuration_schema COMMAND
+  "$<TARGET_FILE:sourcemeta_core_clitest>"
+  "${CMAKE_CURRENT_SOURCE_DIR}/validate/configuration_schema.clitest"
+  --binary "$<TARGET_FILE:jsonschema_cli>"
+  --environment "CONFIGURATION_SCHEMA=${PROJECT_SOURCE_DIR}/schemas/configuration.schema.json")
 add_jsonschema_test(version_option_long)
 add_jsonschema_test(version_option_short)
 add_jsonschema_test(help_command)

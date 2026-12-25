@@ -66,6 +66,25 @@ describes the available configuration options:
 | `lint.rules` | String[] / Object[] | Paths to custom lint rule schemas relative to `jsonschema.json` (see [lint](./lint.markdown)). An entry may also be an object with a required `path` string property and an optional `topLevel` boolean property (defaults to `false`) that makes the rule only run against the document root | `[]` |
 | `lint.exclude` | String[] | Names of lint rules (built-in or custom) to disable, equivalent to the `--exclude/-x` command-line option (see [lint](./lint.markdown)). Names that don't correspond to any rule are ignored. This property has no effect when the `--only/-o` command-line option is passed | `[]` |
 
+Validating Configuration Files
+------------------------------
+
+The repository includes a JSON Schema at
+[`schemas/configuration.schema.json`](../schemas/configuration.schema.json)
+that describes the supported configuration properties and their types.
+
+You can validate a configuration file using the CLI:
+
+```sh
+jsonschema validate schemas/configuration.schema.json jsonschema.json
+```
+
+The schema checks the structure of the configuration file, including extension
+lists, resolution mappings, and lint rule definitions. The CLI's configuration
+parser additionally performs checks that require filesystem or URI resolution.
+
+The schema does not make the `fmt` command treat configuration files as JSON
+Schemas.
 Lookup Algorithm
 ----------------
 
