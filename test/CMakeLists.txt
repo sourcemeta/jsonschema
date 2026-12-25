@@ -41,6 +41,15 @@ add_test(NAME JSONSchema.validate/configuration_schema COMMAND
   "${CMAKE_CURRENT_SOURCE_DIR}/validate/configuration_schema.clitest"
   --binary "$<TARGET_FILE:jsonschema_cli>"
   --environment "CONFIGURATION_SCHEMA=${PROJECT_SOURCE_DIR}/schemas/configuration.schema.json")
+# Validate the structured JSON diagnostics when CMake supports JSON parsing.
+if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.19")
+  add_test(NAME JSONSchema.validate/configuration_schema_json COMMAND
+    "${CMAKE_COMMAND}"
+    "-DCLI=$<TARGET_FILE:jsonschema_cli>"
+    "-DSCHEMA=${PROJECT_SOURCE_DIR}/schemas/configuration.schema.json"
+    "-DTEST_WORKDIR=${CMAKE_CURRENT_BINARY_DIR}/configuration_schema_json"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/validate/configuration_schema_json.cmake")
+endif()
 add_jsonschema_test(version_option_long)
 add_jsonschema_test(version_option_short)
 add_jsonschema_test(help_command)
