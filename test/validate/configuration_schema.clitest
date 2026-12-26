@@ -100,7 +100,7 @@ WRITE expected-invalid-rule.txt UNTIL EOF
 2>   Every item in the array value was expected to validate against the given subschema
 2>     at instance location "/lint/rules" (line 1, column 11)
 2>     at evaluate path "/properties/lint/properties/rules/items"
-2>   The object value was expected to validate against the defined properties subschemas
+2>   The object value was expected to validate against the 2 defined properties subschemas
 2>     at instance location "/lint" (line 1, column 2)
 2>     at evaluate path "/properties/lint/properties"
 2>   The object value was expected to validate against the 13 defined properties subschemas
