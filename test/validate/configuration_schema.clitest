@@ -1,0 +1,146 @@
+WRITE empty.json UNTIL EOF
+{}
+EOF
+
+RUN validate $CONFIGURATION_SCHEMA empty.json STDIN /dev/null IN . INTO empty-result.txt EXPECTING 0
+
+WRITE valid.json UNTIL EOF
+{
+  "title": "Example",
+  "defaultDialect": "./dialect.json",
+  "extension": [".json", ".yaml"],
+  "resolve": {
+    "https://example.com/schema": "./schema.json"
+  },
+  "lint": {
+    "rules": [
+      "rule.json",
+      {
+        "path": "strict.json",
+        "topLevel": true
+      }
+    ],
+    "exclude": ["enum_with_type"]
+  },
+  "x-custom": {
+    "enabled": true
+  }
+}
+EOF
+
+RUN validate $CONFIGURATION_SCHEMA valid.json STDIN /dev/null IN . INTO valid-result.txt EXPECTING 0
+
+WRITE invalid-extension.json UNTIL EOF
+{"extension": [42]}
+EOF
+
+RUN validate $CONFIGURATION_SCHEMA invalid-extension.json STDIN /dev/null IN . INTO invalid-extension-result.txt EXPECTING 2
+
+WRITE invalid-rule.json UNTIL EOF
+{"lint": {"rules": [{"topLevel": true}]}}
+EOF
+
+RUN validate $CONFIGURATION_SCHEMA invalid-rule.json STDIN /dev/null IN . INTO invalid-rule-result.txt EXPECTING 2
+
+WRITE invalid-resolve.json UNTIL EOF
+{"resolve": {"https://example.com/schema": 42}}
+EOF
+
+RUN validate $CONFIGURATION_SCHEMA invalid-resolve.json STDIN /dev/null IN . INTO invalid-resolve-result.txt EXPECTING 2
+
+WRITE invalid-ignore.json UNTIL EOF
+{"ignore": "drafts"}
+EOF
+
+RUN validate $CONFIGURATION_SCHEMA invalid-ignore.json STDIN /dev/null IN . INTO invalid-ignore-result.txt EXPECTING 2
+
+WRITE expected-success.txt UNTIL EOF
+2> 1 validated, 1 passed, 0 failed
+EOF
+
+COMPARE empty-result.txt AGAINST expected-success.txt
+COMPARE valid-result.txt AGAINST expected-success.txt
+
+WRITE expected-invalid-extension.txt UNTIL EOF
+2> fail: invalid-extension.json
+2> error: Schema validation failure
+2>   The value was expected to be of type string but it was of type array
+2>     at instance location "/extension" (line 1, column 2)
+2>     at evaluate path "/properties/extension/oneOf/0/type"
+2>   The value was expected to be of type string but it was of type integer
+2>     at instance location "/extension/0" (line 1, column 16)
+2>     at evaluate path "/properties/extension/oneOf/1/items/type"
+2>   Every item in the array value was expected to validate against the given subschema
+2>     at instance location "/extension" (line 1, column 2)
+2>     at evaluate path "/properties/extension/oneOf/1/items"
+2>   The array value was expected to validate against one and only one of the 2 given subschemas
+2>     at instance location "/extension" (line 1, column 2)
+2>     at evaluate path "/properties/extension/oneOf"
+2>   The object value was expected to validate against the 13 defined properties subschemas
+2>     at instance location "" (line 1, column 1)
+2>     at evaluate path "/properties"
+2>
+2> 1 validated, 0 passed, 1 failed
+EOF
+
+COMPARE invalid-extension-result.txt AGAINST expected-invalid-extension.txt
+
+WRITE expected-invalid-rule.txt UNTIL EOF
+2> fail: invalid-rule.json
+2> error: Schema validation failure
+2>   The value was expected to be of type string but it was of type object
+2>     at instance location "/lint/rules/0" (line 1, column 21)
+2>     at evaluate path "/properties/lint/properties/rules/items/oneOf/0/type"
+2>   The value was expected to be an object that defines the property "path"
+2>     at instance location "/lint/rules/0" (line 1, column 21)
+2>     at evaluate path "/properties/lint/properties/rules/items/oneOf/1/required"
+2>   The object value was expected to validate against one and only one of the 2 given subschemas
+2>     at instance location "/lint/rules/0" (line 1, column 21)
+2>     at evaluate path "/properties/lint/properties/rules/items/oneOf"
+2>   Every item in the array value was expected to validate against the given subschema
+2>     at instance location "/lint/rules" (line 1, column 11)
+2>     at evaluate path "/properties/lint/properties/rules/items"
+2>   The object value was expected to validate against the 2 defined properties subschemas
+2>     at instance location "/lint" (line 1, column 2)
+2>     at evaluate path "/properties/lint/properties"
+2>   The object value was expected to validate against the 13 defined properties subschemas
+2>     at instance location "" (line 1, column 1)
+2>     at evaluate path "/properties"
+2>
+2> 1 validated, 0 passed, 1 failed
+EOF
+
+COMPARE invalid-rule-result.txt AGAINST expected-invalid-rule.txt
+
+WRITE expected-invalid-resolve.txt UNTIL EOF
+2> fail: invalid-resolve.json
+2> error: Schema validation failure
+2>   The value was expected to be of type string but it was of type integer
+2>     at instance location "/resolve/https:~1~1example.com~1schema" (line 1, column 14)
+2>     at evaluate path "/properties/resolve/additionalProperties/type"
+2>   The object properties not covered by other adjacent object keywords were expected to validate against this subschema
+2>     at instance location "/resolve" (line 1, column 2)
+2>     at evaluate path "/properties/resolve/additionalProperties"
+2>   The object value was expected to validate against the 13 defined properties subschemas
+2>     at instance location "" (line 1, column 1)
+2>     at evaluate path "/properties"
+2>
+2> 1 validated, 0 passed, 1 failed
+EOF
+
+COMPARE invalid-resolve-result.txt AGAINST expected-invalid-resolve.txt
+
+WRITE expected-invalid-ignore.txt UNTIL EOF
+2> fail: invalid-ignore.json
+2> error: Schema validation failure
+2>   The value was expected to be of type array but it was of type string
+2>     at instance location "/ignore" (line 1, column 2)
+2>     at evaluate path "/properties/ignore/type"
+2>   The object value was expected to validate against the 13 defined properties subschemas
+2>     at instance location "" (line 1, column 1)
+2>     at evaluate path "/properties"
+2>
+2> 1 validated, 0 passed, 1 failed
+EOF
+
+COMPARE invalid-ignore-result.txt AGAINST expected-invalid-ignore.txt
