@@ -73,6 +73,8 @@ auto sourcemeta::jsonschema::encode(const sourcemeta::core::Options &options)
     if (original_size != 0) {
       std::println(stderr, "compression ratio: {}%",
                    total_size * 100 / original_size);
+    } else {
+      std::println(stderr, "compression ratio: 0 bytes");
     }
   } else {
     auto parsed{read_file(options.positional().front())};
@@ -96,6 +98,8 @@ auto sourcemeta::jsonschema::encode(const sourcemeta::core::Options &options)
     if (original_size != 0) {
       std::println(stderr, "compression ratio: {}%",
                    total_size * 100 / original_size);
+    } else {
+      std::println(stderr, "compression ratio: 0 bytes");
     }
   }
 }
