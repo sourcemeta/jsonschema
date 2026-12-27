@@ -1,0 +1,18 @@
+WRITE schema.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object"
+}
+EOF
+
+WRITE dataset.jsonl UNTIL EOF
+{}
+EOF
+
+RUN filter schema.json - --resolve - STDIN dataset.jsonl IN . INTO result.txt EXPECTING 5
+
+WRITE expected.txt UNTIL EOF
+2> error: Cannot read from standard input more than once
+EOF
+
+COMPARE result.txt AGAINST expected.txt

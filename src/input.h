@@ -146,10 +146,36 @@ merge_configuration_ignore(const std::filesystem::path &configuration_path,
 }
 
 template <typename Callback>
+inline auto
+for_each_stdin_jsonl_record(const sourcemeta::core::Options &options,
+                            std::size_t &empty_datasets,
+                            const Callback &callback) -> void {
+  LOG_VERBOSE(options) << "Interpreting standard input as JSONL\n";
+  std::size_t index{0};
+  try {
+    for (const auto &document : sourcemeta::core::JSONL{std::cin}) {
+      callback(document, index);
+      index += 1;
+    }
+  } catch (const sourcemeta::core::JSONParseError &error) {
+    throw sourcemeta::core::JSONFileParseError(stdin_path(), error);
+  }
+
+  if (index == 0) {
+    empty_datasets += 1;
+  }
+}
+
+template <typename Callback>
 inline auto for_each_jsonl_record(const std::filesystem::path &canonical,
                                   const sourcemeta::core::Options &options,
                                   std::size_t &empty_datasets,
                                   const Callback &callback) -> void {
+  if (canonical == stdin_path()) {
+    for_each_stdin_jsonl_record(options, empty_datasets, callback);
+    return;
+  }
+
   const auto canonical_string{canonical.generic_string()};
   if (canonical_string.ends_with(".jsonl.gz")) {
     LOG_VERBOSE(options) << "Interpreting input as GZIP-compressed JSONL: "

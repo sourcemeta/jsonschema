@@ -1,0 +1,9 @@
+RUN filter STDIN /dev/null IN . INTO result.txt EXPECTING 5
+
+WRITE expected.txt UNTIL EOF
+2> error: This command expects a path to a schema and a path to a JSONL dataset
+2>
+2> For example: jsonschema filter path/to/schema.json path/to/dataset.jsonl
+EOF
+
+COMPARE result.txt AGAINST expected.txt

@@ -18,6 +18,7 @@ sourcemeta_executable(
     command_install.cc
     command_upgrade.cc
     command_rdf.cc
+    command_filter.cc
     command_llm.cc)
 
 set_target_properties(jsonschema_cli PROPERTIES OUTPUT_NAME jsonschema)

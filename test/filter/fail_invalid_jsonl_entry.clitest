@@ -1,0 +1,31 @@
+WRITE schema.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [ "ok" ],
+  "properties": {
+    "ok": { "const": true }
+  }
+}
+EOF
+
+WRITE dataset.jsonl UNTIL EOF
+{"ok": true}
+{"ok": false}
+{"ok":  }
+{"ok": true}
+EOF
+
+RUN filter schema.json dataset.jsonl STDIN /dev/null IN . INTO result.txt EXPECTING 6
+
+REPLACE $CWD WITH '[CWD]' IN result.txt
+
+WRITE expected.txt UNTIL EOF
+1> {"ok":true}
+2> error: Failed to parse the JSON document
+2>   at line 3
+2>   at column 9
+2>   at file path [CWD]/dataset.jsonl
+EOF
+
+COMPARE result.txt AGAINST expected.txt

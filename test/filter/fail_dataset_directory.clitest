@@ -1,0 +1,19 @@
+WRITE schema.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object"
+}
+EOF
+
+MAKE DIRECTORY dir
+
+RUN filter schema.json dir STDIN /dev/null IN . INTO result.txt EXPECTING 6
+
+REPLACE $CWD WITH '[CWD]' IN result.txt
+
+WRITE expected.txt UNTIL EOF
+2> error: The input was supposed to be a file but it is a directory
+2>   at file path [CWD]/dir
+EOF
+
+COMPARE result.txt AGAINST expected.txt

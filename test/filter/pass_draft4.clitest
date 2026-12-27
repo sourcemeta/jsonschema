@@ -1,0 +1,21 @@
+WRITE schema_draft04.json UNTIL EOF
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "integer",
+  "minimum": 10,
+  "exclusiveMinimum": true
+}
+EOF
+
+WRITE dataset_num.jsonl UNTIL EOF
+10
+11
+EOF
+
+RUN filter schema_draft04.json dataset_num.jsonl STDIN /dev/null IN . INTO result.txt EXPECTING 0
+
+WRITE expected.txt UNTIL EOF
+1> 11
+EOF
+
+COMPARE result.txt AGAINST expected.txt

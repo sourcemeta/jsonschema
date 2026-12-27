@@ -1,0 +1,30 @@
+WRITE openapi.json UNTIL EOF
+{
+  "openapi": "3.1.1",
+  "info": { "title": "Example", "version": "1.0.0" },
+  "paths": {},
+  "components": {
+    "schemas": {
+      "Person": {
+        "type": "object",
+        "required": [ "name" ],
+        "properties": { "name": { "type": "string" } }
+      }
+    }
+  }
+}
+EOF
+
+WRITE dataset.jsonl UNTIL EOF
+{"name":"Alice"}
+{"name":42}
+{}
+EOF
+
+RUN filter openapi.json dataset.jsonl --entrypoint /components/schemas/Person STDIN /dev/null IN . INTO result.txt EXPECTING 0
+
+WRITE expected.txt UNTIL EOF
+1> {"name":"Alice"}
+EOF
+
+COMPARE result.txt AGAINST expected.txt

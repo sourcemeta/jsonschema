@@ -1,0 +1,24 @@
+WRITE unknown_dialect.json UNTIL EOF
+{
+  "$schema": "https://example.com/unknown-dialect",
+  "type": "object"
+}
+EOF
+
+WRITE dataset.jsonl UNTIL EOF
+{"a": 1}
+EOF
+
+RUN filter unknown_dialect.json dataset.jsonl STDIN /dev/null IN . INTO result.txt EXPECTING 4
+
+REPLACE $CWD WITH '[CWD]' IN result.txt
+
+WRITE expected.txt UNTIL EOF
+2> error: Could not resolve the metaschema of the schema
+2>   at identifier https://example.com/unknown-dialect
+2>   at file path [CWD]/unknown_dialect.json
+2>
+2> This is likely because you forgot to import such schema using `--resolve/-r`
+EOF
+
+COMPARE result.txt AGAINST expected.txt
