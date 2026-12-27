@@ -1647,6 +1647,7 @@ add_jsonschema_test(rdf/fail_yaml_multidocument_syntax)
 # Encode
 add_jsonschema_test(encode/pass_schema_less)
 add_jsonschema_test(encode/pass_schema_less_jsonl)
+add_jsonschema_test(encode/pass_schema_less_empty_jsonl)
 add_jsonschema_test(encode/pass_schema_less_jsonl_verbose)
 add_jsonschema_test(encode/fail_no_document)
 add_jsonschema_test(encode/fail_no_output)
