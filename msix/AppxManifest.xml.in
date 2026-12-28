@@ -27,7 +27,11 @@
     <rescap:Capability Name="runFullTrust" />
   </Capabilities>
   <Applications>
-    <Application Id="jsonschema" Executable="jsonschema.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application
+      Id="jsonschema"
+      Executable="jsonschema.exe"
+      EntryPoint="Windows.FullTrustApplication"
+      desktop4:SupportsMultipleInstances="true">
       <uap:VisualElements
         DisplayName="JSON Schema CLI"
         Description="The command-line tool for working with JSON Schema, by a member of the JSON Schema Technical Steering Committee"
