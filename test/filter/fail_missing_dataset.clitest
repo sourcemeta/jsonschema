@@ -1,0 +1,17 @@
+WRITE schema.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object"
+}
+EOF
+
+RUN filter schema.json missing.jsonl STDIN /dev/null IN . INTO result.txt EXPECTING 6
+
+REPLACE $CWD WITH '[CWD]' IN result.txt
+
+WRITE expected.txt UNTIL EOF
+2> error: No such file or directory
+2>   at file path [CWD]/missing.jsonl
+EOF
+
+COMPARE result.txt AGAINST expected.txt

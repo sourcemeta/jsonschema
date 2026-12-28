@@ -1,0 +1,11 @@
+WRITE dataset.jsonl UNTIL EOF
+{}
+EOF
+
+RUN filter - - STDIN dataset.jsonl IN . INTO result.txt EXPECTING 5
+
+WRITE expected.txt UNTIL EOF
+2> error: Cannot read from standard input more than once
+EOF
+
+COMPARE result.txt AGAINST expected.txt

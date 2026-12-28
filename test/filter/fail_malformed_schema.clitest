@@ -1,0 +1,20 @@
+WRITE malformed.json UNTIL EOF
+{ "type":
+EOF
+
+WRITE dataset.jsonl UNTIL EOF
+{"a": 1}
+EOF
+
+RUN filter malformed.json dataset.jsonl STDIN /dev/null IN . INTO result.txt EXPECTING 6
+
+REPLACE $CWD WITH '[CWD]' IN result.txt
+
+WRITE expected.txt UNTIL EOF
+2> error: Failed to parse the JSON document
+2>   at line 2
+2>   at column 1
+2>   at file path [CWD]/malformed.json
+EOF
+
+COMPARE result.txt AGAINST expected.txt

@@ -1,0 +1,19 @@
+WRITE schema.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "string"
+}
+EOF
+
+WRITE dataset.jsonl UNTIL EOF
+"café ☕ \"quoted\" \n line"
+42
+EOF
+
+RUN filter schema.json dataset.jsonl STDIN /dev/null IN . INTO result.txt EXPECTING 0
+
+WRITE expected.txt UNTIL EOF
+1> "café ☕ \"quoted\" \n line"
+EOF
+
+COMPARE result.txt AGAINST expected.txt

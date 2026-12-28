@@ -1,0 +1,14 @@
+WRITE dataset.jsonl UNTIL EOF
+{}
+EOF
+
+RUN filter missing.json dataset.jsonl STDIN /dev/null IN . INTO result.txt EXPECTING 6
+
+REPLACE $CWD WITH '[CWD]' IN result.txt
+
+WRITE expected.txt UNTIL EOF
+2> error: No such file or directory
+2>   at file path [CWD]/missing.json
+EOF
+
+COMPARE result.txt AGAINST expected.txt

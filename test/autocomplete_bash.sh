@@ -204,7 +204,7 @@ test_completion "jsonschema upgrade -t " "openapi3.1" "After -t openapi3.1 is of
 test_completion "jsonschema upgrade -t " "openapi3.2" "After -t openapi3.2 is offered"
 
 cd "$TMP"
-touch a.json b.yaml c.yml d.jsonl e.binpack f.txt
+touch a.json b.yaml c.yml d.jsonl e.binpack f.txt g.jsonl.gz
 
 test_completion "jsonschema llm " "a.json" "A schema may be a .json file"
 test_completion "jsonschema llm " "b.yaml" "A schema may be a .yaml file"
@@ -228,5 +228,14 @@ test_completion_excludes "jsonschema encode " "b.yaml" "Encoding does not take Y
 
 test_completion "jsonschema decode " "e.binpack" "Decoding takes a .binpack file"
 test_completion_excludes "jsonschema decode " "a.json" "Decoding does not take JSON"
+
+test_completion "jsonschema " "filter" "Command completion includes filter"
+test_completion "jsonschema filter " "a.json" "Filter accepts a JSON schema"
+test_completion "jsonschema filter " "b.yaml" "Filter accepts a YAML schema"
+test_completion "jsonschema filter " "d.jsonl" "Filter accepts a JSONL dataset"
+test_completion "jsonschema filter " "g.jsonl.gz" "Filter accepts a compressed JSONL dataset"
+test_completion_excludes "jsonschema filter " "f.txt" "Filter does not accept arbitrary files"
+test_completion "jsonschema filter a.json -" "-" "Filter accepts standard input"
+test_completion "jsonschema filter --" "--entrypoint" "Filter includes --entrypoint"
 
 echo "PASS" 1>&2
