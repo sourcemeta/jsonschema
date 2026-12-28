@@ -53,7 +53,7 @@ npm-pack: node_modules .always
 npm-publish: npm-pack
 	$(NPM) publish
 
-msix: .always
+msix-pack: .always
 	$(CMAKE) -P cmake/msix.cmake
 
 alpine: .always
