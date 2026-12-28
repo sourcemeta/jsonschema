@@ -53,6 +53,9 @@ npm-pack: node_modules .always
 npm-publish: npm-pack
 	$(NPM) publish
 
+msix: .always
+	$(CMAKE) -P cmake/msix.cmake
+
 alpine: .always
 	$(DOCKER) build --progress plain --file Dockerfile.test.alpine .
 

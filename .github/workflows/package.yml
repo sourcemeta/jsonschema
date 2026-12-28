@@ -170,8 +170,24 @@ jobs:
           path: ${{ steps.snapcraft.outputs.snap }}
           retention-days: 1
 
+  msix:
+    needs: package
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+          path: build/out/
+      - run: cmake -P cmake/msix.cmake
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msix
+          path: build/out/*.msix
+          retention-days: 1
+
   publish:
-    needs: [ package, snap ]
+    needs: [ package, snap, msix ]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -185,7 +201,7 @@ jobs:
 
       # Generate signed checksums for all pre-built binaries
       # while avoiding "build/out/" in the checksum file.
-      - run: sha256sum --tag *.zip *.snap >CHECKSUMS.txt
+      - run: sha256sum --tag *.zip *.msix *.snap >CHECKSUMS.txt
         working-directory: build/out/
       - run: cat CHECKSUMS.txt
         working-directory: build/out/
@@ -212,7 +228,7 @@ jobs:
         run: |
           gh release delete continuous --cleanup-tag --yes || true
           gh release create continuous --prerelease --draft=false --title continuous --target "$GITHUB_SHA" --generate-notes
-          gh release upload --clobber continuous build/out/*.zip build/out/CHECKSUMS.txt build/out/CHECKSUMS.txt.asc
+          gh release upload --clobber continuous build/out/*.zip build/out/*.msix build/out/CHECKSUMS.txt build/out/CHECKSUMS.txt.asc
         if: github.ref_type == 'branch'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -220,7 +236,7 @@ jobs:
       - name: Perform Tag Release
         run: |
           gh release create ${{ github.ref_name }} --draft=false --title ${{ github.ref_name }} --target "$GITHUB_SHA" --generate-notes
-          gh release upload --clobber ${{ github.ref_name }} build/out/*.zip build/out/*.snap build/out/CHECKSUMS.txt build/out/CHECKSUMS.txt.asc
+          gh release upload --clobber ${{ github.ref_name }} build/out/*.zip build/out/*.msix build/out/*.snap build/out/CHECKSUMS.txt build/out/CHECKSUMS.txt.asc
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
