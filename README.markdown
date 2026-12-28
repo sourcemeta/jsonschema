@@ -193,8 +193,8 @@ mise use jsonschema
 
 We publish precompiled binaries for every supported platform to [GitHub
 Releases](https://github.com/sourcemeta/jsonschema/releases), including a
-[continuous](https://github.com/sourcemeta/jsonschema/releases/tag/continuous)
-that is updated on every commit from the main branch.
+[continuous](https://github.com/sourcemeta/jsonschema/releases/tag/next)
+release that is updated on every commit from the main branch.
 
 For convenience, we also provide a POSIX shell script capable of installing the
 latest pre-built binaries, which you can run as follows:

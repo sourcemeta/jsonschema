@@ -224,11 +224,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - name: Perform Continuous Release
+      - name: Perform Next Release
         run: |
-          gh release delete continuous --cleanup-tag --yes || true
-          gh release create continuous --prerelease --draft=false --title continuous --target "$GITHUB_SHA" --generate-notes
-          gh release upload --clobber continuous build/out/*.zip build/out/*.msix build/out/CHECKSUMS.txt build/out/CHECKSUMS.txt.asc
+          gh release delete next --cleanup-tag --yes || true
+          gh release create next --prerelease --draft=false --title next --target "$GITHUB_SHA" --generate-notes
+          gh release upload --clobber next build/out/*.zip build/out/*.msix build/out/CHECKSUMS.txt build/out/CHECKSUMS.txt.asc
         if: github.ref_type == 'branch'
         env:
           GH_TOKEN: ${{ github.token }}
