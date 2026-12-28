@@ -179,8 +179,7 @@ jobs:
         with:
           name: windows-x64
           path: build/out/
-      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
-      - run: nmake msix-pack
+      - run: ./msix/msix-pack.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: msix
