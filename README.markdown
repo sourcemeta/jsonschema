@@ -257,6 +257,16 @@ Keep in mind that due to [Snap
 confinement](https://snapcraft.io/docs/snap-confinement) requirements, the Snap
 is only able to access files under your `$HOME` directory.
 
+### From MSIX
+
+We publish an unsigned MSIX package for Windows x64 to [GitHub
+Releases](https://github.com/sourcemeta/jsonschema/releases). Windows 11 can
+install unsigned packages from an administrator PowerShell prompt:
+
+```powershell
+Add-AppxPackage -Path .\jsonschema-X.Y.Z-windows-x86_64.msix -AllowUnsigned
+```
+
 ### With gah
 
 If you are using [gah](https://github.com/marverix/gah):

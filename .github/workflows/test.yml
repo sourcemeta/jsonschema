@@ -176,3 +176,20 @@ jobs:
       - run: sudo snap install --dangerous --classic ${{ steps.snapcraft.outputs.snap }}
       - run: jsonschema version
       - run: mkdir "$PWD/build"
+
+  msix:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: >
+          cmake -S . -B ./build
+          -DCMAKE_BUILD_TYPE:STRING=Release
+          -DBUILD_SHARED_LIBS:BOOL=OFF
+      - run: cmake --build ./build --config Release --parallel 4
+      - run: >
+          cmake --install ./build --prefix ./build/dist --config Release --verbose
+          --component sourcemeta_jsonschema
+      - run: cpack --config build/CPackConfig.cmake -B build/out -C Release
+      - run: ./msix/msix-pack.ps1
+      - run: Add-AppxPackage -Path (Get-Item build/out/*.msix).FullName -AllowUnsigned
+      - run: jsonschema version
