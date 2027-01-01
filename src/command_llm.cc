@@ -860,8 +860,8 @@ auto sourcemeta::jsonschema::llm(const sourcemeta::core::Options &options)
       auto result{sourcemeta::core::JSON::make_object()};
       result.assign("valid", sourcemeta::core::JSON{false});
       result.assign("error", sourcemeta::core::JSON{
-                                 "The generated document is followed by more "
-                                 "than one document"});
+                                 "Unexpected trailing content after the JSON "
+                                 "value"});
       result.assign("raw", sourcemeta::core::JSON{generated});
       sourcemeta::core::prettify(result, std::cout);
       std::cout << "\n";
@@ -870,8 +870,7 @@ auto sourcemeta::jsonschema::llm(const sourcemeta::core::Options &options)
       std::cerr << "\n"
                 << format_validation_status(ValidationStatus::Fail) << " "
                 << url << "\n";
-      std::cerr << "error: The generated document is followed by more than one "
-                   "document\n";
+      std::cerr << "error: Unexpected trailing content after the JSON value\n";
     }
 
     throw Fail{EXIT_EXPECTED_FAILURE};

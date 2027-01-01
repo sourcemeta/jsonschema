@@ -166,6 +166,10 @@ jsonschema llm path/to/schema.json --ask "..." \
 
 ### Keep a failing result for later
 
+The command rejects content after the first JSON value, including extra prose
+or a second value, with an unexpected trailing content diagnostic. Trailing JSON
+whitespace (space, tab, carriage return and line feed) is allowed.
+
 ```sh
 jsonschema llm path/to/schema.json --ask "..." \
   --url https://api.example.com/v1/chat/completions --model my-model \
