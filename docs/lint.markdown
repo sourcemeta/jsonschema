@@ -56,6 +56,31 @@ during formatting.
 Use `--list/-l` to print all the available rules and brief descriptions about
 them.
 
+Origin of Built-in Rules
+------------------------
+
+The built-in lint rules are based on common JSON Schema mistakes, community
+best practices, and experience applying JSON Schema in real-world projects.
+They are recommendations, not additional requirements of the JSON Schema
+specification. A schema can pass meta-schema validation and still trigger
+lint warnings.
+
+The rule set was expanded through a
+[2025 JSON Schema community Google Summer of Code project](https://github.com/json-schema-org/community/issues/856).
+Many recommendations are informed by
+[Learn JSON Schema](https://www.learnjsonschema.com/2020-12/) and discussions
+within the JSON Schema community.
+
+The rule implementations live in
+[Sourcemeta Blaze](https://github.com/sourcemeta/blaze), which powers the
+CLI's built-in linting functionality. Run `jsonschema lint --list` to see
+the rules supported by your installed CLI version and their descriptions.
+
+Because these rules encode best practices rather than mandatory specification
+requirements, some recommendations might not suit every project. Use
+`--exclude/-x` or `x-lint-exclude` to disable a rule when its recommendation
+does not apply to a particular schema.
+
 Disabling Rules
 ---------------
 
