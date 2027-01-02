@@ -68,18 +68,13 @@ lint warnings.
 The rule set was expanded through a
 [2025 JSON Schema community Google Summer of Code project](https://github.com/json-schema-org/community/issues/856).
 Many recommendations are informed by
-[Learn JSON Schema](https://www.learnjsonschema.com/2020-12/) and discussions
+[Learn JSON Schema](https://www.learnjsonschema.com) and discussions
 within the JSON Schema community.
 
 The rule implementations live in
 [Sourcemeta Blaze](https://github.com/sourcemeta/blaze), which powers the
 CLI's built-in linting functionality. Run `jsonschema lint --list` to see
 the rules supported by your installed CLI version and their descriptions.
-
-Because these rules encode best practices rather than mandatory specification
-requirements, some recommendations might not suit every project. Use
-`--exclude/-x` or `x-lint-exclude` to disable a rule when its recommendation
-does not apply to a particular schema.
 
 Disabling Rules
 ---------------
