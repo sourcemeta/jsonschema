@@ -3,6 +3,11 @@ name: CI
 on:
   pull_request:
 
+# Avoid wasting CI runners on commits superseded within the same PR.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   codespell:
     runs-on: ubuntu-latest
