@@ -1,0 +1,29 @@
+WRITE schema.json UNTIL EOF
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Test",
+  "description": "Test schema",
+  "properties": {
+    "foo": {
+      "type": "string"
+    }
+  }
+}
+EOF
+
+WRITE instance.jsonl UNTIL EOF
+EOF
+
+// Other input error
+RUN validate schema.json instance.jsonl --json STDIN /dev/null IN . INTO result.txt EXPECTING 6
+
+REPLACE $CWD WITH '[CWD]' IN result.txt
+
+WRITE expected.txt UNTIL EOF
+1> {
+1>   "error": "No input files found",
+1>   "filePath": "[CWD]/instance.jsonl"
+1> }
+EOF
+
+COMPARE result.txt AGAINST expected.txt
