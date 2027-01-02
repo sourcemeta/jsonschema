@@ -1,0 +1,35 @@
+// Identical schemas imported from stdin and a file must agree.
+WRITE schema.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "https://example.com/shared"
+}
+EOF
+
+WRITE schemas/file.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/shared",
+  "type": "string"
+}
+EOF
+
+WRITE stdin.json UNTIL EOF
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/shared",
+  "type": "string"
+}
+EOF
+
+WRITE instance.json UNTIL EOF
+42
+EOF
+
+RUN validate schema.json instance.json --resolve schemas/file.json --resolve - --invalid STDIN stdin.json IN . INTO result.txt EXPECTING 0
+
+WRITE expected.txt UNTIL EOF
+2> 1 validated, 1 passed, 0 failed
+EOF
+
+COMPARE result.txt AGAINST expected.txt
